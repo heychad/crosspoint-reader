@@ -81,14 +81,12 @@ const TextControl* textControl(MA action) {
 }
 }  // namespace
 
-EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                               const std::string& title, const int currentPage, const int totalPages,
-                                               const int bookProgressPercent, const uint8_t currentOrientation,
-                                               const bool hasFootnotes, const bool hasBookmarks,
-                                               const bool hasClippings, MenuAction& selectedAction,
-                                               const bool completionKnown, const bool completed,
-                                               const bool alreadyInReadFolder,
-                                               std::function<void()> textSettingsChanged, std::string previewText)
+EpubReaderMenuActivity::EpubReaderMenuActivity(
+    GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title, const int currentPage,
+    const int totalPages, const int bookProgressPercent, const uint8_t currentOrientation, const bool hasFootnotes,
+    const bool hasBookmarks, const bool hasClippings, MenuAction& selectedAction, const bool completionKnown,
+    const bool completed, const bool alreadyInReadFolder, std::function<void()> textSettingsChanged,
+    std::string previewText, uint8_t pageTurnPreset, bool customAutoTurnActive)
     : UiTabListActivity("EpubReaderMenu", renderer, mappedInput),
       tabbed(SETTINGS.readerMenuStyle == CrossPointSettings::READER_MENU_TABBED),
       previewText(std::move(previewText)),
@@ -96,6 +94,8 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       selectedAction(selectedAction),
       title(title),
       pendingOrientation(currentOrientation),
+      selectedPageTurnOption(pageTurnPreset),
+      customAutoTurnActive(customAutoTurnActive),
       currentPage(currentPage),
       totalPages(totalPages),
       bookProgressPercent(bookProgressPercent) {
@@ -158,6 +158,7 @@ EpubReaderMenuActivity::Tab EpubReaderMenuActivity::tabForAction(MenuAction acti
     case MenuAction::SELECT_CHAPTER:
     case MenuAction::FOOTNOTES:
     case MenuAction::GO_TO_PERCENT:
+    case MenuAction::AUTO_TURN_INTERVAL:
     case MenuAction::AUTO_PAGE_TURN:
     case MenuAction::LOOKUP_HISTORY:
     case MenuAction::DICTIONARY:
@@ -289,6 +290,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
     items.push_back({MenuAction::DICTIONARY, StrId::STR_LOOKUP});
   }
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
+  items.push_back({MenuAction::AUTO_TURN_INTERVAL, StrId::STR_AUTO_TURN_INTERVAL});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
   items.push_back({MenuAction::READING_STATISTICS, StrId::STR_READING_STATISTICS});
@@ -357,7 +359,7 @@ void EpubReaderMenuActivity::toggleBluetooth() {
 void EpubReaderMenuActivity::closeCancelled() {
   ActivityResult result;
   result.isCancelled = true;
-  result.data = MenuResult{-1, pendingOrientation, selectedPageTurnOption};
+  result.data = MenuResult{-1, pendingOrientation, selectedPageTurnOption, pageTurnPresetEdited};
   setResult(std::move(result));
   finish();
 }
@@ -578,6 +580,8 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     optionPopup.show(I18N.get(StrId::STR_AUTO_TURN_PAGES_PER_MIN), pageTurnLabels.data(),
                      static_cast<int>(pageTurnLabels.size()), selectedPageTurnOption, [this](int idx) {
                        selectedPageTurnOption = idx;
+                       pageTurnPresetEdited = true;
+                       customAutoTurnActive = false;
                        requestUpdate();
                      });
     requestUpdate();
@@ -606,7 +610,8 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
-  setResult(MenuResult{static_cast<int>(selectedAction), pendingOrientation, selectedPageTurnOption});
+  setResult(
+      MenuResult{static_cast<int>(selectedAction), pendingOrientation, selectedPageTurnOption, pageTurnPresetEdited});
   finish();
 }
 
@@ -700,7 +705,7 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
     if (action == MenuAction::ROTATE_SCREEN) {
       menuRowItems[i].value = I18N.get(orientationLabels[pendingOrientation]);
     } else if (action == MenuAction::AUTO_PAGE_TURN) {
-      menuRowItems[i].value = pageTurnLabels[selectedPageTurnOption];
+      menuRowItems[i].value = customAutoTurnActive ? tr(STR_CUSTOM) : pageTurnLabels[selectedPageTurnOption];
     } else if (action == MenuAction::RENDER_MODE) {
       static constexpr StrId labels[] = {StrId::STR_RENDER_DEFAULT, StrId::STR_RENDER_BALANCED,
                                          StrId::STR_RENDER_LIGHT};

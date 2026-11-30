@@ -8,6 +8,7 @@
 #include <strings.h>
 
 #include "ReadingStatsStore.h"
+#include "personalization/AutoTurnInterval.h"
 #include "personalization/CrossInkBookSettings.h"
 
 namespace {
@@ -46,6 +47,7 @@ bool readLegacyLocked(void* raw) {
   const bool closed = file.close();
   crossink::BookSettingsPreview preview;
   if (!read || !closed || !crossink::decodeBookSettings(bytes.get(), size, preview)) return false;
+  context.settings.autoTurnSeconds = preview.autoTurnSeconds;
   context.settings.safeMode = (preview.extraFlags & 0x10) != 0;
   static_assert(ReaderPreferences::FIELD_COUNT == 15);
   // A point size without its font could select a different built-in size.
@@ -158,6 +160,11 @@ bool readPreferences(const std::string& path, JsonDocument& document, BookReader
       !document["version"].is<unsigned>() || document["version"].as<unsigned>() != 1 ||
       !document["overrides"].is<JsonObjectConst>())
     return false;
+  const auto interval = document["autoTurnSeconds"];
+  if (!interval.isUnbound() &&
+      (!interval.is<uint8_t>() || autoturn::fromCrossInk(interval.as<uint8_t>()) != interval.as<uint8_t>()))
+    return false;
+  settings.autoTurnSeconds = interval | 0;
   const auto safeMode = document["safeMode"];
   if (!safeMode.isUnbound() && !safeMode.is<bool>()) return false;
   settings.safeMode = safeMode | false;
@@ -169,6 +176,7 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
                                  BookReaderSettings& settings) {
   settings = {};
   deferFontImport = false;
+  deferIntervalImport = false;
   legacyLoaded = false;
   legacySettings = {};
   destination = readingstats::bookDirectory(cachePath) + FILE_NAME;
@@ -201,18 +209,22 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
     legacyLoaded = dictionaryFound;
     if (legacyLoaded) legacySettings = settings;
   }
-  if (writable && document["overrides"]["dictionaryFont"].isUnbound()) {
+  const bool missingFont = document["overrides"]["dictionaryFont"].isUnbound();
+  const bool missingInterval = document["autoTurnSeconds"].isUnbound();
+  if (writable && (missingFont || missingInterval)) {
     BookReaderSettings old;
     const auto legacy = readLegacyBook(cachePath, bookPath, old);
     if (legacy == LegacyLoad::Failed) {
       // Retry this optional import on reopen. Other native preferences can still be saved.
-      deferFontImport = true;
-    } else if (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT) {
+      deferFontImport = missingFont;
+      deferIntervalImport = missingInterval;
+    } else if (missingFont && (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT)) {
       memcpy(settings.preferences.dictionaryFont, old.preferences.dictionaryFont,
              sizeof(old.preferences.dictionaryFont));
       settings.preferences.dictionaryFontSize = old.preferences.dictionaryFontSize;
       settings.mask |= ReaderPreferences::DICTIONARY_FONT_BIT;
     }
+    if (missingInterval && legacy == LegacyLoad::Loaded) settings.autoTurnSeconds = old.autoTurnSeconds;
   }
   if (!writable) {
     settings = {};
@@ -228,7 +240,7 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   if (!existingDocument(destination, current)) return false;
   if (!current.empty()) source = current;
   if (legacyLoaded && source.empty() && settings.safeMode == legacySettings.safeMode &&
-      settings.mask == legacySettings.mask &&
+      settings.autoTurnSeconds == legacySettings.autoTurnSeconds && settings.mask == legacySettings.mask &&
       (settings.preferences.difference(legacySettings.preferences) & settings.mask) == 0)
     return true;
   if (!source.empty()) {
@@ -238,7 +250,7 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
       LOG_ERR("PREFS", "Keeping changed or unreadable book preferences at %s", source.c_str());
       return false;
     }
-  } else if (settings.mask == 0 && !settings.safeMode && !legacyLoaded) {
+  } else if (settings.mask == 0 && !settings.safeMode && !settings.autoTurnSeconds && !legacyLoaded) {
     return true;
   }
   // A recovered temp may be the only valid copy. Preserve it before reusing staging.
@@ -248,6 +260,8 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   }
   document["version"] = 1;
   document["safeMode"] = settings.safeMode;
+  const bool writeInterval = resetAll || !deferIntervalImport || settings.autoTurnSeconds != 0;
+  if (writeInterval) document["autoTurnSeconds"] = settings.autoTurnSeconds;
   auto overrides = document["overrides"].is<JsonObject>() ? document["overrides"].as<JsonObject>()
                                                           : document["overrides"].to<JsonObject>();
   const bool writeFont = resetAll || !deferFontImport || (settings.mask & ReaderPreferences::DICTIONARY_FONT_BIT);
@@ -260,6 +274,7 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   }
   source = destination;
   if (writeFont) deferFontImport = false;
+  if (writeInterval) deferIntervalImport = false;
   legacyLoaded = false;
   return true;
 }

@@ -74,7 +74,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
     WORD_HOLD_ACTION,
     LOOKUP_HISTORY,
     DICTIONARY_FONT,
-    DICTIONARY_FONT_SIZE
+    DICTIONARY_FONT_SIZE,
+    AUTO_TURN_INTERVAL
   };
 
   enum class Tab : uint8_t { Font, Layout, More, Location, Settings, Count };
@@ -96,7 +97,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
                                   const uint8_t currentOrientation, const bool hasFootnotes, bool hasBookmarks,
                                   bool hasClippings, MenuAction& selectedAction, bool completionKnown = false,
                                   bool completed = false, bool alreadyInReadFolder = false,
-                                  std::function<void()> textSettingsChanged = {}, std::string previewText = {});
+                                  std::function<void()> textSettingsChanged = {}, std::string previewText = {},
+                                  uint8_t pageTurnPreset = 0, bool customAutoTurnActive = false);
 
   void onEnter() override;
   void onExit() override;
@@ -109,7 +111,7 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are rebuilt on tab changes (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
-  static constexpr size_t MAX_MENU_ITEMS = 57;
+  static constexpr size_t MAX_MENU_ITEMS = 58;
   freeink::ui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
   void buildMenuRowItems();
 
@@ -168,6 +170,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   std::string title = "Reader Menu";
   uint8_t pendingOrientation = 0;
   uint8_t selectedPageTurnOption = 0;
+  bool pageTurnPresetEdited = false;
+  bool customAutoTurnActive;
   const std::vector<StrId> orientationLabels = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_INVERTED,
                                                 StrId::STR_LANDSCAPE_CCW};
   const std::vector<const char*> pageTurnLabels = {I18N.get(StrId::STR_STATE_OFF), "1", "3", "6", "12"};

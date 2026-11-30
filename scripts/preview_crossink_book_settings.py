@@ -29,6 +29,7 @@ COMPATIBLE = {
     'imageRendering': ('imageRendering', 0, 2),
     'extraParagraphSpacing': ('extraParagraphSpacing', 0, 1),
     'focusReadingEnabled': ('focusReadingEnabled', 0, 1),
+    'guideReadingEnabled': ('guideReadingEnabled', 0, 1),
     'indexingMethod': ('indexingMethod', 0, 1),
     'wordHoldAction': ('wordHoldAction', 0, 2),
 }
@@ -89,7 +90,7 @@ def decode(data: bytes) -> dict:
         if reader.pos != len(data):
             raise ValueError('unexpected trailing data')
         return {'version': 1, 'autoPageTurnSeconds': seconds, 'overrides': {}, 'preview': {},
-                'unmapped': ['autoPageTurnSeconds'] if seconds else []}
+                'nativeAutoTurnSeconds': min(120, max(5, seconds)) if seconds else 0, 'unmapped': []}
     flags, seconds, render_mode = reader.u8(), reader.integer(2), reader.u8()
     if flags & ~0x1f:
         raise ValueError('unknown settings flags')
@@ -167,8 +168,6 @@ def decode(data: bytes) -> dict:
             preview[spec[0]] = value
         else:
             unmapped.append(key)
-    if flags & 2 and seconds:
-        unmapped.append('autoPageTurnSeconds')
     if flags & 4:
         if render_mode <= 2:
             preview['epubRenderMode'] = render_mode
@@ -177,6 +176,7 @@ def decode(data: bytes) -> dict:
     if flags & 8:
         unmapped.append('dictionaryFont')
     return {'version': version, 'flags': flags, 'autoPageTurnSeconds': seconds,
+            'nativeAutoTurnSeconds': min(120, max(5, seconds)) if flags & 2 and seconds else 0,
             'safeMode': bool(flags & 16),
             'renderMode': render_mode, 'dictionaryFont': dictionary,
             'dictionaryFontPointSize': dictionary_size, 'overrides': overrides,
@@ -202,6 +202,11 @@ def compare_current(report: dict, current: dict | None) -> dict:
     else:
         existing.pop('lineHeightPercent', None)
     fields = {}
+    if report.get('nativeAutoTurnSeconds'):
+        value = current.get('autoTurnSeconds')
+        fields['autoTurnSeconds'] = ('missing_requires_manual_review' if 'autoTurnSeconds' not in current else
+                                     'already_matching' if type(value) is int and value == report['nativeAutoTurnSeconds']
+                                     else 'existing_value_preserved')
     if report.get('safeMode'):
         fields['safeMode'] = 'already_matching' if current.get('safeMode') is True else 'existing_value_preserved'
     for key, value in report['preview'].items():

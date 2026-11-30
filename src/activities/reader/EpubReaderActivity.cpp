@@ -74,6 +74,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "personalization/AutoTurnInterval.h"
 #include "personalization/ReaderBarRenderer.h"
 #include "personalization/ReaderFontCycle.h"
 #include "util/BookmarkUtil.h"
@@ -469,6 +470,11 @@ void EpubReaderActivity::resetBookReaderSettings() {
     renderRecovery.reset();
     showRenderRecoveryMessage = false;
     SETTINGS.resetBookReaderSettings();
+    autoTurnOption = 0;
+    if (automaticPageTurnActive) {
+      pageTurnDuration = autoturn::DefaultSeconds * 1000UL;
+      lastPageTurnTime = millis();
+    }
     ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
     appliedOrientation = SETTINGS.orientation;
     sdFontSystem.ensureLoaded(renderer);
@@ -616,7 +622,8 @@ void EpubReaderActivity::openReaderMenu() {
       renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages, bookProgressPercent,
       SETTINGS.orientation, !currentPageFootnotes.empty(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings(),
       selectedMenuAction, completionKnown, completed, isInReadFolder(bookPath), [this] { applyReaderTextSettings(); },
-      std::move(previewText));
+      std::move(previewText), automaticPageTurnActive ? autoTurnOption : 0,
+      automaticPageTurnActive && autoTurnOption == 0);
   if (!menuActivity) {
     LOG_ERR("ERS", "Could not allocate reader menu");
     requestUpdate();
@@ -629,7 +636,7 @@ void EpubReaderActivity::openReaderMenu() {
       applyOrientation(menu.orientation);
     }
 
-    toggleAutoPageTurn(menu.pageTurnOption);
+    if (menu.pageTurnPresetEdited) toggleAutoPageTurn(menu.pageTurnOption);
     if (!result.isCancelled) {
       onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
     }
@@ -1849,6 +1856,9 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::FRONTLIGHT:
       // Handled in-place by EpubReaderMenuActivity using the live frontlight HAL.
       break;
+    case EpubReaderMenuActivity::MenuAction::AUTO_TURN_INTERVAL:
+      openAutoTurnIntervalPicker();
+      break;
     case EpubReaderMenuActivity::MenuAction::GO_TO_PERCENT: {
       const int initialPercent = bookPercentFor(chapterPosition());
       startActivityForResult(
@@ -2194,20 +2204,53 @@ void EpubReaderActivity::applyOrientation(const uint8_t orientation) {
 }
 
 void EpubReaderActivity::cycleAutoPageTurn() {
-  const int next = (autoTurnOption + 1) % static_cast<int>(std::size(PAGE_TURN_RATES));
-  autoTurnOption = next;
+  const int next = ((automaticPageTurnActive ? autoTurnOption : 0) + 1) % static_cast<int>(std::size(PAGE_TURN_RATES));
   toggleAutoPageTurn(static_cast<uint8_t>(next));
   requestUpdate();
 }
 
 void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption) {
   if (selectedPageTurnOption == 0 || selectedPageTurnOption >= std::size(PAGE_TURN_RATES)) {
+    autoTurnOption = 0;
     automaticPageTurnActive = false;
     return;
   }
+  autoTurnOption = selectedPageTurnOption;
+  startAutoPageTurn(60 / PAGE_TURN_RATES[selectedPageTurnOption]);
+}
 
+void EpubReaderActivity::openAutoTurnIntervalPicker() {
+  const uint8_t saved = SETTINGS.bookAutoTurnSeconds();
+  auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
+      renderer, mappedInput, "AutoTurnInterval", StrId::STR_AUTO_TURN_INTERVAL,
+      saved ? saved : autoturn::DefaultSeconds, autoturn::MinimumSeconds, autoturn::MaximumSeconds, 1, 5,
+      StrId::STR_STATS_SECONDS_FORMAT, true);
+  if (!picker) {
+    LOG_ERR("ERS", "Could not allocate auto-turn interval picker");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+    const auto* interval = std::get_if<IntervalResult>(&result.data);
+    if (!result.isCancelled && interval && interval->value >= autoturn::MinimumSeconds &&
+        interval->value <= autoturn::MaximumSeconds) {
+      autoTurnOption = 0;
+      startAutoPageTurn(static_cast<uint8_t>(interval->value));
+    }
+    requestUpdate();
+  });
+}
+
+void EpubReaderActivity::startAutoPageTurn(uint8_t seconds) {
+  pendingManualTurn = 0;
+  pendingManualTurnTouch = false;
+  if (SETTINGS.bookAutoTurnSeconds() != seconds) {
+    RenderLock lock;
+    SETTINGS.setBookAutoTurnSeconds(seconds);
+    saveBookReaderSettingsLocked();
+  }
   lastPageTurnTime = millis();
-  pageTurnDuration = (1UL * 60 * 1000) / PAGE_TURN_RATES[selectedPageTurnOption];
+  pageTurnDuration = seconds * 1000UL;
   automaticPageTurnActive = true;
 
   const int statusBarHeight = UITheme::getReaderBottomBarHeight(renderer, automaticPageTurnActive);
@@ -3501,7 +3544,7 @@ void EpubReaderActivity::renderStatusBar() {
                                                                     : tr(STR_BT_FAILED);
       snprintf(transient, sizeof(transient), "%s", label);
     } else if (automaticPageTurnActive) {
-      snprintf(transient, sizeof(transient), "%s%lu", tr(STR_AUTO_TURN_ENABLED), 60000UL / pageTurnDuration);
+      snprintf(transient, sizeof(transient), "%s%lus", tr(STR_AUTO_TURN_ENABLED), pageTurnDuration / 1000UL);
     }
     const char* overrideTitle = transient[0] ? transient : nullptr;
     const auto transientBar =
@@ -3564,7 +3607,7 @@ void EpubReaderActivity::renderStatusBar() {
   } else if (note != bleturner::LinkNote::None) {
     title = note == bleturner::LinkNote::Connecting ? tr(STR_BT_CONNECTING) : tr(STR_BT_FAILED);
   } else if (automaticPageTurnActive) {
-    title = tr(STR_AUTO_TURN_ENABLED) + std::to_string(60 * 1000 / pageTurnDuration);
+    title = tr(STR_AUTO_TURN_ENABLED) + std::to_string(pageTurnDuration / 1000UL) + "s";
     const uint8_t statusBarHeight = UITheme::getInstance().getStatusBarHeight();
     if (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight()) {
       textYOffset += UITheme::getInstance().getMetrics().statusBarVerticalMargin;
@@ -4341,8 +4384,14 @@ std::string EpubReaderActivity::moreRowValue(int row) const {
                                                                                   : tr(STR_INDEXING_INCREMENTAL);
     case MA::ROTATE_SCREEN:
       return I18N.get(kOrient[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]);
+    case MA::AUTO_TURN_INTERVAL: {
+      const auto saved = SETTINGS.bookAutoTurnSeconds();
+      return std::to_string(saved ? saved : autoturn::DefaultSeconds) + "s";
+    }
     case MA::AUTO_PAGE_TURN:
-      return (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
+      if (automaticPageTurnActive && autoTurnOption == 0) return tr(STR_CUSTOM);
+      return (!automaticPageTurnActive || autoTurnOption == 0 ||
+              autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
                  ? std::string(tr(STR_STATE_OFF))
                  : std::to_string(PAGE_TURN_RATES[autoTurnOption]);
     default:
@@ -4380,10 +4429,8 @@ void EpubReaderActivity::activateMoreRow(int row) {
       labels.reserve(std::size(PAGE_TURN_RATES));
       labels.emplace_back(tr(STR_STATE_OFF));
       for (size_t i = 1; i < std::size(PAGE_TURN_RATES); ++i) labels.push_back(std::to_string(PAGE_TURN_RATES[i]));
-      overlayPopup.show(StrId::STR_AUTO_TURN_PAGES_PER_MIN, labels, autoTurnOption, [this](int idx) {
-        autoTurnOption = idx;
-        toggleAutoPageTurn(static_cast<uint8_t>(idx));
-      });
+      overlayPopup.show(StrId::STR_AUTO_TURN_PAGES_PER_MIN, labels, autoTurnOption,
+                        [this](int idx) { toggleAutoPageTurn(static_cast<uint8_t>(idx)); });
       paintOverlayPopup();
       return;
     }

@@ -955,6 +955,53 @@ TEST_F(BookSettings, SavesLoadsAndResetsSparsePreferences) {
   EXPECT_EQ(saved.mask, 0U);
 }
 
+TEST_F(BookSettings, AutoTurnIntervalSurvivesLayoutChangesAndBookReset) {
+  auto legacy = crossInkV10();
+  legacy[1] |= 2;
+  legacy[2] = 83;
+  const auto path = std::string(CACHE) + "/reader_settings.bin";
+  put(path, legacy);
+  put(PATH, R"({"version":1,"overrides":{"orientation":1}})");
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.autoTurnSeconds, 83);
+  CrossPointSettings settings;
+  BookReaderSettingsScope scope;
+  scope.begin(settings, book);
+  scope.setAutoTurnSeconds(117);
+  settings.fontPointSize = 17;
+  ASSERT_TRUE(store.save(scope.capture(settings)));
+  scope.end(settings);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.autoTurnSeconds, 117);
+  EXPECT_EQ(book.preferences.values[0], 17);
+  ASSERT_TRUE(store.save({}, true));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.autoTurnSeconds, 0);
+  std::string original;
+  ASSERT_TRUE(Storage.readFileToString("TEST", path, 256, original));
+  EXPECT_EQ(original, legacy);
+}
+
+TEST_F(BookSettings, SavesIntervalOnlyForItsBookAndRejectsInvalidNativeIntervals) {
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  book.autoTurnSeconds = 5;
+  ASSERT_TRUE(store.save(book));
+  ASSERT_TRUE(store.load("/.crosspoint/epub_99", "/other.epub", book));
+  EXPECT_EQ(book.autoTurnSeconds, 0);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.autoTurnSeconds, 5);
+  for (const auto value : {"4", "121", "-1", "512", "null", "true"}) {
+    auto original = std::string(R"({"version":1,"overrides":{},"autoTurnSeconds":)") + value + "}";
+    put(PATH, original);
+    EXPECT_FALSE(store.load(CACHE, "/book.epub", book));
+    EXPECT_FALSE(store.save({}));
+  }
+}
+
 TEST_F(BookSettings, ImportsGuideDotsWithoutChangingGlobalSettingsOrLegacyFile) {
   auto bytes = crossInkV10();
   bytes[21] = 1;                // guideReadingEnabled in the v10 snapshot

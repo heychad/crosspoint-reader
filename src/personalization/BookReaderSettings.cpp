@@ -279,6 +279,7 @@ void BookReaderSettingsScope::begin(CrossPointSettings& settings, const BookRead
   defaults = ReaderPreferences::capture(settings);
   overrideMask = book.mask & ReaderPreferences::ALL_FIELDS;
   book.preferences.apply(settings, overrideMask);
+  autoTurnSeconds = book.autoTurnSeconds;
   safeMode = book.safeMode;
   if (safeMode) applySafeMode(settings);
   lastEffective = ReaderPreferences::capture(settings);
@@ -317,12 +318,13 @@ BookReaderSettings BookReaderSettingsScope::capture(CrossPointSettings& settings
   }
   // Unedited overrides stay pinned even when a new global default happens to match them.
   overrideMask = (overrideMask & ~changed) | (current.difference(defaults) & changed);
-  return {current, overrideMask, safeMode};
+  return {current, overrideMask, safeMode, autoTurnSeconds};
 }
 
 void BookReaderSettingsScope::reset(CrossPointSettings& settings) {
   if (!enabled) return;
   overrideMask = 0;
+  autoTurnSeconds = 0;
   safeMode = false;
   defaults.apply(settings);
   lastEffective = defaults;

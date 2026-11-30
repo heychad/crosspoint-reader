@@ -587,6 +587,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
 
   void beginBookReaderSettings(const BookReaderSettings& book);
   bool bookReaderSettingsActive();
+  uint8_t bookAutoTurnSeconds() const { return bookReaderSettings.savedAutoTurnSeconds(); }
+  void setBookAutoTurnSeconds(uint8_t seconds) { bookReaderSettings.setAutoTurnSeconds(seconds); }
   BookReaderSettings captureBookReaderSettings();
   void resetBookReaderSettings();
   bool setBookWordHold(uint8_t action);

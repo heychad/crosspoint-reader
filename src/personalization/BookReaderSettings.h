@@ -40,11 +40,14 @@ struct BookReaderSettings {
   ReaderPreferences preferences;
   uint32_t mask = 0;
   bool safeMode = false;
+  uint8_t autoTurnSeconds = 0;  // Zero means this book has no saved interval.
 };
 
 // Owns the temporary projection of book preferences onto the existing reader settings.
 class BookReaderSettingsScope {
  public:
+  uint8_t savedAutoTurnSeconds() const { return autoTurnSeconds; }
+  void setAutoTurnSeconds(uint8_t seconds) { autoTurnSeconds = seconds; }
   bool active() const { return enabled; }
   void begin(CrossPointSettings& settings, const BookReaderSettings& book);
   // Capture can restore Safe Mode's temporary values when a layout control changes.
@@ -63,6 +66,7 @@ class BookReaderSettingsScope {
   void writeGlobal(JsonObject object) const;
 
  private:
+  uint8_t autoTurnSeconds = 0;
   bool enabled = false;
   uint32_t overrideMask = 0;
   ReaderPreferences defaults;

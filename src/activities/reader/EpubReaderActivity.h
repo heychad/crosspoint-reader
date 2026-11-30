@@ -285,6 +285,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool launchKOReaderSync();
   unsigned long confirmLongPressThreshold() const;
   void toggleAutoPageTurn(uint8_t selectedPageTurnOption);
+  void startAutoPageTurn(uint8_t seconds);
+  void openAutoTurnIntervalPicker();
   // Caller holds RenderLock because renderBook also reads cachedBookmarks.
   void loadCachedBookmarks();
   void addBookmark();

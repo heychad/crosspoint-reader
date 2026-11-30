@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "AutoTurnInterval.h"
 #include "CrossInkFontName.h"
 #include "ReaderLineSpacing.h"
 #include "ReaderWordHold.h"
@@ -55,7 +56,7 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   if (!in.byte(result.version) || result.version < 1 || result.version > WORD_HOLD_VERSION) return false;
   if (result.version == 1) {
     if (!in.skip(2) || in.pos != length) return false;
-    result.extraFlags = bytes[1] || bytes[2] ? 2 : 0;
+    result.autoTurnSeconds = autoturn::fromCrossInk(bytes[1] | (bytes[2] << 8));
     output = result;
     return true;
   }
@@ -184,7 +185,8 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
     result.nativeMask |= 1UL << 22;
     result.unmappedMask &= ~(1UL << 16);
   }
-  result.extraFlags = flags & ~1;
+  if (flags & 2) result.autoTurnSeconds = autoturn::fromCrossInk(bytes[2] | (bytes[3] << 8));
+  result.extraFlags = flags & ~3;
   if ((flags & 8) && result.dictionaryFont[0]) {
     result.nativeMask |= 1UL << 21;
     result.extraFlags &= ~8;

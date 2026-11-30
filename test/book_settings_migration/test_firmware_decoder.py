@@ -19,6 +19,13 @@ for version in range(1, 18):
 for version in range(10, 18):
     for bit in range(19 if version == 10 else min(version, 16) + 9):
         records.append(test_preview.record(version, mask=1 << bit))
+for version in range(1, 18):
+    for flags in (0, 2, 3):
+        for seconds in (0, 1, 5, 30, 119, 120, 121, 256, 65535):
+            data = bytearray(test_preview.record(version, flags=flags))
+            offset = 1 if version == 1 else 2
+            data[offset:offset + 2] = seconds.to_bytes(2, 'little')
+            records.append(bytes(data))
 for version in range(11, 18):
     records.append(test_preview.record(version, mask=1 << (min(version, 16) + 9)))
     records.append(test_preview.record(version, flags=0))
@@ -102,7 +109,10 @@ with tempfile.TemporaryDirectory() as directory:
         if values[0] & (1 << 19):
             actual['paragraphIndentMode'] = values[20]
         if values[0] & (1 << 15):
-            actual['sdFontFamilyName'] = bytes.fromhex(tokens[22]).decode('utf-8')
+            actual['sdFontFamilyName'] = bytes.fromhex(tokens[24]).decode('utf-8')
+        assert int(tokens[22]) == report['nativeAutoTurnSeconds'], index
+        if values[0] & (1 << 22):
+            actual['guideReadingEnabled'] = int(tokens[23])
         assert actual == expected, (index, actual, expected)
         version = data[0]
         fields = module.MASK_FIELDS
@@ -114,7 +124,7 @@ with tempfile.TemporaryDirectory() as directory:
             fields += ('publisherFonts', 'textDarkness', 'twoToneTextAA', 'ruledLines')[:version - 12]
         expected_unmapped = sum(1 << i for i, name in enumerate(fields) if name in report['unmapped'])
         assert values[16] == expected_unmapped, (index, values[16], expected_unmapped)
-        expected_flags = (2 if report['autoPageTurnSeconds'] else 0) if version == 1 else data[1] & ~1
+        expected_flags = 0 if version == 1 else data[1] & ~3
         if 'epubRenderMode' in expected:
             expected_flags &= ~4
         assert values[17] == expected_flags, (index, values[17], expected_flags)

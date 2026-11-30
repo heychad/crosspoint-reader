@@ -22,7 +22,9 @@ int main() {
     std::cout << ' ' << result.unmappedMask << ' ' << static_cast<unsigned>(result.extraFlags) << ' '
               << static_cast<unsigned>(result.indexingMethod) << ' ' << static_cast<unsigned>(result.verticalMargin)
               << ' ' << static_cast<unsigned>(result.paragraphIndentMode) << ' '
-              << static_cast<unsigned>(result.wordHoldAction) << ' ';
+              << static_cast<unsigned>(result.wordHoldAction) << ' ' << static_cast<unsigned>(result.autoTurnSeconds)
+              << ' ';
+    std::cout << static_cast<unsigned>(result.guideReading) << ' ';
     if (!result.font[0]) std::cout << '-';
     for (const auto* byte = reinterpret_cast<const unsigned char*>(result.font); *byte; ++byte)
       std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(*byte);

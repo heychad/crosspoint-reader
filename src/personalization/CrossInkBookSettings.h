@@ -20,6 +20,7 @@ struct BookSettingsPreview {
   uint8_t paragraphIndentMode = 0;
   uint8_t version = 0;
   uint8_t extraFlags = 0;
+  uint8_t autoTurnSeconds = 0;
 };
 bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview& output);
 }  // namespace crossink

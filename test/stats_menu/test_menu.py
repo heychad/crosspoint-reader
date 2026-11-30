@@ -42,7 +42,7 @@ enum class StrId { ''' + ",".join(ids) + r''' };
 struct CrossPointSettings {
  enum {SLIDE_SWITCH_NIGHT_MODE=1,SCREEN_MARGIN_MIN=5,SCREEN_MARGIN_MAX=150,SCREEN_MARGIN_STEP=1,
  WORD_SPACING_MIN=50,WORD_SPACING_MAX=200,WORD_SPACING_STEP=25};
- uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,
+ uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,guideReadingEnabled=0,
  screenMargin=5,screenMarginVertical=5,paragraphAlignment=0,hyphenationEnabled=0,extraParagraphSpacing=0,
  paragraphIndentSpaces=0,paragraphIndentMode=0,embeddedStyle=0,imageRendering=0;
 };
@@ -95,12 +95,13 @@ int main(){
  using Menu=EpubReaderMenuActivity;using MA=Menu::MenuAction;
  std::vector<Menu::MenuItem> rows;Menu::buildMenuItems(rows,true,true,true);
  assert(rows.size()<=Menu::MAX_MENU_ITEMS);
+ assert(std::count_if(rows.begin(),rows.end(),[](const auto& item){return item.action==MA::AUTO_TURN_INTERVAL;})==1);
 #if defined(CROSSPOINT_EXPERIMENTAL_COMPLETION) && defined(CROSSPOINT_EXPERIMENTAL_COMPLETION_PROMPT)
  Menu::buildMenuItems(rows,true,true,true,true,false);
 #if defined(CROSSPOINT_EXPERIMENTAL_STATS_RESTORE)
- assert(rows.size()==38);
+ assert(rows.size()==42);
 #else
- assert(rows.size()==36);
+ assert(rows.size()==40);
 #endif
  assert(std::count_if(rows.begin(),rows.end(),[](const auto& item){return item.action==MA::WORD_HOLD_ACTION;})==1);
  assert(std::count_if(rows.begin(),rows.end(),[](const auto& item){return item.action==MA::TOGGLE_COMPLETION && item.labelId==StrId::STR_MARK_FINISHED;})==1);
