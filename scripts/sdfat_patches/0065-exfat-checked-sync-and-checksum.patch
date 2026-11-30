@@ -1,0 +1,24 @@
+--- a/src/ExFatLib/ExFatFileWrite.cpp
++++ b/src/ExFatLib/ExFatFileWrite.cpp
+@@ -60,7 +60,7 @@
+ static uint16_t exFatDirChecksum(const uint8_t* data, uint16_t checksum) {
+   bool skip = data[0] == EXFAT_TYPE_FILE;
+   for (size_t i = 0; i < 32; i += i == 1 && skip ? 3 : 1) {
+-    checksum = ((checksum << 15) | (checksum >> 1)) + data[i];
++    checksum = static_cast<uint16_t>(((checksum & 1U) << 15 | (checksum >> 1)) + data[i]);
+   }
+   return checksum;
+ }
+@@ -369,9 +369,10 @@
+     return true;
+   }
+   if (m_flags & FILE_FLAG_DIR_DIRTY) {
+-    // clear directory dirty
++    // Keep the per-file metadata available if synchronization fails.
++    if (!syncDir()) return false;
+     m_flags &= ~FILE_FLAG_DIR_DIRTY;
+-    return syncDir();
++    return true;
+   }
+   if (!m_vol->cacheSync()) {
+     DBG_FAIL_MACRO;

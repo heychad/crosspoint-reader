@@ -54,9 +54,9 @@ PATCHES = (
     ("0011-exfat-strict-scan.patch", "src/ExFatLib/ExFatFile.cpp",
      "ebcdb4c15e9200caf15a93095a37428d987e96da0f85733104550373ce6f0aa0",
      "9456431e4472a13243e7053609eb18a7ad53c952380503bea6142e6f9e89252d"),
-    ("0035-exfat-retain-dirty-on-sync-failure.patch", "src/ExFatLib/ExFatFileWrite.cpp",
+    ("0065-exfat-checked-sync-and-checksum.patch", "src/ExFatLib/ExFatFileWrite.cpp",
      "439e1fe566bc04c8e53962eeb8bdd91c89d5358cfff20bcf8be90c742e683ea4",
-     "2f78988a33c5c3a828a287b239847db1d313882e1f5fc8fed21d94890dec24b3"),
+     "abc055ddb7a3f0fdbd6c21cbb90acba1d8bd307cb155f0d735fa46d74601e8c3"),
     ("0017-fat-source-bounded-chain.patch", "src/FatLib/FatFile.cpp",
      "c1757a57ea134df2aab650d2db109b7d731f66cf309e5a070a9b50667c258948",
      "3c0aca0fd4e9aa47553c88f91b9e85df1fcae450336d86c841183f45705dcbf9"),
@@ -78,6 +78,10 @@ PATCHES = (
 )
 
 MIGRATIONS = {
+    "src/ExFatLib/ExFatFileWrite.cpp": {
+        "2f78988a33c5c3a828a287b239847db1d313882e1f5fc8fed21d94890dec24b3":
+            "0066-exfat-checksum-from-sync-fix.patch",
+    },
     "src/FsLib/FsVolume.h": {
         "b5531dabc0328db1b462f3854f4a35cb934e9db460dedf0f848670a5c19f1d1e":
             "0063-widen-volume-allocation-room.patch",

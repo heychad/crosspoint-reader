@@ -12,6 +12,9 @@ hal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hal)
 hash_source = (hal.dependency / 'src/ExFatLib/ExFatName.cpp').read_text()
 hash_functions = hash_source[hash_source.index('static char toUpper('):hash_source.index('bool ExFatFile::cmpName(')]
+write_source = (hal.dependency / 'src/ExFatLib/ExFatFileWrite.cpp').read_text()
+start = write_source.index('static uint16_t exFatDirChecksum(')
+checksum_function = write_source[start:write_source.index('\n}', start) + 2]
 code = r'''
 #include <ExFatLib/ExFatFormatter.h>
 #include <FatLib/FatFormatter.h>
@@ -29,7 +32,7 @@ code = r'''
 #include <unordered_map>
 #include <vector>
 bool monitorFault=false;
-''' + hal.disk + '\n' + hash_functions + r'''
+''' + hal.disk + '\n' + hash_functions + '\n' + checksum_function + r'''
 uint16_t rotate16(uint16_t value){return static_cast<uint16_t>((uint32_t{value}>>1)|(uint32_t{value}<<15));}
 uint16_t byteHash(uint16_t start,uint8_t low,uint8_t high){
  const auto first=static_cast<uint16_t>(uint32_t{rotate16(start)}+low);
@@ -42,6 +45,17 @@ int main(int argc,char** argv){
   constexpr uint8_t bytes[]={0,1,65,97,127,128,255};
   for(uint32_t initial=0;initial<=0xffff;++initial){
    const auto h=static_cast<uint16_t>(initial);
+   for(uint8_t type : {uint8_t{EXFAT_TYPE_FILE}, uint8_t{0xc1}}){
+    std::array<uint8_t,32> entry;
+    entry.fill(0xff);
+    entry[0]=type;
+    uint16_t expected=h;
+    for(size_t i=0;i<entry.size();++i){
+      if(type==EXFAT_TYPE_FILE && (i==2 || i==3))continue;
+      expected=static_cast<uint16_t>(uint32_t{rotate16(expected)}+entry[i]);
+    }
+    assert(exFatDirChecksum(entry.data(),h)==expected);
+   }
    for(auto c:bytes){const auto upper=static_cast<uint8_t>(c>='a'&&c<='z'?c-'a'+'A':c);
     assert(exFatHash(static_cast<char>(c),h)==byteHash(h,upper,0));}
    for(auto c:words){const auto upper=toUpcase(c);
