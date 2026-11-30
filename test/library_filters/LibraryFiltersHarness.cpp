@@ -25,6 +25,7 @@ void operator delete(void* value) noexcept { std::free(value); }
 void operator delete[](void* value) noexcept { std::free(value); }
 
 #include "LibraryFormat.h"
+#include "LibraryText.h"
 #define LOG_ERR(...) ((void)0)
 #define LOG_DBG(...) ((void)0)
 #define FREEINK_CAP_TOUCH 0
@@ -120,15 +121,6 @@ struct BookIdentity {
   uint64_t pathHash;
   uint32_t fileSize;
 };
-std::string fold(std::string text) {
-  for (char& c : text) c = std::tolower(static_cast<unsigned char>(c));
-  return text;
-}
-void foldInto(std::string_view text, std::string& output) {
-  output.clear();
-  for (char value : text) output.push_back(std::tolower(static_cast<unsigned char>(value)));
-}
-bool matchesQuery(std::string_view text, std::string_view needle) { return text.find(needle) != text.npos; }
 }  // namespace library
 bool isDescending(library::SortOrder order) {
   return order == library::SortOrder::RecentDesc || order == library::SortOrder::TitleDesc ||
@@ -566,6 +558,18 @@ int main() {
   view.applyFilter();
   assert(!view.filterFailed && view.bookRowCount() == 1 && view.visible()[0] == "/beta.xtc");
 
+  books[0].genre = "Science Fiction";
+  for (auto query : {"sci alph", "adven first fic alp", "fÍc FIRST gal", "alpha alpha"}) {
+    view.query = query;
+    view.applyFilter();
+    assert(!view.filterFailed && view.visible() == std::vector<std::string>{"/alpha.epub"});
+  }
+  for (auto query : {"alp mystery", "alpha ond", "pha fiction"}) {
+    view.query = query;
+    view.applyFilter();
+    assert(!view.filterFailed && view.bookRowCount() == 0);
+  }
+  books[0].genre.clear();
   view.query.clear();
   view.activeTabIndex = 3;
   view.sortOrder = library::SortOrder::SeriesAsc;

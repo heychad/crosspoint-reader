@@ -967,15 +967,22 @@ void LibraryListActivity::applyFilter() {
   uint16_t matchCount = 0;
   std::string path;
   std::string field;
+  std::string foldedField;
+  std::string remaining;
   const auto matchesSearch = [&](const library::ClixRecord& record) -> std::optional<bool> {
-    if (library::matchesQuery(std::string_view(record.fold, record.foldLen), needle)) return true;
+    remaining = needle;
+    if (library::matchQueryField(std::string_view(record.fold, record.foldLen), remaining)) return true;
+    const auto matchField = [&]() {
+      library::foldInto(field, foldedField);
+      return library::matchQueryField(foldedField, remaining);
+    };
     field.clear();
     if (!index.readAuthor(record, field) && index.ioFailed()) return std::nullopt;
-    if (library::matchesQuery(library::fold(field), needle)) return true;
+    if (matchField()) return true;
     if (!index.readSeries(record, field)) return std::nullopt;
-    if (library::matchesQuery(library::fold(field), needle)) return true;
+    if (matchField()) return true;
     if (!index.readGenre(record, field)) return std::nullopt;
-    return library::matchesQuery(library::fold(field), needle);
+    return matchField();
   };
   for (int row = 0; row < total; row++) {
     if ((row & 31) == 0) delay(1);

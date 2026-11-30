@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory() as temporary:
     directory=Path(temporary)
     (directory/'test.cpp').write_text(code)
     subprocess.run([os.environ.get('CXX','c++'),'-std=c++20',*shlex.split(os.environ.get('CXXFLAGS','')),
-                    '-I',str(ROOT/'lib/LibraryIndex'),str(directory/'test.cpp'),'-o',str(directory/'test')],check=True)
+                    '-I',str(ROOT/'lib/LibraryIndex'),'-I',str(ROOT/'lib/Utf8'),
+                    str(ROOT/'lib/LibraryIndex/LibraryText.cpp'),str(ROOT/'lib/Utf8/Utf8.cpp'),str(directory/'test.cpp'),'-o',str(directory/'test')],check=True)
     subprocess.run([str(directory/'test')],check=True)
 print('Library filters, metadata groups/search, pins, failures and 100 allocation-free warm paints passed')

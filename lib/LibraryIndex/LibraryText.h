@@ -93,12 +93,16 @@ std::string authorKey(std::string_view author);
 // Every query word must PREFIX some word of the book. That is the rule that fits
 // the hardware: with no partial refresh, each keypress costs a full ~185 ms panel
 // repaint, so the reader wants to stop typing as early as possible. "dar mat"
-// — six keys — finds "Wuthering Heights", where a plain substring test would demand the
+// — six keys — finds "Dark Matter", where a plain substring test would demand the
 // whole of one word and give nothing for the effort of a second.
 //
 // An empty query matches everything, so the list is the unfiltered shelf before
 // the first key is pressed.
 bool matchesQuery(std::string_view haystack, std::string_view needle);
+
+// Blank matched words in a reusable folded query. True when this book has
+// matched every word across all fields examined so far.
+bool matchQueryField(std::string_view field, std::string& remaining);
 
 // Ordering key for a shelf sorted by author: surname first, then the rest.
 // "Herman Melville" becomes "melville herman", so the shelf reads C where a library

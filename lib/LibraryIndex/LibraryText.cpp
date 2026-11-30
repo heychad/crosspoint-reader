@@ -348,38 +348,43 @@ std::string authorKey(const std::string_view author) {
 // under L. For searching it is wrong: in French the word worth typing is the one
 // AFTER the apostrophe, so "eneide" must reach "L'Eneide" and "cote" must
 // reach "d'a cote". Treating it as a word boundary here leaves the sort untouched.
-bool isWordBreak(const char c) { return c == ' ' || c == '\''; }
+namespace {
+std::string_view nextSearchWord(std::string_view text, size_t& cursor) {
+  constexpr std::string_view breaks = " '";
+  const auto start = text.find_first_not_of(breaks, cursor);
+  if (start == text.npos) return {};
+  cursor = std::min(text.size(), text.find_first_of(breaks, start));
+  return text.substr(start, cursor - start);
+}
 
-bool matchesQuery(const std::string_view haystack, const std::string_view needle) {
-  if (needle.empty()) return true;
+bool hasWordPrefix(std::string_view field, std::string_view prefix) {
+  size_t cursor = 0;
+  for (auto word = nextSearchWord(field, cursor); !word.empty(); word = nextSearchWord(field, cursor)) {
+    if (word.substr(0, prefix.size()) == prefix) return true;
+  }
+  return false;
+}
+}  // namespace
 
-  // Walk the query one word at a time, and for each one scan the book's words for
-  // a prefix hit. Both strings are at most a couple of hundred bytes and this
-  // runs once per book per keypress, so a plain scan is cheaper than anything
-  // that would need building first.
-  size_t qs = 0;
-  while (qs < needle.size()) {
-    while (qs < needle.size() && isWordBreak(needle[qs])) qs++;
-    if (qs >= needle.size()) break;
-    size_t qe = qs;
-    while (qe < needle.size() && !isWordBreak(needle[qe])) qe++;
-    const std::string_view word = needle.substr(qs, qe - qs);
-
-    bool found = false;
-    size_t hs = 0;
-    while (hs < haystack.size() && !found) {
-      while (hs < haystack.size() && isWordBreak(haystack[hs])) hs++;
-      if (hs >= haystack.size()) break;
-      if (haystack.compare(hs, word.size(), word) == 0) {
-        found = true;
-        break;
-      }
-      while (hs < haystack.size() && !isWordBreak(haystack[hs])) hs++;
-    }
-    if (!found) return false;
-    qs = qe;
+bool matchesQuery(std::string_view field, std::string_view query) {
+  size_t cursor = 0;
+  for (auto word = nextSearchWord(query, cursor); !word.empty(); word = nextSearchWord(query, cursor)) {
+    if (!hasWordPrefix(field, word)) return false;
   }
   return true;
+}
+
+bool matchQueryField(std::string_view field, std::string& remaining) {
+  bool complete = true;
+  size_t cursor = 0;
+  for (auto word = nextSearchWord(remaining, cursor); !word.empty(); word = nextSearchWord(remaining, cursor)) {
+    if (hasWordPrefix(field, word)) {
+      std::fill_n(remaining.data() + cursor - word.size(), word.size(), ' ');
+    } else {
+      complete = false;
+    }
+  }
+  return complete;
 }
 
 std::string surnameKey(const std::string_view displayAuthor) {
