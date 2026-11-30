@@ -1,5 +1,17 @@
 # Next X4 Pro device test
 
+## Test87 on the X4 Pro
+
+The change to look for is how quickly ordinary text settles after a page turn with text antialiasing enabled. Keep your usual font, margins, and refresh settings. Before updating, note your passage and turn a few pages so you have a comparison.
+
+After a fresh reading-state backup and verified transfer to the card, select **Settings → System → SD Card Firmware Update → zDev → READER87.BIN**. Keep the reader powered through restart. About should show `2.0.0-chad.3-test87-text-aa-x4pro`.
+
+1. Resume your book at the same passage. Turn five ordinary text pages. Watch for text shifting after it appears or shadows from the preceding page. A periodic full refresh can still occur.
+2. Open an illustrated page. Check image shading and text, then save one clipping and turn the page.
+3. Sleep and wake the reader. Confirm the passage and open the clipping from Saved Items.
+
+The rollback is **READER71.BIN**, the last build confirmed on the reader. Finish any pending Move to Read operation before rollback. Keep the backup until you have checked your saved position.
+
 ## Test86 on the X4 Pro
 
 The reader reported test71 on November 25. Chad confirmed that saving a clipping

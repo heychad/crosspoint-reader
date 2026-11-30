@@ -687,3 +687,23 @@ The verified 5,871,232-byte personal image has SHA-256
 `151058232ec51b23eee9aa9c4cdc1e71c953947e090f90c9a6ad6621fb472f1c`.
 The packet includes the verified test71 rollback. The reader reported
 test71 when Chad confirmed that saving a clipping no longer caused an extra flash.
+
+### Test87 single-refresh text
+
+The candidate uses CrossPoint 2.1.0rc’s display SDK with the personal X4 Pro
+reader. Repeat text turns use one panel activation in the host controller
+tests. Illustrations retain their grayscale display path. Readable SD paths,
+catalog authentication, and preservation of undelivered plugin events were
+checked alongside the SDK update. [Performance evidence](READING_PERFORMANCE.md#crosspoint-210rc-comparison)
+
+The two review rounds covered correctness, architecture, embedded behavior,
+and documentation. Firmware revision `eef59c79` fixes the last finding by
+acknowledging a final event without a newline. Valid and truncated final lines
+each drain once in the regression test. The SDK pin is `de19f154`. The
+standard and personal X4 Pro builds passed. Regular and sanitizer suites
+each passed all 2,618 enabled checks. The compiled stable-image upgrade
+simulation passed separately.
+
+The local package contains the 5,862,784-byte personal image, SHA-256
+`06fb27c312cd92323b84752f95032730e30d78e0df4b5c35b1c694103340b7db`, and the verified test71 rollback. Transfer, installation, and physical
+appearance and latency remain pending. [Three device checks](NEXT_DEVICE_QA.md#test87-on-the-x4-pro)

@@ -29,7 +29,8 @@ using CrossPoint 2.0.0 and its existing SDK pin.
 - [x] Correct exFAT directory checksums at the overflowing seed. Host sanitizer checks compare every 16-bit seed for primary and secondary entries.
 - [x] Preserve independent `.bak` siblings. The X4 Pro SDK reads the named file and publishes to the named destination. Host cases cover EPUBs, plugin keys, the outbox, and reading state. Generic replacement retains the 2.0.0 interruption window between removing the destination and renaming the staged file.
 - [x] Preserve undelivered plugin events across restart and a new append. FAT and exFAT tests interrupt multi-sector writes, check on-card bytes after remount, and exercise a collision between two plugin paths. Of 130 simulated interruptions, 126 recovered automatically. Four torn exFAT directory entries stopped queue access with the pending bytes intact.
-- [ ] Rebuild, rerun the cumulative checks, close the independent review findings, and verify a numbered local test image with rollback.
+- [x] Rebuild both X4 Pro profiles, run the cumulative checks, close the independent review findings, and verify the test87 image and rollback.
+- [ ] Check text settling, illustrations, clipping, and sleep/wake on the reader. [Test87 device checklist](NEXT_DEVICE_QA.md#test87-on-the-x4-pro)
 
 ## Selected first-release scope: current source snapshot
 
@@ -69,7 +70,7 @@ with zero deletion events. The disposable-book deletion and restore remain open.
 Test71, its test70 rollback, and the divider and clipping fixture were verified
 on the card after a fresh backup of 494 readable state files. The [current device checklist](NEXT_DEVICE_QA.md) covers the latest packaged build.
 
-The latest packaged X4 Pro firmware is [test86](CUMULATIVE_CANDIDATE.md#test86-list-spacing). It includes the test85 page-turn changes and fits more rows in Library, File Browser, and Settings. All 28 selected feature cores are built. Hardware
+The latest packaged X4 Pro firmware is [test87](CUMULATIVE_CANDIDATE.md#test87-single-refresh-text). It includes single-refresh text on repeat page turns and the test86 list spacing. All 28 selected feature cores are built. Hardware
 acceptance remains open. A renamed book restored from the library can
 still return to a different path on the card, while the saved position
 stays under the original reader path.

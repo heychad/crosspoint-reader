@@ -69,7 +69,7 @@ the mounted-volume query, and one checked TLS hostname call. The adapted
 sector-I/O and TLS methods passed host fault-injection tests under sanitizers.
 The candidate SDK’s five storage host binaries also passed under sanitizers,
 including the mounted-volume query before and after raw-card handoff.
-PlatformIO applies the three production changes on the X4 Pro. OPDS book,
+PlatformIO also applies the X4 Pro named-file read and replacement fix. OPDS book,
 license, and cover downloads now ask for credentials for the resolved URL.
 A book download can retry once after a same-origin 401.
 
@@ -84,6 +84,13 @@ use a separate base with combined-capable drivers.
 
 Compare tap-to-settled text, a first image page, and a return from
 the reader menu on hardware with the same EPUB, font, and refresh settings.
+
+Test87's personal X4 Pro image is 5,862,784 bytes with 113,764 bytes of
+static RAM. The linked ELF has 21 font bitmap symbols totaling 717,485
+bytes. That total includes fonts the reader needs. A personal build with
+fewer bundled fonts could measure actual flash savings before changing
+the renderer or its implementation language. Page-turn latency needs its
+own measurement from input to settled ink.
 
 ## Remapped EPUB page button
 
