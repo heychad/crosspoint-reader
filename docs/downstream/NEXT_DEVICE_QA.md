@@ -1,5 +1,15 @@
 # Next X4 Pro device test
 
+## Test88 on the X4 Pro
+
+Allow about five minutes. Before updating, note the passage in your current book. Use this checklist after the firmware package, reading-state backup, and transfer to the reader have been verified. Install **zDev → READER88.BIN** through **Settings → System → SD Card Firmware Update** and keep the reader powered through restart. About should show `2.0.0-chad.3-test88-reader-x4pro`.
+
+1. **Resume and turn pages.** Open your current book at the passage you noted. Turn five ordinary text pages at your reading pace. Watch for a second flash or text shifting after it appears.
+2. **Clip and return.** With **Hold a word** set to **Clip**, hold the start of a word next to another word and release without moving. Open the clip in Saved Items and choose **Go to passage**. Check that it contains exactly the word you touched. Sleep and wake at that passage.
+3. **Check layout and navigation in a second book.** Open an illustrated EPUB and enable **Ruled lines**. On a page containing both text and a picture, the rules should remain when the image settles. With text antialiasing enabled, compare **Normal** and **Darker**. Drag the toolbar slider to about halfway. It should land near 50%, even in a one-chapter book.
+
+The first visit to a chapter can rebuild its layout. Check repeated page turns separately. Restore any reading settings you changed. For rollback use **READER71.BIN**, the last confirmed device build. Finish pending Move to Read operations first and keep the pre-update backup until you have checked your saved passage.
+
 ## Test87 on the X4 Pro
 
 The change to look for is how quickly ordinary text settles after a page turn with text antialiasing enabled. Keep your usual font, margins, and refresh settings. Before updating, note your passage and turn a few pages so you have a comparison.
