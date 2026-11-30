@@ -278,3 +278,38 @@ TEST_F(PublisherPages, RuledTextRowsRespectViewportAndRenderPass) {
   page.renderWithRuling(renderer, 0, 7, 5, 247, 165, 1.0f, 1);
   EXPECT_TRUE(renderer.rulings.empty());
 }
+
+TEST_F(PublisherPages, RuledLayoutMeasuresTextWithoutPaintingAndKeepsClearance) {
+  auto parsed = parse("<p>Letters <sup>up</sup> <sub>down</sub></p>", 240, 160);
+  ASSERT_EQ(parsed.pages.size(), 1u);
+  const auto& element = parsed.pages.front()->elements.front();
+  ASSERT_EQ(element->getTag(), TAG_PageLine);
+  const auto* line = static_cast<const PageLine&>(*element).getBlock();
+  const int requested = 12;
+  const auto geometry = line->ruledLayout(renderer, 0, requested);
+  EXPECT_GT(geometry.height, requested);
+  EXPECT_TRUE(renderer.textDraws.empty());
+  EXPECT_EQ(renderer.drawnLineCount, 0);
+  line->render(renderer, 0, 0, geometry.offset);
+  ASSERT_FALSE(renderer.textDraws.empty());
+  for (size_t i = 0; i < renderer.textDraws.size(); ++i) {
+    const auto& word = renderer.textDraws[i];
+    const auto extent =
+        renderer.getTextVerticalBounds(0, word.text.c_str(), word.style, BidiUtils::BidiBaseDir::AUTO, 0);
+    EXPECT_GE(renderer.textDrawY[i] + extent.top, RuledLineLayout::clearance);
+    EXPECT_LE(renderer.textDrawY[i] + extent.bottom, geometry.height - 1 - RuledLineLayout::clearance);
+  }
+}
+
+TEST(RuledLineInk, DistinguishesUppercaseProseAndPunctuation) {
+  using Case = RuledLineLayout::Ink::LetterCase;
+  RuledLineLayout::Ink ink;
+  ink.observeText("· 123 —");
+  EXPECT_EQ(ink.letters, Case::NoLetters);
+  ink.observeText("ŚВ");
+  EXPECT_EQ(ink.letters, Case::Capitals);
+  ink.observeText("Élan");
+  EXPECT_EQ(ink.letters, Case::Prose);
+  ink.observeText("A");
+  EXPECT_EQ(ink.letters, Case::Prose);
+}

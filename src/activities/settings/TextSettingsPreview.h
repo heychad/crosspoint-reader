@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Epub/RuledLineLayout.h>
+
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -32,6 +34,7 @@ struct PreviewKey {
   bool focusReading = false;
   bool guideReading = false;
   bool hyphenation = false;
+  bool ruled = false;
   bool operator==(const PreviewKey&) const = default;
 };
 
@@ -41,6 +44,7 @@ struct PreviewLayout {
   ~PreviewLayout();
 
   std::vector<std::unique_ptr<TextBlock>> lines;
+  std::vector<RuledLineLayout> ruledRows;
   PreviewKey key;
 };
 

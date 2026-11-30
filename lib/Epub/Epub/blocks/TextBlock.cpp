@@ -242,6 +242,25 @@ int TextBlock::extraAscent(const GfxRenderer& renderer, const int sectionFontId)
 }
 
 void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, const int x, const int y) const {
+  renderOrMeasure(renderer, sectionFontId, x, y, nullptr);
+}
+
+RuledLineLayout TextBlock::ruledLayout(const GfxRenderer& renderer, int sectionFontId, int requested) const {
+  RuledLineLayout::Ink ink;
+  renderOrMeasure(renderer, sectionFontId, 0, 0, &ink);
+  const int base = renderFontId(renderer, blockFontId(sectionFontId), sectionFontId);
+  int reference = base;
+  if (numWords && wordFontData) {
+    reference = renderFontId(renderer, wordFontId(0, sectionFontId), sectionFontId);
+    for (uint16_t i = 1; i < numWords && reference != base; ++i)
+      if (renderFontId(renderer, wordFontId(i, sectionFontId), sectionFontId) != reference) reference = base;
+  }
+  const int fontTop = lineAscent(renderer, sectionFontId) - renderer.getFontAscenderSize(reference);
+  return RuledLineLayout::center(renderer, reference, requested, ink, fontTop);
+}
+
+void TextBlock::renderOrMeasure(const GfxRenderer& renderer, const int sectionFontId, const int x, const int y,
+                                RuledLineLayout::Ink* ink) const {
   if (!isValid) {
     LOG_ERR("TXB", "Render skipped: invalid block");
     return;
@@ -250,7 +269,17 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   const int fontId = renderFontId(renderer, blockFontId(sectionFontId), sectionFontId);
   const int8_t tracking = blockStyle.characterSpacing;
 
-  const bool scanning = renderer.isFontCacheScanning();
+  const auto drawText = [&](int id, int left, int top, const char* text, bool black, EpdFontFamily::Style style,
+                            BidiUtils::BidiBaseDir dir = BidiUtils::BidiBaseDir::AUTO, int8_t spacing = 0) {
+    if (ink) {
+      const auto bounds = renderer.getTextVerticalBounds(id, text, style, dir, spacing);
+      ink->include(top + bounds.top, top + bounds.bottom);
+      ink->observeText(text);
+    } else {
+      renderer.drawText(id, left, top, text, black, style, dir, spacing);
+    }
+  };
+  const bool scanning = !ink && renderer.isFontCacheScanning();
   // Words in other sizes share the baseline set by the line's tallest font.
   const int ascender = lineAscent(renderer, sectionFontId);
 
@@ -358,7 +387,10 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
 
   const auto flushDecoration = [&](DecorationLineTracker& line) {
     if (line.active()) {
-      renderer.drawLine(line.startX, line.yPos, line.endX, line.yPos, 2, true);
+      if (ink)
+        ink->include(line.yPos, line.yPos + 2);
+      else
+        renderer.drawLine(line.startX, line.yPos, line.endX, line.yPos, 2, true);
       line.reset();
     }
   };
@@ -413,23 +445,22 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
       const bool rtl = BidiUtils::startsWithRtl(word);
       const int prefixX = drawX + (rtl ? focusSplitXArr[i] : 0);
       const int suffixX = drawX + (rtl ? 0 : focusSplitXArr[i]);
-      renderer.drawText(wordFont, prefixX, wordY, boldBuf, true, boldStyle, baseDir, tracking);
-      renderer.drawText(wordFont, suffixX, wordY, word + boldLen, true, currentStyle, baseDir, tracking);
+      drawText(wordFont, prefixX, wordY, boldBuf, true, boldStyle, baseDir, tracking);
+      drawText(wordFont, suffixX, wordY, word + boldLen, true, currentStyle, baseDir, tracking);
     } else {
-      renderer.drawText(wordFont, drawX, wordY, word, true, currentStyle, baseDir, tracking);
+      drawText(wordFont, drawX, wordY, word, true, currentStyle, baseDir, tracking);
     }
 
     // Horizontal ruby text rendering
     if (blockHasRuby && i < rubyTexts.size() && !rubyTexts[i].empty() &&
         (wordStyle(i) & EpdFontFamily::RUBY_CONTINUE) == 0) {
       if (scanning) {
-        renderer.drawText(fontId, 0, 0, rubyTexts[i].c_str(), true, EpdFontFamily::SUP);
+        drawText(fontId, 0, 0, rubyTexts[i].c_str(), true, EpdFontFamily::SUP);
       } else {
         const int rubyY = wordY - ascender;
         const RubyDrawInfo& ruby = rubies[i];
         if (ruby.spread == 0) {
-          renderer.drawText(fontId, ruby.x, rubyY, rubyTexts[i].c_str(), true, EpdFontFamily::SUP, ruby.baseDir,
-                            tracking);
+          drawText(fontId, ruby.x, rubyY, rubyTexts[i].c_str(), true, EpdFontFamily::SUP, ruby.baseDir, tracking);
         } else {
           // The edge gap is capped (see layout), so the remaining space is split evenly over the n-1
           // gaps between tokens. Token k starts after the edge gap plus k inner gaps. Computed from k
@@ -442,7 +473,7 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
             const int tokenIndex = ruby.baseDir == BidiUtils::BidiBaseDir::RTL ? n - 1 - k : k;
             rubyToken(ruby.text, ruby.breaks, static_cast<size_t>(tokenIndex), tok);
             const int gx = ruby.x + pen + ruby.edge + (innerTotal * k + (n - 1) / 2) / (n - 1);
-            renderer.drawText(fontId, gx, rubyY, tok.c_str(), true, EpdFontFamily::SUP, ruby.baseDir, tracking);
+            drawText(fontId, gx, rubyY, tok.c_str(), true, EpdFontFamily::SUP, ruby.baseDir, tracking);
             pen += renderer.getTextAdvanceX(fontId, tok.c_str(), EpdFontFamily::SUP, tracking);
           }
         }
@@ -507,8 +538,8 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   if (guideDotCount != 0) {
     const int dotY = y + rubyShift + ascender - renderer.getFontAscenderSize(fontId);
     for (uint16_t i = 0; i < guideDotCount; ++i) {
-      renderer.drawText(fontId, x + guideDotPositions[i], dotY, "·", true, EpdFontFamily::REGULAR,
-                        BidiUtils::BidiBaseDir::LTR, tracking);
+      drawText(fontId, x + guideDotPositions[i], dotY, "·", true, EpdFontFamily::REGULAR, BidiUtils::BidiBaseDir::LTR,
+               tracking);
     }
   }
   flushDecorations();

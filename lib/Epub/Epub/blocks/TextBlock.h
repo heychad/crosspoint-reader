@@ -1,4 +1,5 @@
 #pragma once
+
 #include <EpdFontFamily.h>
 #include <HalStorage.h>
 
@@ -7,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "../RuledLineLayout.h"
 #include "Block.h"
 #include "BlockStyle.h"
 #include "Epub/FootnoteEntry.h"
@@ -57,6 +59,7 @@ class TextBlock final : public Block {
   };
 
  private:
+  void renderOrMeasure(const GfxRenderer& renderer, int fontId, int x, int y, RuledLineLayout::Ink* ink) const;
   BlockStyle blockStyle;
   uint16_t numWords = 0;
   uint16_t paragraphStartWord = UINT16_MAX;  // Visual index of the paragraph's first logical word.
@@ -153,6 +156,7 @@ class TextBlock final : public Block {
   const std::vector<std::string>& getRubyTexts() const { return rubyTexts; }
   std::vector<LinkSpan> takeLinkSpans() { return std::move(linkSpans); }
 
+  RuledLineLayout ruledLayout(const GfxRenderer& renderer, int fontId, int requested) const;
   void render(const GfxRenderer& renderer, int fontId, int x, int y) const;
   BlockType getType() override { return TEXT_BLOCK; }
   bool serialize(HalFile& file) const;

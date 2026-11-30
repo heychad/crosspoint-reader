@@ -50,16 +50,18 @@ enum class CssTextAlign{Left,Center,Right,Justify};
 enum class ParagraphIndentMode:uint8_t{FixedSpaces,Book,Force,Count};
 struct CrossPointSettings{static constexpr int BOOK_STYLE=4;};
 struct{int fontPointSize=14,screenMargin=5,screenMarginVertical=0;uint8_t paragraphAlignment=0,paragraphIndentSpaces=2,paragraphIndentMode=0,wordSpacing=100;bool hyphenationEnabled=false,focusReadingEnabled=false,guideReadingEnabled=false,extraParagraphSpacing=true;
- char sdFontFamilyName[32]="First";int getReaderFontId(){return 7;}int8_t getCharacterSpacing(){return 0;}float getReaderLineCompression(){return 1;}}SETTINGS;
+ uint8_t ruledLines=0;char sdFontFamilyName[32]="First";int getReaderFontId(){return 7;}int8_t getCharacterSpacing(){return 0;}float getReaderLineCompression(){return 1;}}SETTINGS;
 enum class StrId{STR_FONT_PREVIEW_TEXT};struct{const char*get(StrId){return "sample words";}}I18N;
 constexpr int UI_10_FONT_ID=1;
 struct FontCacheManager{int calls=0;void prewarmCache(int,const char*,int,bool=false){++calls;}};
-struct GfxRenderer{mutable FontCacheManager cache;mutable std::vector<std::string>body;
+struct RuledLineLayout{int height,offset;};
+struct GfxRenderer{mutable std::vector<int> rules,origins;void drawRuledLine(int,int,int y,uint8_t)const{rules.push_back(y);}
+ mutable FontCacheManager cache;mutable std::vector<std::string>body;
  int getFontAscenderSize(int)const{return 12;}int getTextHeight(int)const{return 10;}int getLineHeight(int,float)const{return 12;}
  FontCacheManager*getFontCacheManager()const{return &cache;}void drawText(int,int,int,const char*)const{}};
 struct EpdFontFamily{static constexpr int REGULAR=0;};
 struct BlockStyle{CssTextAlign alignment;bool textAlignDefined;bool textIndentDefined=false;int textIndent=0;};
-struct TextBlock{std::string text;void render(const GfxRenderer&r,int,int,int)const{r.body.push_back(text);}};
+struct TextBlock{std::string text;RuledLineLayout ruledLayout(const GfxRenderer&,int,int h)const{return {h+3,2};}void render(const GfxRenderer&r,int,int,int y)const{r.origins.push_back(y);r.body.push_back(text);}};
 int layouts=0;
 struct ParsedText{std::string words;void setGuideReading(bool){}ParsedText(bool,bool,BlockStyle,unsigned,ParagraphIndentMode,bool){}
  void addWord(const std::string&w,int){if(!words.empty())words+=' ';words+=w;}
@@ -67,7 +69,7 @@ struct ParsedText{std::string words;void setGuideReading(bool){}ParsedText(bool,
 namespace textsettings {
 inline constexpr size_t MAX_PREVIEW_LINES=24;
 ''' + header[a:b] + r'''
-struct PreviewLayout{PreviewLayout();~PreviewLayout();std::vector<std::unique_ptr<TextBlock>>lines;PreviewKey key;};
+struct PreviewLayout{PreviewLayout();~PreviewLayout();std::vector<std::unique_ptr<TextBlock>>lines;std::vector<RuledLineLayout>ruledRows;PreviewKey key;};
 }
 ''' + preview[preview.index('namespace textsettings {'):] + r'''
 int main(){GfxRenderer r;textsettings::PreviewLayout cache;Rect bounds{0,0,400,300};
@@ -82,6 +84,14 @@ int main(){GfxRenderer r;textsettings::PreviewLayout cache;Rect bounds{0,0,400,3
  SETTINGS.screenMarginVertical=150;r.body.clear();const int before=layouts;
  textsettings::renderPreview(r,cache,2,2,bounds,"Preview",nullptr);assert(r.body.empty()&&layouts==before);
  SETTINGS.screenMarginVertical=0;textsettings::renderPreview(r,cache,2,2,bounds,"Preview",nullptr);assert(r.body.size()==2);
+ const int offY=r.origins[r.origins.size()-2];assert(r.rules.empty());
+ SETTINGS.ruledLines=1;r.origins.clear();
+ textsettings::renderPreview(r,cache,2,2,bounds,"Preview",nullptr);
+ assert(r.rules.size()==2 && r.origins[0]==offY+2 && r.rules[0]==offY+14);
+ const int rebuilt=layouts;SETTINGS.ruledLines=3;
+ textsettings::renderPreview(r,cache,2,2,bounds,"Preview",nullptr);assert(layouts==rebuilt);
+ SETTINGS.ruledLines=0;r.rules.clear();textsettings::renderPreview(r,cache,2,2,bounds,"Preview",nullptr);
+ assert(r.rules.empty() && cache.ruledRows.empty());
 }
 '''
 with tempfile.TemporaryDirectory() as path:

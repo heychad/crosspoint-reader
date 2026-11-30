@@ -37,6 +37,24 @@ class GfxRenderer {
  public:
   enum RenderMode { BW, GRAYSCALE_LSB, GRAYSCALE_MSB };
 
+  struct TextVerticalBounds {
+    int top = 0;
+    int bottom = 0;
+    void include(int first, int end) {
+      if (first >= end) return;
+      if (top == bottom) {
+        top = first;
+        bottom = end;
+      } else {
+        if (first < top) top = first;
+        if (end > bottom) bottom = end;
+      }
+    }
+  };
+  bool getLatinBodyBounds(int fontId, TextVerticalBounds& body, TextVerticalBounds& extent) const;
+  TextVerticalBounds getTextVerticalBounds(int fontId, const char* text, EpdFontFamily::Style style,
+                                           BidiUtils::BidiBaseDir dir, int8_t tracking) const;
+
   // Logical screen orientation from the perspective of callers
   enum Orientation {
     Portrait,                  // 480x800 logical coordinates (current default)
@@ -131,6 +149,8 @@ class GfxRenderer {
   inline glyphBitmap::Target glyphTarget(const glyphBitmap::Frame& frame) const;
   void renderCharScaled(const EpdFontFamily& fontFamily, uint32_t cp, int cursorX, int cursorY, bool pixelState,
                         EpdFontFamily::Style style, int scaleNum, int scaleDen) const;
+  void drawOrMeasureText(int fontId, int x, int y, const char* text, bool black, EpdFontFamily::Style style,
+                         BidiUtils::BidiBaseDir dir, int8_t tracking, TextVerticalBounds* bounds) const;
   void freeBwBufferChunks();
   bool isPixelBlack(int x, int y) const;
   bool hasBlackPixels(int x, int y, int width, int height) const;

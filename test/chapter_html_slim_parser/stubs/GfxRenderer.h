@@ -21,6 +21,22 @@ enum Color : uint8_t { Clear = 0x00, White = 0x01, LightGray = 0x05, DarkGray = 
 
 class GfxRenderer {
  public:
+  struct TextVerticalBounds {
+    int top;
+    int bottom;
+  };
+  TextVerticalBounds getTextVerticalBounds(int id, const char* text, EpdFontFamily::Style style, BidiUtils::BidiBaseDir,
+                                           int8_t) const {
+    const int baseline = getFontAscenderSize(id);
+    return text && *text ? TextVerticalBounds{baseline - (style & EpdFontFamily::SUP ? 5 : 10), baseline + 1}
+                         : TextVerticalBounds{};
+  }
+  bool getLatinBodyBounds(int id, TextVerticalBounds& body, TextVerticalBounds& extent) const {
+    const int baseline = getFontAscenderSize(id);
+    body = {baseline - 10, baseline};
+    extent = {baseline - 11, baseline + 3};
+    return true;
+  }
   int boldGlyphAdvance = 8;
   mutable size_t fontPreparations = 0;
   std::function<void()> onFontPrepare;

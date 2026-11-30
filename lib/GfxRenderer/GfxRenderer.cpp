@@ -788,6 +788,38 @@ void GfxRenderer::drawCenteredText(const int fontId, const int y, const char* te
 void GfxRenderer::drawText(const int fontId, const int x, const int y, const char* text, const bool black,
                            const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
                            const int8_t tracking) const {
+  drawOrMeasureText(fontId, x, y, text, black, style, baseDir, tracking, nullptr);
+}
+
+GfxRenderer::TextVerticalBounds GfxRenderer::getTextVerticalBounds(int fontId, const char* text,
+                                                                   EpdFontFamily::Style style,
+                                                                   BidiUtils::BidiBaseDir dir, int8_t tracking) const {
+  TextVerticalBounds bounds;
+  drawOrMeasureText(fontId, 0, 0, text, true, style, dir, tracking, &bounds);
+  return bounds;
+}
+
+bool GfxRenderer::getLatinBodyBounds(int fontId, TextVerticalBounds& body, TextVerticalBounds& extent) const {
+  const auto it = fontMap.find(fontId);
+  if (it == fontMap.end()) return false;
+  const auto& font = it->second;
+  if (!font.hasCodepoint('h')) return false;
+  const auto* stem = font.getGlyph('h');
+  const int baseline = getFontAscenderSize(fontId);
+  if (!stem || !stem->width || !stem->height || stem->top <= 0) return false;
+  body = {baseline - stem->top, baseline};
+  extent = body;
+  for (const char cp : {'H', 'l', 'f', 'j', 'g', '(', ')', '[', ']'}) {
+    if (!font.hasCodepoint(cp)) continue;
+    const auto* glyph = font.getGlyph(cp);
+    if (glyph && glyph->width) extent.include(baseline - glyph->top, baseline - glyph->top + glyph->height);
+  }
+  return true;
+}
+
+void GfxRenderer::drawOrMeasureText(const int fontId, const int x, const int y, const char* text, const bool black,
+                                    const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
+                                    const int8_t tracking, TextVerticalBounds* bounds) const {
   // cannot draw a NULL / empty string
   if (text == nullptr || *text == '\0') {
     return;
@@ -800,7 +832,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
   std::string visual;
   const char* renderedText = resolveVisualText(text, visual, baseDir);
 
-  if (fontCacheManager_ && fontCacheManager_->isScanning()) {
+  if (!bounds && fontCacheManager_ && fontCacheManager_->isScanning()) {
     fontCacheManager_->recordText(renderedText, resolvedFontId, style);
     return;
   }
@@ -823,7 +855,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
   // Redirected to the SD fallback: batch-load the string's glyphs so the draw
   // loop below doesn't fault them in one SD read at a time (#2725).
   if (resolvedFontId != fontId) {
-    ensureSdGlyphsResident(resolvedFontId, renderedText, style, false);
+    ensureSdGlyphsResident(resolvedFontId, renderedText, style, bounds != nullptr);
   }
 
   const auto fontIt = fontMap.find(resolvedFontId);
@@ -852,7 +884,12 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
           combiningMark::raiseAboveBase(anchor, combiningGlyph->top, combiningGlyph->height, lastBaseTop);
       const int combiningX = combiningMark::anchorOver(anchor, lastBaseX, lastBaseLeft, lastBaseWidth,
                                                        combiningGlyph->left, combiningGlyph->width);
-      renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, combiningX, yPos - raiseBy, black, style);
+      if (bounds) {
+        const int top = yPos - raiseBy - combiningGlyph->top;
+        if (combiningGlyph->width) bounds->include(top, top + combiningGlyph->height);
+      } else {
+        renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, combiningX, yPos - raiseBy, black, style);
+      }
       continue;
     }
 
@@ -889,7 +926,14 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
       prevAdvanceFP = scaleSmallCapAdvance(prevAdvanceFP);
     }
 
-    if (isSupSub) {
+    if (bounds) {
+      if (glyph && glyph->width && glyph->height) {
+        const int num = isSmallCap && !isSupSub ? SMALL_CAPS_SCALE_NUM : 1;
+        const int den = isSupSub ? 2 : isSmallCap ? SMALL_CAPS_SCALE_DEN : 1;
+        const int top = yPos - glyph->top * num / den;
+        bounds->include(top, top + (glyph->height * num + den - 1) / den);
+      }
+    } else if (isSupSub) {
       // yPos already carries the vertical offset applied by TextBlock::render().
       renderCharScaled(font, cp, lastBaseX, yPos, black, style, 1, 2);
     } else if (isSmallCap) {

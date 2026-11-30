@@ -129,13 +129,20 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
                        .wordSpacingPercent = SETTINGS.wordSpacing,
                        .focusReading = SETTINGS.focusReadingEnabled != 0,
                        .guideReading = SETTINGS.guideReadingEnabled != 0,
-                       .hyphenation = SETTINGS.hyphenationEnabled != 0};
+                       .hyphenation = SETTINGS.hyphenationEnabled != 0,
+                       .ruled = SETTINGS.ruledLines > 0 && SETTINGS.ruledLines <= 3};
   if (key != layout.key) {
     if (auto* fcm = renderer.getFontCacheManager()) {
       fcm->prewarmCache(fontId, text, SETTINGS.focusReadingEnabled ? 0x03 : 0x01);
       if (key.guideReading) fcm->prewarmCache(fontId, "·", 0x01, true);
     }
     relayout(layout, renderer, fontId, textWidth, text);
+    layout.ruledRows.clear();
+    if (key.ruled) {
+      layout.ruledRows.reserve(layout.lines.size());
+      for (const auto& line : layout.lines)
+        layout.ruledRows.push_back(line ? line->ruledLayout(renderer, fontId, lineAdvance) : RuledLineLayout{0, 0});
+    }
     layout.key = key;
   }
 
@@ -144,14 +151,17 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
   const int textBottomLimit = top + height - labelReserved - SETTINGS.screenMarginVertical;
   const int repeats = sourceText && *sourceText ? 1 : 2;
   for (int paragraph = 0; paragraph < repeats; paragraph++) {
-    for (const auto& line : layout.lines) {
+    for (size_t i = 0; i < layout.lines.size(); ++i) {
+      const auto& line = layout.lines[i];
       if (!line) {
         y += paragraphGap;
         continue;
       }
-      if (y + lineH > textBottomLimit) return;
-      line->render(renderer, fontId, textLeft, y);
-      y += lineAdvance;
+      const auto row = key.ruled ? layout.ruledRows[i] : RuledLineLayout{lineAdvance, 0};
+      if (y + (key.ruled ? row.height : lineH) > textBottomLimit) return;
+      line->render(renderer, fontId, textLeft, y + row.offset);
+      if (key.ruled) renderer.drawRuledLine(textLeft, textLeft + textWidth, y + row.height - 1, SETTINGS.ruledLines);
+      y += row.height;
     }
     y += paragraphGap;
   }

@@ -125,6 +125,7 @@ add_test(NAME EpubPixelCache COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURC
 add_test(NAME OpdsFirmwareTransport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_opds_transport.py)
 add_test(NAME EpubGrayscaleBuffer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_epub_grayscale_buffer.py)
 add_test(NAME StablePageNavigation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/reference_pages/test_navigation.py)
+add_test(NAME RuledTextBounds COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_ruled_text_bounds.py)
 add_test(NAME RuledEpubFramebuffer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_ruled_lines.py)
 add_test(NAME StablePageTouchKeypad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/reference_pages/test_touch_keypad.py)
 add_test(NAME StablePageNavigationRecovery COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/reference_pages/test_navigation_recovery.py)
