@@ -697,6 +697,10 @@ int CrossPointSettings::getReaderFontId() const {
     // Fall through to built-in if SD font not found
   }
 
+  return getBuiltInReaderFontId();
+}
+
+int CrossPointSettings::getBuiltInReaderFontId() const {
   // A built-in family only exists at BUILTIN_READER_POINT_SIZES, so a size
   // carried over from an SD family may not be one of them. ensureLoaded()
   // normally persists the snap; snap again here (without allocating — this runs

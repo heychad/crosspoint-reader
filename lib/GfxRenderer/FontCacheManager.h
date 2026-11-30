@@ -27,7 +27,7 @@ class FontCacheManager {
   void releaseSdFontCaches();
   // Call between render/build steps. Keep the active SD font and its aliases resident.
   void releaseInactiveSdFontCaches(int activeFontId);
-  void prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+  bool prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
   void logStats(const char* label = "render");
   void resetStats();
 
@@ -43,7 +43,8 @@ class FontCacheManager {
    public:
     explicit PrewarmScope(FontCacheManager& manager);
     ~PrewarmScope();
-    void endScanAndPrewarm();
+    // False when a registered card font could not prepare its glyphs.
+    bool endScanAndPrewarm();
     PrewarmScope(PrewarmScope&& other) noexcept;
     PrewarmScope& operator=(PrewarmScope&&) = delete;
     PrewarmScope(const PrewarmScope&) = delete;

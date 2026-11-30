@@ -537,6 +537,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
                                                  shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   }
   int getReaderFontId() const;
+  int getBuiltInReaderFontId() const;
 
   // Drop the SD font selection and fall back to the built-in family. The reader
   // point size comes back into BUILTIN_READER_POINT_SIZES with it, since that is

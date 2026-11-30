@@ -25,6 +25,8 @@ def block(source, signature, semicolon=False):
 
 
 methods = "\n".join(block(viewer, signature) for signature in (
+    "bool DictionaryDefinitionActivity::drawPreparedBody",
+    "void DictionaryDefinitionActivity::recoverDefinitionFont",
     "bool DictionaryDefinitionActivity::prepareDefinition",
     "bool DictionaryDefinitionActivity::layoutHtmlPages",
     "int DictionaryDefinitionActivity::measureSpan",
@@ -66,6 +68,7 @@ reader_constants = (ROOT / "src/activities/reader/ReaderUtils.h").read_text().sp
 harness = r'''
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -125,27 +128,44 @@ struct PageLine : PageElement {
   PageLine(std::unique_ptr<TextBlock> block, int, int y) : block(std::move(block)), y(y) {}
 };
 struct Page { std::vector<std::unique_ptr<PageElement>> elements; };
+int expectedFontId = 37;
 struct FontCacheManager {
+  unsigned failures = 0, attempts = 0, releases = 0;
+  bool scanning = false;
+  struct Scope {
+    FontCacheManager& cache;
+    bool endScanAndPrewarm() {
+      cache.scanning = false;
+      ++cache.attempts;
+      if (!cache.failures) return true;
+      --cache.failures;
+      return false;
+    }
+  };
+  Scope createPrewarmScope() { scanning = true; return Scope{*this}; }
   bool released = false;
-  void releaseSdFontCaches() { released = true; }
+  void releaseSdFontCaches() { released = true; ++releases; }
 };
 struct Renderer {
   FontCacheManager cache;
+  int lineHeight = 10;
   FontCacheManager* getFontCacheManager() { return &cache; }
   int getTextAdvanceX(int fontId, const char* text, EpdFontFamily::Style) const {
-    assert(fontId == 37);
+    assert(fontId == expectedFontId);
     const auto* ptr = reinterpret_cast<const unsigned char*>(text);
     int width = 0;
     while (*ptr) { utf8NextCodepoint(&ptr); ++width; }
     return width;
   }
-  void ensureSdCardFontReady(int fontId, const char*, int) { assert(fontId == 37); cache.released = false; }
+  void ensureSdCardFontReady(int fontId, const char*, int) { assert(fontId == expectedFontId); cache.released = false; }
   int getSpaceWidth(int, EpdFontFamily::Style) const { return 1; }
-  int getLineHeight(int fontId, float) const { assert(fontId == 37); return 10; }
+  int getLineHeight(int fontId, float) const { assert(fontId == expectedFontId); return lineHeight; }
 };
+struct { unsigned restores = 0; void restoreBookFont(Renderer&) { ++restores; } } sdFontSystem;
 struct Settings {
   bool touchReaderControls = true;
-  int getReaderFontId() const { return 0; }
+  int getReaderFontId() const { return 38; }
+  int getBuiltInReaderFontId() const { return 39; }
 } SETTINGS;
 struct MappedInputManager {
   enum class Button { Back };
@@ -217,12 +237,12 @@ struct DictionarySuggestionsActivity {
 };
 struct ClipSelectionActivity {
 ''' + selection + r'''
-  ClipSelectionActivity(Renderer&, MappedInputManager&, std::span<const std::unique_ptr<Page>>, int, int, Selection, int, int, int fontId) { assert(fontId == 37); }
+  ClipSelectionActivity(Renderer&, MappedInputManager&, std::span<const std::unique_ptr<Page>>, int, int, Selection, int, int, int fontId) { assert(fontId == expectedFontId); }
 };
 bool styledAvailable = false;
 bool buildDictionaryHtmlPages(Renderer& renderer, const std::string&, uint16_t, uint16_t,
                                std::vector<std::unique_ptr<Page>>& pages, int fontId) {
-  assert(fontId == 37);
+  assert(fontId == expectedFontId);
   renderer.cache.released = false;
   if (!styledAvailable) return false;
   for (int i = 0; i < 4; ++i) pages.push_back(std::make_unique<Page>());
@@ -231,6 +251,15 @@ bool buildDictionaryHtmlPages(Renderer& renderer, const std::string&, uint16_t, 
 std::string htmlToPlainText(const std::string& text, char) { return text; }
 struct DictionaryDefinitionActivity {
   int definitionFontId = 37;
+  bool hasFontOverride = false, triedBookFont = false, initialLayoutFailed = false;
+  unsigned painted = 0;
+  bool drawPreparedBody(int page);
+  void recoverDefinitionFont();
+  void drawBody(int id, int, int, int page) {
+    assert(id == expectedFontId && page >= 0);
+    if (!renderer.cache.scanning) ++painted;
+  }
+  std::atomic<bool> fontRecoveryPending{false};
   struct PlainSelectionLine;
 ''' + structs + r'''
   Renderer renderer;
@@ -533,6 +562,78 @@ int main() {
         assert(!reader.selectionOpened);
       }
     }
+  }
+  {
+    Dictionary dict;
+    dict.entries[20] = "definition from the original synonym";
+    dict.styled = true;
+    DictionaryDefinitionActivity recovery;
+    recovery.lookup = std::make_unique<DictionaryDefinitionActivity::LookupState>(dict);
+    recovery.lookup->query = "alias";
+    recovery.lookup->source = "Secondary";
+    recovery.hasFontOverride = true;
+    styledAvailable = true;
+    recovery.htmlDefinition = true;
+    recovery.content.text = dict.entries[20];
+    assert(recovery.prepareDefinition(recovery.content));
+    recovery.content.currentPage = 2;
+    recovery.content.selection.valid = true;
+
+    auto& cache = recovery.renderer.cache;
+    assert(recovery.drawPreparedBody(2));
+    assert(cache.attempts == 1 && cache.releases == 0 && recovery.painted == 1);
+    cache.failures = 1;
+    assert(recovery.drawPreparedBody(2));
+    assert(cache.attempts == 3 && cache.releases == 1 && recovery.painted == 2);
+    assert(!recovery.fontRecoveryPending);
+    cache.failures = 2;
+    assert(!recovery.drawPreparedBody(2));
+    assert(cache.attempts == 5 && cache.releases == 2 && recovery.painted == 2);
+    assert(recovery.fontRecoveryPending);
+    recovery.lookup->depth = 1;
+    auto& prior = recovery.lookup->history[0];
+    prior.query = "alias";
+    prior.source = "Primary";
+    prior.page = 8;
+    prior.selection.valid = true;
+    prior.styled = true;
+    const auto records = lookuphistory::records;
+    expectedFontId = 38;
+    recovery.recoverDefinitionFont();
+    assert(recovery.definitionFontId == 38 && sdFontSystem.restores == 1);
+    assert(dict.activeSource == "Secondary" && dict.lastQuery == "alias");
+    assert(recovery.content.currentPage == 2 && !recovery.content.selection.valid);
+    assert(!recovery.fontRecoveryPending && lookuphistory::records == records);
+    assert(prior.needsReflow);
+    recovery.navigateDefinition(true);
+    assert(recovery.lookup->depth == 0 && recovery.content.currentPage == 3);
+    assert(recovery.lookup->source == "Primary" && !recovery.content.selection.valid);
+    assert(lookuphistory::records == records);
+    cache.failures = 2;
+    recovery.drawPreparedBody(2);
+    assert(recovery.fontRecoveryPending);
+    expectedFontId = 39;
+    recovery.recoverDefinitionFont();
+    assert(recovery.definitionFontId == 39 && sdFontSystem.restores == 1);
+    cache.failures = 2;
+    recovery.drawPreparedBody(2);
+    assert(!recovery.fontRecoveryPending);
+
+    recovery.content.releasePayload();
+    recovery.content.text = "plain text";
+    recovery.content.currentPage = 9;
+    const auto reads = dict.reads;
+    recovery.recoverDefinitionFont();
+    assert(dict.reads == reads && recovery.content.currentPage == 0);
+    recovery.content.releasePayload();
+    recovery.content.text = dict.entries[20];
+    assert(recovery.prepareDefinition(recovery.content));
+    dict.failRead = true;
+    recovery.recoverDefinitionFont();
+    assert(recovery.initialLayoutFailed && recovery.message == StrId::STR_DICT_READ_FAILED);
+    recovery.renderer.lineHeight = 0;
+    recovery.content.text = "no metrics";
+    assert(!recovery.wrapText(recovery.content));
   }
 }
 '''

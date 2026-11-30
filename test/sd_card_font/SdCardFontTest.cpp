@@ -645,3 +645,27 @@ TEST(SdCardFontTest, ACorruptGlyphEntryDrawsAsMissing) {
     }
   }
 }
+
+TEST(SdCardFontTest, ReadFailureIsDistinctFromMissingGlyphsAndClearsOnNextPreparation) {
+  makeFont();
+  SdCardFont font;
+  ASSERT_TRUE(font.load("fixture"));
+  EXPECT_GT(font.prewarm("ASCII", 1), 0);
+  EXPECT_FALSE(font.lastPrewarmFailed());
+
+  failNextArraySize = SdCardFont::MAX_PAGE_GLYPHS * sizeof(uint32_t);
+  EXPECT_LT(font.prewarm("ASCII", 1), 0);
+  EXPECT_TRUE(font.lastPrewarmFailed());
+  EXPECT_GT(font.prewarm("ASCII", 1), 0);
+  EXPECT_FALSE(font.lastPrewarmFailed());
+
+  const auto original = sdFontTestFile;
+  sdFontTestFile.pop_back();  // Truncate the final bitmap, belonging to the first glyph.
+  const auto text = page(FIRST, 2);
+  EXPECT_GT(font.prewarm(text.c_str(), 1, false, false, false), 0);
+  EXPECT_TRUE(font.lastPrewarmFailed());
+  sdFontTestFile = original;
+  ASSERT_EQ(font.prewarm(text.c_str(), 1, false, false, false), 0);
+  EXPECT_FALSE(font.lastPrewarmFailed());
+  expectPageBitmaps(font, FIRST, 2);
+}

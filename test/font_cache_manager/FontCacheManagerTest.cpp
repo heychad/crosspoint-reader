@@ -214,3 +214,21 @@ TEST(FontCacheManagerTest, IncrementalPrewarmRequestsAccumulation) {
   ASSERT_EQ(1, font.prewarmCallCount);
   EXPECT_TRUE(font.prewarmCalls[0].accumulate);
 }
+
+TEST(FontCacheManagerTest, OneFailedCardFontReportsFailureAcrossTheWholeScan) {
+  SdCardFont available, failing;
+  failing.failPreparation = true;
+  const std::map<int, EpdFontFamily> builtins;
+  const std::map<int, SdCardFont*> cards{{11, &available}, {12, &failing}};
+  FontCacheManager manager(builtins, cards, kNoTtfFonts);
+  for (bool fail : {true, false}) {
+    failing.failPreparation = fail;
+    auto scope = manager.createPrewarmScope();
+    manager.recordText("one", 11, EpdFontFamily::REGULAR);
+    manager.recordText("two", 12, EpdFontFamily::BOLD);
+    EXPECT_EQ(scope.endScanAndPrewarm(), !fail);
+    EXPECT_FALSE(manager.isScanning());
+  }
+  EXPECT_EQ(available.prewarmCallCount, 2);
+  EXPECT_EQ(failing.prewarmCallCount, 2);
+}

@@ -430,3 +430,12 @@ The reader imports an explicitly selected family from CrossInk book settings
 version 5 onward and its point size from version 7 onward. An explicit native
 choice or reset wins. If an old file is unreadable alongside valid native
 settings, the other native settings remain editable and import retries on reopen.
+
+When an installed `.cpfont` cannot read or allocate the glyphs for a definition
+page, the viewer frees its font caches and retries once. A second failure
+switches a dictionary lookup to the book font, then the built-in font if
+needed. The viewer rewraps plain text or retrieves the styled entry from the
+same dictionary using the original lookup word. Page numbers are clamped to
+the new layout and word selection resets. This recovery does not write book
+settings or lookup history. An individual unsupported character uses the
+font’s usual replacement glyph.

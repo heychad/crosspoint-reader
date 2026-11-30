@@ -268,6 +268,7 @@ bool DictionaryDefinitionActivity::wrapText(Definition& next) {
   const int maxWidth = body.width;
   const int spaceWidth = renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
   const int lineHeight = renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
+  if (lineHeight <= 0) return false;
   next.linesPerPage = std::max(1, body.height / lineHeight);
 
   const char* text = definition.c_str();
@@ -430,6 +431,7 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
 
   RenderLock lock;
   messageVisible = false;
+  fontRecoveryPending.store(false);
   const bool styled = !content.pages.empty();
   // Keep only navigation metadata while inflating and laying out another entry.
   content.releasePayload();
@@ -488,7 +490,11 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   }
   if (back) {
     auto& previous = lookup->history[lookup->depth - 1];
-    if (previous.styled != !next.pages.empty() || previous.page >= next.totalPages) {
+    if (previous.needsReflow) {
+      previous.page = std::min(previous.page, next.totalPages - 1);
+      previous.selectionPage = previous.page;
+      previous.selection = {};
+    } else if (previous.styled != !next.pages.empty() || previous.page >= next.totalPages) {
       LOG_ERR("DICT", "Cannot restore definition layout");
       recover(StrId::STR_DICT_RESTORE_FAILED);
       return;
@@ -513,6 +519,7 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
     previous.selectionPage = content.selectionPage;
     previous.selection = content.selection;
     previous.styled = styled;
+    previous.needsReflow = false;
   }
   lookup->pendingWord.clear();
   content = std::move(next);
@@ -634,9 +641,53 @@ void DictionaryDefinitionActivity::startSelection(const int x, const int y) {
   });
 }
 
+void DictionaryDefinitionActivity::recoverDefinitionFont() {
+  RenderLock lock;
+  fontRecoveryPending.store(false);
+  const int page = content.currentPage;
+  const bool styled = !content.pages.empty();
+  if (hasFontOverride && !triedBookFont) {
+    triedBookFont = true;
+    sdFontSystem.restoreBookFont(renderer);
+    definitionFontId = SETTINGS.getReaderFontId();
+  } else {
+    definitionFontId = SETTINGS.getBuiltInReaderFontId();
+  }
+
+  bool prepared = false;
+  StrId error = StrId::STR_DICT_LOW_MEMORY;
+  if (styled) {
+    // Styled pages own the original text. Reopen the same entry from its original dictionary.
+    content.releasePayload();
+    Dictionary::LookupResult result = Dictionary::LookupResult::Found;
+    if (lookup->dictionary.lookupFrom(lookup->source, lookup->query.c_str(), content.text, content.headword, result,
+                                      false))
+      prepared = prepareDefinition(content);
+    else if (result != Dictionary::LookupResult::LowMemory)
+      error = StrId::STR_DICT_READ_FAILED;
+  } else {
+    prepared = wrapText(content);
+  }
+  if (!prepared) {
+    content.releasePayload();
+    initialLayoutFailed = true;
+    showMessage(error);
+    return;
+  }
+  content.currentPage = std::min(page, content.totalPages - 1);
+  content.selection = {};
+  content.selectionPage = content.currentPage;
+  for (size_t i = 0; i < lookup->depth; ++i) lookup->history[i].needsReflow = true;
+  requestUpdate();
+}
+
 void DictionaryDefinitionActivity::loop() {
   if (initialLayoutFailed) {
     if (millis() - messageTime >= MESSAGE_DURATION_MS) finish();
+    return;
+  }
+  if (fontRecoveryPending.exchange(false)) {
+    recoverDefinitionFont();
     return;
   }
   if (lookup && !lookup->pendingWord.empty()) {
@@ -745,6 +796,32 @@ void DictionaryDefinitionActivity::drawBody(const int fontId, const int x, const
   }
 }
 
+bool DictionaryDefinitionActivity::drawPreparedBody(int page) {
+  const BodyArea body = bodyArea();
+  auto* cache = renderer.getFontCacheManager();
+  const auto draw = [&] { drawBody(definitionFontId, body.x, body.y, page); };
+  if (!cache) {
+    draw();
+    return true;
+  }
+  const auto scanAndDraw = [&] {
+    auto scope = cache->createPrewarmScope();
+    draw();
+    if (!scope.endScanAndPrewarm()) return false;
+    draw();
+    return true;
+  };
+  if (scanAndDraw()) return true;
+  cache->releaseSdFontCaches();
+  if (scanAndDraw()) return true;
+  if (lookup && !initialLayoutFailed && !messageVisible && definitionFontId != SETTINGS.getBuiltInReaderFontId()) {
+    fontRecoveryPending.store(true);
+    return false;  // Keep the last frame on the panel until the replacement layout is ready.
+  }
+  draw();
+  return true;
+}
+
 void DictionaryDefinitionActivity::render(RenderLock&&) {
   const int currentPage = std::atomic_ref(content.currentPage).load();
   const int totalPages = content.totalPages;
@@ -787,13 +864,7 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   // Body: two-pass draw inside a prewarm scope (same pattern as the reader's
   // renderContents) so SD-card font glyphs load from SD in one batch instead
   // of one on-demand overflow read per character on every page turn.
-  const int fontId = definitionFontId;
-  const BodyArea body = bodyArea();
-  auto* fcm = renderer.getFontCacheManager();
-  auto scope = fcm->createPrewarmScope();
-  drawBody(fontId, body.x, body.y, currentPage);  // scan pass: records codepoints only
-  scope.endScanAndPrewarm();
-  drawBody(fontId, body.x, body.y, currentPage);
+  if (!drawPreparedBody(currentPage)) return;
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
                                             (currentPage + 1 < totalPages ? ">" : ""));

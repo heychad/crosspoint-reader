@@ -54,6 +54,9 @@ class SdCardFont {
   int prewarm(const char* utf8Text, uint8_t styleMask = 0x0F, bool metadataOnly = false, bool loadKernLig = true,
               bool accumulate = true);
 
+  // Missing characters still use normal glyph fallback. This flag covers I/O and allocation failures.
+  bool lastPrewarmFailed() const { return lastPrewarmFailed_; }
+
   // Multi-string variant: extracts codepoints from `textCount` strings fetched
   // one at a time through `getter` (C-style callback: no std::function bloat,
   // and callers never build a concatenated copy — a heap-tight screen aborting
@@ -331,6 +334,11 @@ class SdCardFont {
   uint32_t fileSize_ = 0;  // bounds glyph bitmap offsets (glyphEntryValid)
   uint8_t corruptGlyphsLogged_ = 0;
   static inline std::atomic<bool> corruptGlyphNotice_{false};
+  int failPrewarm(int missed) {
+    lastPrewarmFailed_ = true;
+    return missed;
+  }
+  bool lastPrewarmFailed_ = false;
   bool loaded_ = false;
 
   // Per-style helpers

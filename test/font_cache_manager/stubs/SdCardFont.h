@@ -21,6 +21,8 @@ class SdCardFont {
     call.accumulate = accumulate;
     return 0;
   }
+  bool failPreparation = false;
+  bool lastPrewarmFailed() const { return failPreparation; }
   uint8_t resolveStyle(uint8_t style) const { return resolvedStyles[style & 0x03]; }
   void logStats(const char*) {}
   void resetStats() {}

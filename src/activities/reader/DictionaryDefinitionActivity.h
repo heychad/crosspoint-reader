@@ -4,6 +4,7 @@
 #include <I18n.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -39,6 +40,8 @@ class DictionaryDefinitionActivity final : public Activity {
   // lines under the screen width, so uint16_t length is ample.
   int definitionFontId = 0;
   bool hasFontOverride = false;
+  bool triedBookFont = false;
+  std::atomic<bool> fontRecoveryPending{false};
   struct PlainSelectionLine;
 
   struct Line {
@@ -83,6 +86,7 @@ class DictionaryDefinitionActivity final : public Activity {
     int selectionPage = 0;
     ClipSelectionActivity::Selection selection;
     bool styled = false;
+    bool needsReflow = false;
   };
 
   struct LookupState {
@@ -106,6 +110,8 @@ class DictionaryDefinitionActivity final : public Activity {
   bool wrapText(Definition& next);
   bool reserveLines(Definition& next, size_t count);
   int measureSpan(int fontId, const char* text, size_t len, EpdFontFamily::Style family = EpdFontFamily::REGULAR) const;
+  bool drawPreparedBody(int page);
+  void recoverDefinitionFont();
   void drawBody(int fontId, int x, int startY, int currentPage) const;
   void startSelection(int x = -1, int y = -1);
   bool buildPlainSelectionPages();

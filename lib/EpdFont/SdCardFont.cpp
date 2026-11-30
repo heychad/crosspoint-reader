@@ -946,7 +946,8 @@ int SdCardFont::prewarm(const char* utf8Text, uint8_t styleMask, bool metadataOn
 
 int SdCardFont::prewarm(TextGetter getter, const void* ctx, uint32_t textCount, uint8_t styleMask, bool metadataOnly,
                         bool loadKernLig, bool accumulate) {
-  if (!loaded_ || getter == nullptr) return -1;
+  lastPrewarmFailed_ = false;
+  if (!loaded_ || getter == nullptr) return failPrewarm(-1);
   styleMask = resolveStyleMask(styleMask);
   if (styleMask == 0) return 0;
 
@@ -986,7 +987,7 @@ int SdCardFont::prewarm(TextGetter getter, const void* ctx, uint32_t textCount, 
       }
     }
   }
-  if (cpBudget == 0) return -1;
+  if (cpBudget == 0) return failPrewarm(-1);
 
   // Step 1: Extract unique codepoints from the UTF-8 texts (shared across all styles).
   // Dedup uses O(n^2) linear scan — worst case is MAX_PAGE_GLYPHS (512) unique codepoints
@@ -997,7 +998,7 @@ int SdCardFont::prewarm(TextGetter getter, const void* ctx, uint32_t textCount, 
   std::unique_ptr<uint32_t[]> codepoints(new (std::nothrow) uint32_t[MAX_PAGE_GLYPHS]);
   if (!codepoints) {
     LOG_ERR("SDCF", "Failed to allocate codepoint buffer (%u bytes)", MAX_PAGE_GLYPHS * 4);
-    return -1;
+    return failPrewarm(-1);
   }
   uint32_t cpCount = 0;
 
@@ -1098,7 +1099,7 @@ int SdCardFont::prewarm(TextGetter getter, const void* ctx, uint32_t textCount, 
         fit /= 2;
       }
       if (missedForStyle == PREWARM_ARENA_TOO_LARGE) {
-        missedForStyle = static_cast<int>(cpCount);  // nothing resident
+        missedForStyle = failPrewarm(static_cast<int>(cpCount));  // nothing resident
       } else {
         missedForStyle += static_cast<int>(cpCount - fit);  // the dropped suffix is absent too
       }
@@ -1257,7 +1258,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
   auto mappings = makeUniqueNoThrow<CpGlyphMapping[]>(cpCount);
   if (!mappings) {
     LOG_ERR("SDCF", "Failed to allocate mapping array for style %u", styleIdx);
-    return static_cast<int>(cpCount);
+    return failPrewarm(static_cast<int>(cpCount));
   }
 
   uint32_t validCount = 0;
@@ -1291,7 +1292,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
 
   if (!ensureArrayCapacity(s.miniIntervals, s.miniIntervalCapacity, validCount)) {
     LOG_ERR("SDCF", "Failed to allocate mini intervals for style %u", styleIdx);
-    return static_cast<int>(cpCount);
+    return failPrewarm(static_cast<int>(cpCount));
   }
 
   s.miniIntervalCount = 0;
@@ -1310,7 +1311,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
   if (!ensureArrayCapacity(s.miniGlyphs, s.miniGlyphCapacity, validCount)) {
     LOG_ERR("SDCF", "Failed to allocate mini glyphs for style %u", styleIdx);
     freeStyleMiniData(s);
-    return static_cast<int>(cpCount);
+    return failPrewarm(static_cast<int>(cpCount));
   }
   s.miniGlyphCount = validCount;
 
@@ -1319,7 +1320,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
   if (!readOrder) {
     LOG_ERR("SDCF", "Failed to allocate read order for style %u", styleIdx);
     freeStyleMiniData(s);
-    return static_cast<int>(cpCount);
+    return failPrewarm(static_cast<int>(cpCount));
   }
   for (uint32_t i = 0; i < validCount; i++) readOrder[i] = i;
   std::sort(readOrder.get(), readOrder.get() + validCount,
@@ -1329,7 +1330,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
   if (!Storage.openFileForRead("SDCF", filePath_, file)) {
     LOG_ERR("SDCF", "Failed to reopen .cpfont for prewarm (style %u)", styleIdx);
     freeStyleMiniData(s);
-    return static_cast<int>(cpCount);
+    return failPrewarm(static_cast<int>(cpCount));
   }
 
   unsigned long sdStart = millis();
@@ -1352,14 +1353,14 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
         LOG_ERR("SDCF", "Prewarm: failed to seek to glyph %d (style %u)", gIdx, styleIdx);
         file.close();
         freeStyleMiniData(s);
-        return static_cast<int>(cpCount);
+        return failPrewarm(static_cast<int>(cpCount));
       }
       seekCount++;
     }
     if (file.read(reinterpret_cast<uint8_t*>(&s.miniGlyphs[mapIdx]), sizeof(EpdGlyph)) != sizeof(EpdGlyph)) {
       LOG_ERR("SDCF", "Prewarm: short glyph read (style %u, glyph %d)", styleIdx, gIdx);
       freeStyleMiniData(s);
-      return static_cast<int>(cpCount);
+      return failPrewarm(static_cast<int>(cpCount));
     }
     // A corrupt entry draws as nothing rather than reading its wrong bytes as pixels.
     if (!glyphEntryValid(s, s.miniGlyphs[mapIdx], mappings[mapIdx].codepoint)) s.miniGlyphs[mapIdx] = EpdGlyph{};
@@ -1424,7 +1425,7 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
       if (!readOrder) {
         LOG_ERR("SDCF", "Failed to allocate bitmap read order for style %u", styleIdx);
         freeStyleMiniData(s);
-        return static_cast<int>(cpCount);
+        return failPrewarm(static_cast<int>(cpCount));
       }
       for (uint32_t i = 0; i < validCount; i++) readOrder[i] = i;
     }
@@ -1450,14 +1451,14 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
           LOG_ERR("SDCF", "Prewarm: failed to seek to bitmap (style %u)", styleIdx);
           file.close();
           freeStyleMiniData(s);
-          return static_cast<int>(cpCount);
+          return failPrewarm(static_cast<int>(cpCount));
         }
         seekCount++;
       }
       if (file.read(s.miniBitmap + miniBitmapOffset, glyph.dataLength) != static_cast<int>(glyph.dataLength)) {
         LOG_ERR("SDCF", "Prewarm: short bitmap read (style %u)", styleIdx);
         freeStyleMiniData(s);
-        return static_cast<int>(cpCount);
+        return failPrewarm(static_cast<int>(cpCount));
       }
       lastBitmapEnd = fileOff + glyph.dataLength;
 
