@@ -63,6 +63,8 @@ bool readLegacyLocked(void* raw) {
   context.settings.preferences.dictionaryFontSize = preview.dictionaryFontSize;
   static_assert(ReaderPreferences::GUIDE_READING_BIT == (1U << 22));
   static_assert(ReaderPreferences::PUBLISHER_PAGES_BIT == (1U << 23));
+  static_assert(ReaderPreferences::RULED_LINES_BIT == (1U << 24));
+  context.settings.preferences.ruledLines = preview.ruledLines;
   context.settings.preferences.publisherPages = preview.publisherPages;
   context.settings.preferences.guideReading = preview.guideReading;
   context.settings.preferences.indexingMethod = preview.indexingMethod;
@@ -177,9 +179,8 @@ bool readPreferences(const std::string& path, JsonDocument& document, BookReader
 bool BookReaderPreferences::load(const std::string& cachePath, const std::string& bookPath,
                                  BookReaderSettings& settings) {
   settings = {};
-  deferFontImport = false;
+  deferredFields = 0;
   deferIntervalImport = false;
-  deferPublisherPagesImport = false;
   legacyLoaded = false;
   legacySettings = {};
   destination = readingstats::bookDirectory(cachePath) + FILE_NAME;
@@ -215,14 +216,16 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   const bool missingFont = document["overrides"]["dictionaryFont"].isUnbound();
   const bool missingInterval = document["autoTurnSeconds"].isUnbound();
   const bool missingPublisherPages = document["overrides"]["publisherPageNumbers"].isUnbound();
-  if (writable && (missingFont || missingInterval || missingPublisherPages)) {
+  const bool missingRuling = document["overrides"]["ruledLines"].isUnbound();
+  if (writable && (missingFont || missingInterval || missingPublisherPages || missingRuling)) {
     BookReaderSettings old;
     const auto legacy = readLegacyBook(cachePath, bookPath, old);
     if (legacy == LegacyLoad::Failed) {
       // Retry this optional import on reopen. Other native preferences can still be saved.
-      deferFontImport = missingFont;
+      if (missingFont) deferredFields |= ReaderPreferences::DICTIONARY_FONT_BIT;
       deferIntervalImport = missingInterval;
-      deferPublisherPagesImport = missingPublisherPages;
+      if (missingPublisherPages) deferredFields |= ReaderPreferences::PUBLISHER_PAGES_BIT;
+      if (missingRuling) deferredFields |= ReaderPreferences::RULED_LINES_BIT;
     } else if (missingFont && (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT)) {
       memcpy(settings.preferences.dictionaryFont, old.preferences.dictionaryFont,
              sizeof(old.preferences.dictionaryFont));
@@ -232,6 +235,10 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
     if (missingPublisherPages && legacy == LegacyLoad::Loaded && (old.mask & ReaderPreferences::PUBLISHER_PAGES_BIT)) {
       settings.preferences.publisherPages = old.preferences.publisherPages;
       settings.mask |= ReaderPreferences::PUBLISHER_PAGES_BIT;
+    }
+    if (missingRuling && legacy == LegacyLoad::Loaded && (old.mask & ReaderPreferences::RULED_LINES_BIT)) {
+      settings.preferences.ruledLines = old.preferences.ruledLines;
+      settings.mask |= ReaderPreferences::RULED_LINES_BIT;
     }
     if (missingInterval && legacy == LegacyLoad::Loaded) settings.autoTurnSeconds = old.autoTurnSeconds;
   }
@@ -273,12 +280,8 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   if (writeInterval) document["autoTurnSeconds"] = settings.autoTurnSeconds;
   auto overrides = document["overrides"].is<JsonObject>() ? document["overrides"].as<JsonObject>()
                                                           : document["overrides"].to<JsonObject>();
-  const bool writeFont = resetAll || !deferFontImport || (settings.mask & ReaderPreferences::DICTIONARY_FONT_BIT);
-  const bool writePublisherPages =
-      resetAll || !deferPublisherPagesImport || (settings.mask & ReaderPreferences::PUBLISHER_PAGES_BIT);
-  settings.preferences.write(overrides, settings.mask, writeFont, writePublisherPages);
-  if (writePublisherPages && !(settings.mask & ReaderPreferences::PUBLISHER_PAGES_BIT))
-    overrides["publisherPageNumbers"] = nullptr;  // Explicit inheritance prevents reimport after reset.
+  const uint32_t pending = resetAll ? 0 : (deferredFields & ~settings.mask);
+  settings.preferences.write(overrides, settings.mask, pending);
   const auto directory = destination.substr(0, destination.find_last_of('/'));
   if (!Storage.mkdir(directory.c_str()) && !Storage.exists(directory.c_str())) return false;
   if (!PersistableStoreBase::writeDocToFileAtomic(destination.c_str(), document, MAX_DOCUMENT_BYTES)) {
@@ -286,9 +289,8 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
     return false;
   }
   source = destination;
-  if (writeFont) deferFontImport = false;
+  deferredFields = pending;
   if (writeInterval) deferIntervalImport = false;
-  if (writePublisherPages) deferPublisherPagesImport = false;
   legacyLoaded = false;
   return true;
 }

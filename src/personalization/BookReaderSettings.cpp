@@ -59,6 +59,7 @@ ReaderPreferences ReaderPreferences::capture(const CrossPointSettings& settings)
   result.dictionaryFont[sizeof(result.dictionaryFont) - 1] = 0;
   result.dictionaryFontSize = settings.dictionaryFontPointSize;
   result.indexingMethod = settings.indexingMethod;
+  result.ruledLines = settings.ruledLines;
   result.publisherPages = settings.publisherPageNumbers;
   result.guideReading = settings.guideReadingEnabled;
   result.verticalMargin = settings.screenMarginVertical;
@@ -77,6 +78,7 @@ void ReaderPreferences::apply(CrossPointSettings& settings, uint32_t mask) const
     settings.dictionaryFontPointSize = dictionaryFontSize;
   }
   if (mask & INDEXING_BIT) settings.indexingMethod = indexingMethod;
+  if (mask & RULED_LINES_BIT) settings.ruledLines = ruledLines;
   if (mask & PUBLISHER_PAGES_BIT) settings.publisherPageNumbers = publisherPages;
   if (mask & GUIDE_READING_BIT) settings.guideReadingEnabled = guideReading;
   if (mask & VERTICAL_MARGIN_BIT) settings.screenMarginVertical = verticalMargin;
@@ -94,6 +96,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
     mask |= DICTIONARY_FONT_BIT;
   if (indexingMethod != other.indexingMethod) mask |= INDEXING_BIT;
   if (verticalMargin != other.verticalMargin) mask |= VERTICAL_MARGIN_BIT;
+  if (ruledLines != other.ruledLines) mask |= RULED_LINES_BIT;
   if (publisherPages != other.publisherPages) mask |= PUBLISHER_PAGES_BIT;
   if (guideReading != other.guideReading) mask |= GUIDE_READING_BIT;
   if (wordHoldAction != other.wordHoldAction) mask |= WORD_HOLD_BIT;
@@ -101,8 +104,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
   return mask;
 }
 
-void ReaderPreferences::write(JsonObject object, uint32_t mask, bool writeDictionaryFont,
-                              bool writePublisherPages) const {
+void ReaderPreferences::write(JsonObject object, uint32_t mask, uint32_t deferredFields) const {
   object.remove("screenMargin");
   for (size_t i = 0; i < FIELDS.size(); ++i) {
     object.remove(FIELDS[i].key);
@@ -110,9 +112,18 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask, bool writeDictio
   }
   object.remove("lineHeight");
   if (mask & (1U << LINE_HEIGHT)) object["lineHeight"] = readerlinespacing::nearestPreset(values[LINE_HEIGHT]);
-  if (writePublisherPages) {
-    object.remove("publisherPageNumbers");
-    if (mask & PUBLISHER_PAGES_BIT) object["publisherPageNumbers"] = publisherPages;
+  // A null marker means this book inherits the default, even with a legacy file present.
+  if (!(deferredFields & PUBLISHER_PAGES_BIT)) {
+    if (mask & PUBLISHER_PAGES_BIT)
+      object["publisherPageNumbers"] = publisherPages;
+    else
+      object["publisherPageNumbers"] = nullptr;
+  }
+  if (!(deferredFields & RULED_LINES_BIT)) {
+    if (mask & RULED_LINES_BIT)
+      object["ruledLines"] = ruledLines;
+    else
+      object["ruledLines"] = nullptr;
   }
   object.remove("guideReadingEnabled");
   if (mask & GUIDE_READING_BIT) object["guideReadingEnabled"] = guideReading;
@@ -126,6 +137,7 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask, bool writeDictio
   if (mask & INDEXING_BIT) object["indexingMethod"] = indexingMethod;
   object.remove("sdFontFamilyName");
   if (mask & FONT_BIT) object["sdFontFamilyName"] = font;
+  const bool writeDictionaryFont = !(deferredFields & DICTIONARY_FONT_BIT);
   if (writeDictionaryFont && (mask & DICTIONARY_FONT_BIT)) {
     object["dictionaryFont"] = dictionaryFont;
     object["dictionaryFontSize"] = dictionaryFontSize;
@@ -182,6 +194,12 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     if (!name.is<const char*>() || strlen(name.as<const char*>()) >= sizeof(font)) return false;
     strcpy(font, name.as<const char*>());
     mask |= FONT_BIT;
+  }
+  const auto ruling = object["ruledLines"];
+  if (!ruling.isNull()) {
+    if (!ruling.is<uint8_t>() || ruling.as<uint8_t>() > 3) return false;
+    ruledLines = ruling.as<uint8_t>();
+    mask |= RULED_LINES_BIT;
   }
   const auto publisher = object["publisherPageNumbers"];
   if (!publisher.isNull()) {

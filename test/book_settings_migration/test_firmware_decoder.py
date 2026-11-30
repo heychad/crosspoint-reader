@@ -34,6 +34,11 @@ records.append(test_preview.record(17, mask=0))
 for version, field in ((14, 'text_darkness'), (15, 'two_tone_aa'), (16, 'ruled_lines'), (17, 'word_hold')):
     for value in range(256):
         records.append(test_preview.record(version, **{field: value}))
+for version in (16, 17):
+    for flags in (0, 1):
+        for ownership in (0, 1 << 24):
+            for shade in (0, 1, 2, 3, 4):
+                records.append(test_preview.record(version, flags=flags, mask=ownership, ruled_lines=shade))
 for version in (3, 8, 10, 13):
     for raw in range(256):
         records.append(test_preview.record(version, mask=1 << 14, force_indents=raw))
@@ -115,6 +120,8 @@ with tempfile.TemporaryDirectory() as directory:
             actual['guideReadingEnabled'] = int(tokens[23])
         if values[0] & (1 << 23):
             actual["publisherPageNumbers"] = int(tokens[24])
+        if values[0] & (1 << 24):
+            actual["ruledLines"] = int(tokens[26])
         assert actual == expected, (index, actual, expected)
         version = data[0]
         fields = module.MASK_FIELDS

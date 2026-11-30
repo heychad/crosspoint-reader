@@ -3706,8 +3706,9 @@ void EpubReaderActivity::renderStatusBar() {
 
 namespace {
 constexpr StrId kTextRowNames[] = {
-    StrId::STR_FONT,          StrId::STR_FONT_SIZE,  StrId::STR_LINE_SPACING,          StrId::STR_PARA_ALIGNMENT,
-    StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS, StrId::STR_PUBLISHER_PAGE_NUMBERS};
+    StrId::STR_FONT,          StrId::STR_FONT_SIZE,  StrId::STR_LINE_SPACING,           StrId::STR_PARA_ALIGNMENT,
+    StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS, StrId::STR_PUBLISHER_PAGE_NUMBERS, StrId::STR_RULED_LINES};
+constexpr StrId kRulingShades[] = {StrId::STR_STATE_OFF, StrId::STR_LIGHT, StrId::STR_MEDIUM, StrId::STR_DARK};
 constexpr StrId kAlignIds[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                StrId::STR_BOOK_S_STYLE};
 constexpr int kTextRowCount = static_cast<int>(std::size(kTextRowNames));
@@ -3748,6 +3749,8 @@ std::string EpubReaderActivity::textRowValue(int row) const {
     }
     case 3:
       return I18N.get(kAlignIds[SETTINGS.paragraphAlignment % CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT]);
+    case 7:
+      return I18N.get(kRulingShades[SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0]);
     default:
       return "";
   }
@@ -3811,6 +3814,13 @@ void EpubReaderActivity::showTextRowPopup(const int row) {
       });
       return;
     }
+    case 7:
+      overlayPopup.show(StrId::STR_RULED_LINES, kRulingShades, static_cast<int>(std::size(kRulingShades)),
+                        SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0, [this](int idx) {
+                          SETTINGS.ruledLines = static_cast<uint8_t>(idx);
+                          applyTextSettingLive();
+                        });
+      break;
     case 3:
       overlayPopup.show(StrId::STR_PARA_ALIGNMENT, kAlignIds, static_cast<int>(std::size(kAlignIds)),
                         SETTINGS.paragraphAlignment % CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT, [this](int idx) {

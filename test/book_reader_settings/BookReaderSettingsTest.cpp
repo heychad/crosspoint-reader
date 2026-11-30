@@ -1089,7 +1089,8 @@ TEST_F(BookSettings, Rc3SettingsRetainCompatibleOverridesAndPreserveSourceAfterR
   BookReaderPreferences store;
   BookReaderSettings settings;
   ASSERT_TRUE(store.load(CACHE, "/book.epub", settings));
-  EXPECT_EQ(settings.mask, 1U << 4);
+  EXPECT_EQ(settings.mask, (1U << 4) | ReaderPreferences::RULED_LINES_BIT);
+  EXPECT_EQ(settings.preferences.ruledLines, 3);
   EXPECT_EQ(settings.preferences.values[4], 1);
   ASSERT_TRUE(store.save(settings));
   EXPECT_FALSE(Storage.exists(PATH));
@@ -2412,5 +2413,60 @@ TEST_F(BookSettings, LegacyDictionaryFontVersionsUseOriginalBookPathAndOwnedFiel
     put(oldCache + "/reader_settings.bin", record);
     ASSERT_TRUE(store.load(CACHE, bookPath, book));
     EXPECT_EQ(book.mask, 1U);
+  }
+}
+
+TEST_F(BookSettings, RuledLinesRetryLegacyImportAndPreserveNativeOffAndInheritance) {
+  auto record = crossInkV10();
+  record[0] = 16;
+  record[record.size() - 1] = 1;
+  for (char value : {1, 5, 0, 2, 1, 3}) record.push_back(value);
+  const std::string path = std::string(CACHE) + "/reader_settings.bin";
+  put(path, record);
+  put(PATH, R"({"version":1,"overrides":{"dictionaryName":null}})");
+  Storage.failNextReadFor(path.c_str());
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  ASSERT_EQ(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  book.safeMode = true;
+  ASSERT_TRUE(store.save(book));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  ASSERT_NE(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  EXPECT_EQ(book.preferences.ruledLines, 3);
+  CrossPointSettings global;
+  global.ruledLines = 2;
+  BookReaderSettingsScope scope;
+  scope.begin(global, book);
+  EXPECT_EQ(global.ruledLines, 3);
+  global.ruledLines = 0;
+  ASSERT_TRUE(store.save(scope.capture(global)));
+  JsonDocument document;
+  scope.writeGlobal(document.to<JsonObject>());
+  EXPECT_EQ(document["ruledLines"].as<int>(), 2);
+  scope.end(global);
+  EXPECT_EQ(global.ruledLines, 2);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_NE(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  EXPECT_EQ(book.preferences.ruledLines, 0);
+  ASSERT_TRUE(store.save({}, true));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  std::string original;
+  ASSERT_TRUE(Storage.readFileToString("TEST", path, 256, original));
+  EXPECT_EQ(original, record);
+}
+
+TEST_F(BookSettings, InvalidNativeRulingBlocksWrites) {
+  for (const char* value : {"4", "-1", "\"dark\"", "1.5"}) {
+    const std::string invalid = std::string(R"({"version":1,"overrides":{"ruledLines":)") + value + "}}";
+    put(PATH, invalid);
+    BookReaderPreferences store;
+    BookReaderSettings book;
+    EXPECT_FALSE(store.load(CACHE, "/book.epub", book));
+    EXPECT_FALSE(store.save({}));
+    std::string after;
+    ASSERT_TRUE(Storage.readFileToString("TEST", PATH, 256, after));
+    EXPECT_EQ(after, invalid);
   }
 }

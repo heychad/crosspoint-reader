@@ -12,10 +12,10 @@ namespace crossink {
 namespace {
 constexpr uint32_t ALL_OLD_BITS = (1UL << 19) - 1;
 // Versions 13–16 append publisher fonts, text darkness, two-tone AA, and ruled
-// lines in order. Validate the saved bytes and retain their bits as unmapped.
-constexpr uint8_t FIRST_UNMAPPED_TRAILER_VERSION = 13;
-constexpr uint8_t UNMAPPED_TRAILER_MAX[] = {2, 2, 1, 3};
-constexpr uint8_t LAST_UNMAPPED_TRAILER_VERSION = FIRST_UNMAPPED_TRAILER_VERSION + sizeof(UNMAPPED_TRAILER_MAX) - 1;
+// lines in order. Validate every byte, including fields not owned by the book.
+constexpr uint8_t FIRST_TRAILER_VERSION = 13;
+constexpr uint8_t TRAILER_MAX[] = {2, 2, 1, 3};
+constexpr uint8_t LAST_TRAILER_VERSION = FIRST_TRAILER_VERSION + sizeof(TRAILER_MAX) - 1;
 constexpr uint8_t WORD_HOLD_VERSION = 17;
 struct Cursor {
   const uint8_t* bytes;
@@ -90,16 +90,17 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
       if (!in.byte(octet)) return false;
       mask |= static_cast<uint32_t>(octet) << (8 * i);
     }
-    const unsigned fieldCount = result.version < 11 ? 19 : std::min(result.version, LAST_UNMAPPED_TRAILER_VERSION) + 9;
+    const unsigned fieldCount = result.version < 11 ? 19 : std::min(result.version, LAST_TRAILER_VERSION) + 9;
     if (mask & ~((1UL << fieldCount) - 1)) return false;
   }
   uint8_t imageGrayscale = 1, characterSpacing = 5;
   if (result.version >= 11 && (!in.byte(imageGrayscale) || imageGrayscale > 1)) return false;
   if (result.version >= 12 && (!in.byte(characterSpacing) || characterSpacing > 10)) return false;
-  for (uint8_t version = FIRST_UNMAPPED_TRAILER_VERSION;
-       version <= std::min(result.version, LAST_UNMAPPED_TRAILER_VERSION); ++version) {
+  uint8_t ruledLines = 0;
+  for (uint8_t version = FIRST_TRAILER_VERSION; version <= std::min(result.version, LAST_TRAILER_VERSION); ++version) {
     uint8_t value;
-    if (!in.byte(value) || value > UNMAPPED_TRAILER_MAX[version - FIRST_UNMAPPED_TRAILER_VERSION]) return false;
+    if (!in.byte(value) || value > TRAILER_MAX[version - FIRST_TRAILER_VERSION]) return false;
+    if (version == 16) ruledLines = value;
   }
   if (result.version >= WORD_HOLD_VERSION) {
     uint8_t hold;
@@ -115,6 +116,11 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   if (result.version < 3) mask &= ~(1UL << 3);
   if (result.version < 4) mask &= ~(1UL << 17);
   result.unmappedMask = mask;
+  if (mask & (1UL << 24)) {
+    result.ruledLines = ruledLines;
+    result.nativeMask |= 1UL << 24;
+    result.unmappedMask &= ~(1UL << 24);
+  }
   const uint32_t fontBit = 1UL << (result.version < 11 ? 18 : 19);
   if ((mask & fontBit) && result.font[0]) {
     result.nativeMask |= 1UL << 15;

@@ -31,6 +31,7 @@ COMPATIBLE = {
     'focusReadingEnabled': ('focusReadingEnabled', 0, 1),
     'publisherPageNumbers': ('publisherPageNumbers', 0, 1),
     'guideReadingEnabled': ('guideReadingEnabled', 0, 1),
+    'ruledLines': ('ruledLines', 0, 3),
     'indexingMethod': ('indexingMethod', 0, 1),
     'wordHoldAction': ('wordHoldAction', 0, 2),
 }

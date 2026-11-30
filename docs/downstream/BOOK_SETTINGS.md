@@ -45,8 +45,10 @@ identifies conflicts.
 An existing native file takes precedence as a whole; the tool does not propose
 a patch or apply a migration. Versions 14–16 add text darkness, two-tone
 antialiasing, and ruled lines. The preview lists these values when the book
-owns them. The reader applies compatible overrides and retains the original
-binary with those display options.
+owns them. The reader imports an owned ruled-line shade from versions 16 and
+17. A native Off override wins over the legacy shade. Resetting the book to
+defaults records inheritance and leaves the legacy file intact. If the card
+read fails, saving another setting preserves the chance to retry on reopen.
 
 ## Resource budget
 

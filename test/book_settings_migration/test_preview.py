@@ -142,8 +142,8 @@ class DecodeTest(unittest.TestCase):
     def test_rc3_imports_owned_layout_and_reports_display_options(self):
         result = preview.decode(record(16, mask=(1 << 4) | (7 << 22),
                                        text_darkness=2, two_tone_aa=1, ruled_lines=3))
-        self.assertEqual(result['preview'], {'orientation': 1})
-        self.assertEqual(result['unmapped'], ['textDarkness', 'twoToneTextAA', 'ruledLines'])
+        self.assertEqual(result['preview'], {'orientation': 1, 'ruledLines': 3})
+        self.assertEqual(result['unmapped'], ['textDarkness', 'twoToneTextAA'])
         self.assertEqual(result['overrides']['textDarkness'], 2)
         self.assertEqual(result['overrides']['twoToneTextAA'], 1)
         self.assertEqual(result['overrides']['ruledLines'], 3)

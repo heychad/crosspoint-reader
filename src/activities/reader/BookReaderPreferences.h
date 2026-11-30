@@ -9,7 +9,7 @@ class BookReaderPreferences {
  public:
   bool load(const std::string& cachePath, const std::string& bookPath, BookReaderSettings& settings);
   bool save(const BookReaderSettings& settings, bool resetAll = false);
-  void dictionaryFontEdited() { deferFontImport = false; }
+  void dictionaryFontEdited() { deferredFields &= ~ReaderPreferences::DICTIONARY_FONT_BIT; }
   static bool prepareMove(const std::string& cachePath, const std::string& bookPath);
 
  private:
@@ -17,8 +17,7 @@ class BookReaderPreferences {
   std::string source;
   bool writable = true;
   bool legacyLoaded = false;
-  bool deferFontImport = false;
+  uint32_t deferredFields = 0;
   bool deferIntervalImport = false;
-  bool deferPublisherPagesImport = false;
   BookReaderSettings legacySettings;
 };
