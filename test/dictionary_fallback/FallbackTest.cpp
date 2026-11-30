@@ -87,6 +87,11 @@ static void checkPreparedDictionary() {
 
   const std::string base = "dictionaries/Prepared/english.words";
   for (const char* suffix : {".qidx", ".sidx"}) fs::rename(base + suffix, base + suffix + ".desktop");
+  unsigned checks = 0;
+  DictionaryCancel stopIndex{[](void* ctx) { return ++*static_cast<unsigned*>(ctx) == 3; }, &checks};
+  Dictionary::IndexResult indexResult;
+  assert(!dictionary.buildIndex(nullptr, nullptr, &indexResult, &stopIndex));
+  assert(indexResult == Dictionary::IndexResult::Cancelled && !fs::exists(base + ".qidx"));
   assert(dictionary.needsIndex() && dictionary.buildIndex() && !dictionary.needsIndex());
   for (const char* suffix : {".qidx", ".sidx"}) {
     std::ifstream native(base + suffix, std::ios::binary);
@@ -94,6 +99,13 @@ static void checkPreparedDictionary() {
     assert(std::string(std::istreambuf_iterator<char>(native), {}) ==
            std::string(std::istreambuf_iterator<char>(desktop), {}));
   }
+  fs::remove(base + ".sidx");
+  checks = 0;
+  stopIndex.stopped = false;
+  assert(!dictionary.buildIndex(nullptr, nullptr, &indexResult, &stopIndex));
+  assert(indexResult == Dictionary::IndexResult::Cancelled && fs::exists(base + ".qidx") &&
+         !fs::exists(base + ".sidx"));
+  assert(dictionary.needsIndex() && dictionary.buildIndex() && dictionary.lookup("alias0512", definition, headword));
 }
 
 int main(int argc, char** argv) {
@@ -134,6 +146,13 @@ int main(int argc, char** argv) {
   auto find = [&](const std::string& path, const char* word, bool fallback = true) {
     return dictionary.lookupFrom(path, word, definition, headword, result, fallback);
   };
+  DictionaryCancel cancelSecondary{
+      [](void* ctx) { return static_cast<Dictionary*>(ctx)->sourcePath() == "/.dictionaries/Alpha/words"; },
+      &dictionary};
+  assert(!dictionary.lookupFrom(primary, "book", definition, headword, result, true, &cancelSecondary));
+  assert(result == Dictionary::LookupResult::Cancelled && !fs::exists(".dictionaries/Alpha/words.qidx"));
+  assert(find("/.dictionaries/Alpha/words", "volume", false) && definition.find("early") != std::string::npos);
+  fs::remove(".dictionaries/Alpha/words.qidx");
   assert(find(primary, "bird") && dictionary.sourcePath() == primary);
   using lookuphistory::Status;
   assert(dictionary.matchStatus() == Status::Direct);

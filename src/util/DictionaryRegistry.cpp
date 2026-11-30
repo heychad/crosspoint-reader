@@ -20,7 +20,7 @@ constexpr const char* DICT_ROOTS[] = {"/dictionaries", "/.dictionaries"};
 
 // Find the single .idx stem inside one dictionary folder. Returns false when
 // the folder holds no .idx or more than one distinct stem (ambiguous).
-bool findStem(const char* folderPath, std::string& stemOut, bool& readError) {
+bool findStem(const char* folderPath, std::string& stemOut, bool& readError, DictionaryCancel* cancel = nullptr) {
   auto dir = Storage.open(folderPath);
   if (!dir || !dir.isDirectory()) {
     readError |= Storage.lookupPath(folderPath) != HalStorage::PathStatus::Missing;
@@ -32,6 +32,7 @@ bool findStem(const char* folderPath, std::string& stemOut, bool& readError) {
   char foundStem[128];
   foundStem[0] = '\0';
   for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+    if (DictionaryCancel::poll(cancel)) return false;
     if (!entry.getName(name, sizeof(name))) {
       readError = true;
       return false;
@@ -152,7 +153,8 @@ bool isInstalledSource(const std::string& source) {
   return false;
 }
 
-ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, void*), void* context) {
+ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, void*), void* context,
+                          DictionaryCancel* cancel) {
   struct Folder {
     char name[128]{};
     unsigned root = 0;
@@ -180,6 +182,7 @@ ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, 
       }
       dir.rewindDirectory();
       for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+        if (DictionaryCancel::poll(cancel)) return ScanResult::Cancelled;
         if (!file.isDirectory()) continue;
         Folder candidate;
         candidate.root = root;
@@ -200,7 +203,10 @@ ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, 
       const auto& folder = (*batch)[i];
       std::string path = std::string(DICT_ROOTS[folder.root]) + "/" + folder.name;
       std::string stem;
-      if (!findStem(path.c_str(), stem, readError)) continue;
+      if (DictionaryCancel::poll(cancel)) return ScanResult::Cancelled;
+      const bool usable = findStem(path.c_str(), stem, readError, cancel);
+      if (DictionaryCancel::poll(cancel)) return ScanResult::Cancelled;
+      if (!usable) continue;
       path += "/" + stem;
       if (StringUtils::asciiCaseCmp(path.c_str(), primaryPath.c_str()) != 0 && visit(std::move(path), context))
         return ScanResult::Complete;

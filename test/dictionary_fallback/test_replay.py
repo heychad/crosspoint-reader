@@ -9,6 +9,7 @@ source = (root / 'src/activities/reader/DictionaryWordSelectActivity.cpp').read_
 method = source[source.index('bool DictionaryWordSelectActivity::offerSuggestions'):
                 source.index('void DictionaryWordSelectActivity::loop()')]
 ids = ', '.join(sorted(set(re.findall(r'StrId::(STR_\w+)', method))))
+back_input = (root / 'src/activities/reader/DictionaryBackInput.h').read_text().split('class DictionaryBackInput', 1)[1]
 code = r'''
 #include <cassert>
 #include <cstdint>
@@ -19,6 +20,7 @@ code = r'''
 #include <string>
 #include <utility>
 #include "LookupHistory.h"
+#include "DictionaryCancel.h"
 enum class StrId { IDS };
 struct { const char* dictionaryName = "preferred"; } SETTINGS;
 namespace DictionaryRegistry {
@@ -32,19 +34,30 @@ bool append(const std::string&, const std::string&, Status status, const std::st
   return true;
 }
 }
+unsigned long fakeTime = 0;
+unsigned long millis() { return fakeTime; }
+struct MappedInputManager {
+  enum class Button { Back };
+  bool nextBack = false, released = false;
+  bool wasReleased(Button) const { return released; }
+  void update(bool defer) { assert(defer); released = nextBack; nextBack = false; }
+};
+class DictionaryBackInput BACK_INPUT
 struct Dictionary {
-  enum class IndexResult { Ok, ReadError, LowMemory };
-  enum class LookupResult { Found, NotFound, LowMemory, Decompress, ReadError };
+  enum class IndexResult { Cancelled, Ok, ReadError, LowMemory };
+  enum class LookupResult { Cancelled, Found, NotFound, LowMemory, Decompress, ReadError };
   std::string active;
   bool allowFallback = false;
   unsigned lookups = 0;
   bool open(const char* name) { active = name; return true; }
   bool openRecordedSource(const std::string& name) { active = name; return name != "gone"; }
   bool needsIndex() const { return false; }
-  bool buildIndex(void (*)(void*), void*, IndexResult*) { return true; }
+  bool buildIndex(void (*)(void*), void*, IndexResult*, DictionaryCancel*) { return true; }
   const std::string& sourcePath() const { return active; }
   bool definitionsAreHtml() const { return false; }
-  bool lookupFrom(const std::string& path, const char* word, std::string&, std::string&, LookupResult& state, bool fallback) {
+  bool lookupFrom(const std::string& path, const char* word, std::string&, std::string&, LookupResult& state, bool fallback, DictionaryCancel* cancel) {
+    fakeTime += 12;
+    if (DictionaryCancel::poll(cancel)) { state = LookupResult::Cancelled; return false; }
     assert(path == active);
     ++lookups; allowFallback = fallback;
     state = std::string(word) == "missing" ? LookupResult::NotFound : LookupResult::Found;
@@ -64,7 +77,7 @@ struct DictionarySuggestionsActivity {
   }
 };
 struct RenderLock { RenderLock() {} };
-unsigned long millis() { return 1; }
+
 void indexBuildYield(void*) {}
 #define LOG_ERR(...)
 struct DictionaryDefinitionActivity {
@@ -86,9 +99,9 @@ struct DictionaryWordSelectActivity {
   std::optional<std::string> replaySource;
   bool dictOpenOk = false, dictOpenAttempted = false, dictNeedsIndex = false;
   std::string lookupText = "word", cachePath = "book";
-  std::unique_ptr<int> page; int renderer{}, mappedInput{};
-  void requestUpdate() {} void requestUpdateAndWait() {} void finish() {}
-  void setResult(ActivityResult) {}
+  std::unique_ptr<int> page; int renderer{}; MappedInputManager mappedInput; bool finished = false, wasCancelled = false;
+  void requestUpdate() {} void requestUpdateAndWait() {} void finish() { finished = true; }
+  void setResult(ActivityResult result) { wasCancelled = result.isCancelled; }
   template<class F> void startActivityForResult(std::unique_ptr<DictionaryDefinitionActivity>, F) {}
   bool suggestionChosen = false, lookupPending = false;
   std::function<void(const ActivityResult&)> callback;
@@ -96,7 +109,7 @@ struct DictionaryWordSelectActivity {
   bool offerSuggestions(const std::string&, Dictionary::LookupResult&);
   void performLookup();
 };
-'''.replace(' IDS ', ' ' + ids + ' ') + method + r'''
+'''.replace('BACK_INPUT', back_input).replace(' IDS ', ' ' + ids + ' ') + method + r'''
 int main() {
   using Viewer = DictionaryDefinitionActivity;
   for (auto replay : {std::optional<std::string>{}, std::optional<std::string>{""}, std::optional<std::string>{"secondary"}}) {
@@ -115,6 +128,10 @@ int main() {
   assert(removed.popupMsg == StrId::STR_LOOKUP_SOURCE_UNAVAILABLE && removed.dict.lookups == 0 && Viewer::displayed == 3);
   using List = DictionarySuggestionsActivity;
   const int writes = lookuphistory::writes;
+  DictionaryWordSelectActivity aborted;
+  aborted.mappedInput.nextBack = true; aborted.lookupText = "missing";
+  aborted.performLookup();
+  assert(aborted.finished && aborted.wasCancelled && writes == lookuphistory::writes && !aborted.callback);
   assert(List::calls == 2);
   List::result = Dictionary::LookupResult::Found;
   DictionaryWordSelectActivity chosen; chosen.lookupText = "missing"; chosen.performLookup();

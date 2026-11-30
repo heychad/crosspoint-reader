@@ -298,25 +298,40 @@ bool Dictionary::openResolved(std::string resolved) {
 }
 
 bool Dictionary::lookupFrom(const std::string& source, const char* word, std::string& definition, std::string& headword,
-                            LookupResult& result, bool allowFallback) {
+                            LookupResult& result, bool allowFallback, DictionaryCancel* cancel) {
   if (source.empty()) {
     result = LookupResult::ReadError;
     return false;
   }
   const auto search = [&](const std::string& path) {
+    if (DictionaryCancel::poll(cancel)) {
+      result = LookupResult::Cancelled;
+      return false;
+    }
     if (path != basePath) {
       if (!openResolved(path)) {
         result = LookupResult::ReadError;
         return false;
       }
       IndexResult index = IndexResult::Ok;
-      if (needsIndex() && !buildIndex([](void*) { delay(1); }, nullptr, &index)) {
-        basePath.clear();
+      if (needsIndex() && !buildIndex([](void*) { delay(1); }, nullptr, &index, cancel)) {
+        basePath.clear();  // A retry must reopen and validate the interrupted index.
+        if (index == IndexResult::Cancelled) {
+          result = LookupResult::Cancelled;
+          return false;
+        }
         result = index == IndexResult::LowMemory ? LookupResult::LowMemory : LookupResult::ReadError;
         return false;
       }
     }
-    return lookup(word, definition, headword, &result);
+    const bool found = lookup(word, definition, headword, &result, cancel);
+    if (DictionaryCancel::poll(cancel)) {
+      definition.clear();
+      headword.clear();
+      result = LookupResult::Cancelled;
+      return false;
+    }
+    return found;
   };
   if (search(source)) return true;
   if (!allowFallback || result != LookupResult::NotFound) return false;
@@ -324,13 +339,17 @@ bool Dictionary::lookupFrom(const std::string& source, const char* word, std::st
   // Keep the first secondary failure if the later dictionaries also have no match.
   LookupResult failure = LookupResult::NotFound;
   auto tryNext = [&](std::string&& path) {
-    if (search(path)) return true;
+    if (search(path) || result == LookupResult::Cancelled) return true;
     if (failure == LookupResult::NotFound) failure = result;
     return false;
   };
   const auto scan = DictionaryRegistry::visitFallbacks(
       source, [](std::string&& path, void* ctx) { return (*static_cast<decltype(tryNext)*>(ctx))(std::move(path)); },
-      &tryNext);
+      &tryNext, cancel);
+  if (scan == DictionaryRegistry::ScanResult::Cancelled || result == LookupResult::Cancelled) {
+    result = LookupResult::Cancelled;
+    return false;
+  }
   if (result == LookupResult::Found) return true;
   if (failure == LookupResult::NotFound && scan != DictionaryRegistry::ScanResult::Complete)
     failure = scan == DictionaryRegistry::ScanResult::LowMemory ? LookupResult::LowMemory : LookupResult::ReadError;
@@ -371,19 +390,20 @@ bool Dictionary::needsIndex() {
   return hasSyn && sidecarIsStale(basePath + ".syn", basePath + ".sidx", SIDX_MAGIC);
 }
 
-bool Dictionary::buildIndex(void (*yieldFn)(void*), void* ctx, IndexResult* outResult) {
+bool Dictionary::buildIndex(void (*yieldFn)(void*), void* ctx, IndexResult* outResult, DictionaryCancel* cancel) {
   const auto fail = [outResult](IndexResult r) {
     if (outResult) *outResult = r;
     return false;
   };
   if (outResult) *outResult = IndexResult::Ok;
+  if (DictionaryCancel::poll(cancel)) return fail(IndexResult::Cancelled);
   if (!isOpen()) return fail(IndexResult::ReadError);
 
   // The .idx sidecar is mandatory — lookups binary-search it. Rebuild only when
   // stale so a .syn-only change doesn't force a needless rescan of the (much
   // larger) .idx, and vice versa.
   if (sidecarIsStale(basePath + ".idx", basePath + ".qidx", QIDX_MAGIC) &&
-      !buildSidecar(basePath + ".idx", basePath + ".qidx", QIDX_MAGIC, 8, yieldFn, ctx, outResult)) {
+      !buildSidecar(basePath + ".idx", basePath + ".qidx", QIDX_MAGIC, 8, yieldFn, ctx, outResult, cancel)) {
     return false;
   }
 
@@ -394,14 +414,16 @@ bool Dictionary::buildIndex(void (*yieldFn)(void*), void* ctx, IndexResult* outR
   // stale and a later build retries. openSynonyms() is what declines the
   // synonym path while the sidecar is unusable.
   if (hasSyn && sidecarIsStale(basePath + ".syn", basePath + ".sidx", SIDX_MAGIC) &&
-      !buildSidecar(basePath + ".syn", basePath + ".sidx", SIDX_MAGIC, 4, yieldFn, ctx, nullptr)) {
+      !buildSidecar(basePath + ".syn", basePath + ".sidx", SIDX_MAGIC, 4, yieldFn, ctx, nullptr, cancel)) {
+    if (DictionaryCancel::poll(cancel)) return fail(IndexResult::Cancelled);
     LOG_ERR("DICT", "Synonym index build failed; synonyms disabled for %s", basePath.c_str());
   }
   return true;
 }
 
 bool Dictionary::buildSidecar(const std::string& sourcePath, const std::string& sidecarPath, uint32_t magic,
-                              uint32_t suffixBytes, void (*yieldFn)(void*), void* ctx, IndexResult* outResult) {
+                              uint32_t suffixBytes, void (*yieldFn)(void*), void* ctx, IndexResult* outResult,
+                              DictionaryCancel* cancel) {
   const auto fail = [outResult](IndexResult r) {
     if (outResult) *outResult = r;
     return false;
@@ -439,7 +461,7 @@ bool Dictionary::buildSidecar(const std::string& sourcePath, const std::string& 
   uint32_t pos = 0;
   uint32_t suffixLeft = 0;  // 0 while scanning a word, else suffix bytes remaining
   uint32_t sinceYield = 0;
-  while (ok && pos < srcSize) {
+  while (ok && pos < srcSize && !DictionaryCancel::poll(cancel)) {
     const int n = src.read(buf.get(), CHUNK_BYTES);
     if (n <= 0) {
       LOG_ERR("DICT", "Index scan read failed at %lu", static_cast<unsigned long>(pos));
@@ -466,16 +488,17 @@ bool Dictionary::buildSidecar(const std::string& sourcePath, const std::string& 
     }
   }
 
+  ok = ok && !DictionaryCancel::poll(cancel);
   if (ok) {
     // Backpatch the now-valid header over the placeholder.
     const uint32_t header[6] = {magic, SIDECAR_VERSION, SAMPLE_INTERVAL, sampleCount, srcSize, entryCount};
     ok = out.seekSet(0) && out.write(header, sizeof(header)) == sizeof(header);
   }
   if (!ok) {
-    LOG_ERR("DICT", "Index build failed, removing %s", sidecarPath.c_str());
+    LOG_DBG("DICT", "Discarding unfinished index %s", sidecarPath.c_str());
     out.close();  // close before remove of the same path
     Storage.remove(sidecarPath.c_str());
-    return fail(IndexResult::ReadError);
+    return fail(cancel && cancel->stopped ? IndexResult::Cancelled : IndexResult::ReadError);
   }
 
   LOG_INF("DICT", "Indexed %lu entries (%lu samples) from %s in %lu ms", static_cast<unsigned long>(entryCount),
@@ -616,6 +639,7 @@ void Dictionary::locateAll(LookupSession& session, const char* target, DictEntry
     return;
   }
   while (static_cast<uint32_t>(session.idx.position()) < session.idxSize) {
+    if (DictionaryCancel::poll(session.cancel)) return;
     // Not flagged as readError: readWordInto returns -1 for EOF and IO error
     // alike, so a short tail can't be told from a truncated .idx. Treat it as
     // the end of the index rather than risk reporting a read failure for what
@@ -668,6 +692,7 @@ DictLocation Dictionary::locateByOrdinal(LookupSession& session, uint32_t ordina
   }
   uint8_t suffix[8];
   for (uint32_t e = startOrdinal; e < ordinal; e++) {
+    if (DictionaryCancel::poll(session.cancel)) return result;
     if (readWordInto(session.idx, wordBuf, sizeof(wordBuf)) < 0 || session.idx.read(suffix, 8) != 8) return result;
     if (static_cast<uint32_t>(session.idx.position()) >= session.idxSize) return result;  // ordinal past last entry
   }
@@ -699,6 +724,7 @@ bool Dictionary::locateSynonyms(LookupSession& session, const char* target, Dict
     return false;
   }
   while (static_cast<uint32_t>(session.syn.position()) < session.synSize) {
+    if (DictionaryCancel::poll(session.cancel)) return false;
     if (readWordInto(session.syn, wordBuf, sizeof(wordBuf)) < 0) break;
     uint8_t ordBytes[4];
     if (session.syn.read(ordBytes, 4) != 4) break;
@@ -903,7 +929,7 @@ void Dictionary::stemVariants(const std::string& word, std::vector<std::string>&
 }
 
 bool Dictionary::lookup(const char* word, std::string& definitionOut, std::string& matchedHeadwordOut,
-                        LookupResult* outResult) {
+                        LookupResult* outResult, DictionaryCancel* cancel) {
   const auto setResult = [outResult](LookupResult r) {
     if (outResult) *outResult = r;
   };
@@ -940,6 +966,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
   bool searchFailed = false;
   {
     LookupSession session;
+    session.cancel = cancel;
     // Couldn't open .idx: the search never reached a verdict, so this is a read
     // failure, not a miss.
     if (!openSession(session)) {
@@ -954,7 +981,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
 
     // Dictionary-authored synonyms (alternate spellings, irregular forms) take
     // precedence over the English-only stemmer, and are language-agnostic.
-    if (group.empty() && !group.lowMemory() && hasSyn) {
+    if (group.empty() && !group.lowMemory() && hasSyn && !DictionaryCancel::poll(cancel)) {
       bool synonymReadError = false;
       locateSynonyms(session, cleaned.c_str(), group, &synonymReadError);
       searchFailed = searchFailed || synonymReadError;
@@ -967,14 +994,14 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       }
     }
 
-    if (group.empty() && !group.lowMemory()) {
+    if (group.empty() && !group.lowMemory() && !DictionaryCancel::poll(cancel)) {
       std::vector<std::string> variants;
       stemVariants(cleaned, variants);
       for (const auto& variant : variants) {
         bool variantReadError = false;
         locateAll(session, variant.c_str(), group, &variantReadError);
         searchFailed = searchFailed || variantReadError;
-        if (group.lowMemory()) break;
+        if (group.lowMemory() || DictionaryCancel::poll(cancel)) break;
         if (!group.empty()) {
           matchedAs = lookuphistory::Status::Stem;
           matchedHeadwordOut = group.front().headword.get();
@@ -982,6 +1009,10 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
         }
       }
     }
+  }
+  if (DictionaryCancel::poll(cancel)) {
+    setResult(LookupResult::Cancelled);
+    return false;
   }
   if (group.lowMemory()) {
     setResult(LookupResult::LowMemory);
@@ -1028,6 +1059,11 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     definitionOut.clear();
     definitionOut.reserve(combinedSize);
     for (size_t i = 0; i < group.size(); i++) {
+      if (DictionaryCancel::poll(cancel)) {
+        definitionOut.clear();
+        setResult(LookupResult::Cancelled);
+        return false;
+      }
       const size_t labelSize =
           htmlDefinitions ? sizeof(kHtmlLabelOpen) - 1 + TxtToHtml::escapedHtmlSize(group.at(i).headword.get()) +
                                 sizeof(kHtmlLabelClose) - 1

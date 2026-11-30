@@ -65,6 +65,8 @@ Two ways to start a lookup while reading:
 
 On the very first lookup with a dictionary (and again whenever the `.idx` or `.syn` source file changes), the reader shows *"Indexing dictionary…"* while it builds small sidecar files next to them — a `.qidx` for the word index, and a `.sidx` when a `.syn` synonym file is present. Each sidecar is rebuilt independently, only when its own source changes. This takes a few seconds for large dictionaries and makes all subsequent lookups fast. The sidecars can be deleted safely at any time — they will simply be rebuilt.
 
+Use **Back** while the reader indexes a dictionary or searches other installed dictionaries to cancel. On the X4 Pro, the left-edge Back swipe works here. The first lookup returns to the book. Canceling a word selected inside a definition returns to that definition and page. Canceled searches leave lookup history alone. An interrupted index is rebuilt on the next lookup.
+
 ### How Lookup Works
 
 1. **Direct match** — the word or phrase is searched as-is (case-insensitive) in the dictionary index. Leading and trailing punctuation and whitespace are stripped automatically. Multi-word phrases match dictionary entries containing spaces (such as idioms, phrasal verbs, or compound terms). An index may list the same headword more than once (one entry per part of speech, for example); every entry it lists is shown, each labelled with its headword.

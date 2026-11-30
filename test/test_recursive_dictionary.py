@@ -65,6 +65,7 @@ lookup_result = block(reader_source.split("startActivityForResult(std::move(look
 reader_constants = (ROOT / "src/activities/reader/ReaderUtils.h").read_text().split("namespace ReaderUtils {", 1)[1].split(
     "constexpr unsigned long SKIP_HOLD_MS", 1
 )[0]
+back_input = block((ROOT / "src/activities/reader/DictionaryBackInput.h").read_text(), "class DictionaryBackInput", True)
 harness = r'''
 #include <algorithm>
 #include <array>
@@ -83,6 +84,7 @@ harness = r'''
 #include <Memory.h>
 #include "activities/ActivityResult.h"
 #include "util/LookupHistory.h"
+#include "util/DictionaryCancel.h"
 namespace lookuphistory {
 static std::vector<std::string> records;
 bool append(const std::string&, const std::string& word, Status status, const std::string& source) {
@@ -186,6 +188,7 @@ struct MappedInputManager {
   bool longPress = false;
   bool contactSuppressed = false;
   int touchX = 0, touchY = 0;
+  void update(bool defer) { assert(defer); }
   bool wasReleased(Button) const { return released; }
   unsigned long getHeldTime() const { return heldMs; }
   bool wasScreenLongPress(int& x, int& y) {
@@ -197,9 +200,9 @@ struct MappedInputManager {
     return true;
   }
 };
-''' + location + r'''
+''' + back_input + '\n' + location + r'''
 struct Dictionary {
-  enum class LookupResult { Found, NotFound, LowMemory, ReadError, Decompress };
+  enum class LookupResult { Cancelled, Found, NotFound, LowMemory, ReadError, Decompress };
   std::map<uint32_t, std::string> entries;
   std::string activeSource = "Primary";
   bool styled = false;
@@ -208,7 +211,8 @@ struct Dictionary {
   const std::string& sourcePath() const { return activeSource; }
   bool definitionsAreHtml() const { return styled && !(secondaryPlain && activeSource == "Secondary"); }
   bool lookupFrom(const std::string& path, const char* word, std::string& text, std::string& headword,
-                  LookupResult& result, bool fallback) {
+                  LookupResult& result, bool fallback, DictionaryCancel* cancel = nullptr) {
+    if (DictionaryCancel::poll(cancel)) { result = LookupResult::Cancelled; return false; }
     activeSource = path;
     if (fallback && std::strcmp(word, "alias") == 0) activeSource = "Secondary";
     return lookup(word, text, headword, &result);
@@ -373,6 +377,13 @@ int main() {
     assert(view.content.selection.valid);
   }
   assert(lookuphistory::records.size() == 2);
+  view.mappedInput.released = true;
+  view.lookup->pendingWord = "alias";
+  view.navigateDefinition(false);
+  assert(!view.finished && !view.messageVisible && view.lookup->pendingWord.empty() && view.lookup->depth == 0);
+  assert(view.content.text == dictionary.entries.at(10) && view.content.currentPage == 1 && view.content.selection.valid);
+  assert(lookuphistory::records.size() == 2);
+  view.mappedInput.released = false;
   DictionarySuggestionsActivity::available = true;
   view.lookup->pendingWord = "missing"; view.navigateDefinition(false);
   ActivityResult cancelled; cancelled.isCancelled = true;
@@ -676,6 +687,7 @@ lookup_harness = r'''
 #include <string_view>
 #include <vector>
 #include "LookupHistory.h"
+#include "DictionaryCancel.h"
 #include <CjkBreaks.h>
 #include <Utf8.h>
 #define LOG_ERR(...) ((void)0)
@@ -698,8 +710,8 @@ struct TxtToHtml {
 ''' + location + '\n' + marker + '\n' + entry + '\n' + entry_list + r'''
 class Dictionary {
  public:
-  enum class LookupResult { Found, NotFound, LowMemory, Decompress, ReadError };
-  struct LookupSession {};
+  enum class LookupResult { Cancelled, Found, NotFound, LowMemory, Decompress, ReadError };
+  struct LookupSession { DictionaryCancel* cancel = nullptr; };
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
   lookuphistory::Status matchedAs = lookuphistory::Status::Direct;
   bool hasSyn = false;
@@ -719,7 +731,7 @@ class Dictionary {
   bool readDefinition(DictLocation, std::string&, LookupResult*, bool = false, bool* = nullptr) { return false; }
   static std::string cleanWord(const char*);
   static void stemVariants(const std::string&, std::vector<std::string>&);
-  bool lookup(const char*, std::string&, std::string&, LookupResult*);
+  bool lookup(const char*, std::string&, std::string&, LookupResult*, DictionaryCancel* = nullptr);
 };
 ''' + lookup_methods + r'''
 int main() {

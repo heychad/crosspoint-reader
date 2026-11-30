@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "CrossPointSettings.h"
+#include "DictionaryBackInput.h"
 #include "DictionarySuggestionsActivity.h"
 #include "HapticFeedback.h"
 #include "ReaderUtils.h"
@@ -447,7 +448,9 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   const char* word = back ? lookup->history[lookup->depth - 1].query.c_str() : lookup->pendingWord.c_str();
   const auto& source = back ? lookup->history[lookup->depth - 1].source : lookup->primaryPath;
   const bool chosen = std::exchange(lookup->pendingSuggestion, false);
-  const bool found = lookup->dictionary.lookupFrom(source, word, next.text, next.headword, result, !back);
+  DictionaryBackInput backInput(mappedInput);
+  const bool found = lookup->dictionary.lookupFrom(source, word, next.text, next.headword, result, !back,
+                                                   back ? nullptr : &backInput.cancel);
   if (!back && !chosen && !found && result == Dictionary::LookupResult::NotFound && offerSuggestions(styled, result))
     return;
   if (!back && !found && result == Dictionary::LookupResult::NotFound &&
@@ -467,6 +470,12 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   };
   if (!found) {
     switch (result) {
+      case Dictionary::LookupResult::Cancelled:
+        lookup->pendingWord.clear();
+        next.releasePayload();
+        std::string{}.swap(next.headword);
+        if (restoreCurrentDefinition(styled)) requestUpdate();
+        break;
       case Dictionary::LookupResult::Found:
       case Dictionary::LookupResult::ReadError:
         recover(StrId::STR_DICT_READ_FAILED);

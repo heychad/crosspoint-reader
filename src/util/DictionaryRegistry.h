@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "DictionaryCancel.h"
+
 // One StarDict dictionary found under /dictionaries or /.dictionaries: a
 // subfolder holding <stem>.idx plus <stem>.dict or <stem>.dict.dz.
 struct DictionaryEntry {
@@ -24,8 +26,9 @@ bool resolveBasePath(const char* folderName, std::string& basePathOut);
 
 bool isInstalledSource(const std::string& source);
 
-enum class ScanResult { Complete, ReadError, LowMemory };
+enum class ScanResult { Complete, ReadError, LowMemory, Cancelled };
 // The visitor returns true after finding a match. A failed scan may still yield usable entries.
-ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&& basePath, void* context), void* context);
+ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&& basePath, void* context), void* context,
+                          DictionaryCancel* cancel = nullptr);
 
 }  // namespace DictionaryRegistry

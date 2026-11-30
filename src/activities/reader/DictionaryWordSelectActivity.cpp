@@ -7,6 +7,7 @@
 #include <freertos/task.h>
 
 #include "CrossPointSettings.h"
+#include "DictionaryBackInput.h"
 #include "DictionaryDefinitionActivity.h"
 #include "DictionarySuggestionsActivity.h"
 #include "components/UITheme.h"
@@ -70,10 +71,11 @@ void DictionaryWordSelectActivity::performLookup() {
   }
   requestUpdateAndWait();  // paint the page + busy popup before blocking on SD
 
+  DictionaryBackInput backInput(mappedInput);
   bool ok = dictOpenOk;
   Dictionary::IndexResult indexResult = Dictionary::IndexResult::Ok;
   if (ok && dictNeedsIndex) {
-    ok = dict.buildIndex(&indexBuildYield, nullptr, &indexResult);
+    ok = dict.buildIndex(&indexBuildYield, nullptr, &indexResult, &backInput.cancel);
     dictNeedsIndex = !ok;  // a successful build leaves the sidecar fresh; a failed one retries
   }
 
@@ -82,7 +84,15 @@ void DictionaryWordSelectActivity::performLookup() {
   Dictionary::LookupResult result = Dictionary::LookupResult::NotFound;
   std::string primary = dict.sourcePath();
   const bool found = ok && dict.lookupFrom(primary, lookupText.c_str(), definition, headword, result,
-                                           !replaySource || replaySource->empty());
+                                           !replaySource || replaySource->empty(), &backInput.cancel);
+
+  if (indexResult == Dictionary::IndexResult::Cancelled || result == Dictionary::LookupResult::Cancelled) {
+    ActivityResult cancelled;
+    cancelled.isCancelled = true;
+    setResult(std::move(cancelled));
+    finish();
+    return;
+  }
 
   if (ok && !found && result == Dictionary::LookupResult::NotFound && !suggestionChosen &&
       (!replaySource || replaySource->empty()) && offerSuggestions(primary, result))

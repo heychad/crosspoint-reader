@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "DictionaryCancel.h"
 #include "LookupHistory.h"
 
 // Result of an index search — file location of a definition without reading it.
@@ -94,6 +95,7 @@ class Dictionary {
     Decompress,  // found, but decompression genuinely failed (corrupt/truncated
                  // .dict.dz — a read/inflate error, not a memory shortage)
     ReadError,   // found, but a file open/bounds/IO error prevented reading it
+    Cancelled,
   };
 
   // Resolve the dictionary folder and validate its files. Rejects
@@ -119,15 +121,17 @@ class Dictionary {
     Ok,
     LowMemory,  // the scan buffer couldn't be allocated
     ReadError,  // source open/read or sidecar write failure
+    Cancelled,
   };
 
   // One streaming pass over .idx writing the .qidx sidecar, plus a pass over
   // .syn writing the .sidx sidecar when a synonym file is present. Each sidecar
   // is rebuilt only when actually stale. yieldFn (optional) is called every
   // ~64KB consumed to feed the watchdog / repaint the UI. *outResult (if
-  // provided) reports why a failed build failed; only the mandatory .idx pass
-  // can fail the build (a failed .syn pass just disables synonyms).
-  bool buildIndex(void (*yieldFn)(void*) = nullptr, void* ctx = nullptr, IndexResult* outResult = nullptr);
+  // provided) reports a mandatory .idx failure or cancellation of either pass.
+  // Other .syn failures disable synonyms until the next build.
+  bool buildIndex(void (*yieldFn)(void*) = nullptr, void* ctx = nullptr, IndexResult* outResult = nullptr,
+                  DictionaryCancel* cancel = nullptr);
 
   // Clean the word, look it up, and on a miss retry dictionary-authored
   // synonyms then mini stem variants (-'s/-s/-es/-ies/-ed/-ing). When several
@@ -138,7 +142,7 @@ class Dictionary {
   // hit. *outResult (if provided) reports the precise outcome so the UI can
   // distinguish a genuine miss from a decompression / low-memory / read failure.
   bool lookup(const char* word, std::string& definitionOut, std::string& matchedHeadwordOut,
-              LookupResult* outResult = nullptr);
+              LookupResult* outResult = nullptr, DictionaryCancel* cancel = nullptr);
 
   // Reload the exact entry, including synonym targets with duplicate headwords.
   // With exceedsLimit, enforce the combined-output cap and report a size rejection separately from IO failure.
@@ -147,7 +151,7 @@ class Dictionary {
 
   // Paths come from the open dictionary or the installed dictionary registry.
   bool lookupFrom(const std::string& source, const char* word, std::string& definition, std::string& headword,
-                  LookupResult& result, bool allowFallback);
+                  LookupResult& result, bool allowFallback, DictionaryCancel* cancel = nullptr);
   struct Suggestions {
     struct Item {
       char word[256]{};
@@ -192,6 +196,7 @@ class Dictionary {
   // handles are opened lazily by locateSynonym() — only an exact miss consults
   // them, so a hit never pays for two extra SD opens.
   struct LookupSession {
+    DictionaryCancel* cancel = nullptr;
     HalFile idx;
     HalFile qidx;
     HalFile syn;
@@ -248,7 +253,8 @@ class Dictionary {
   // (8 for .idx: offset+size; 4 for .syn: ordinal). magic tags the sidecar.
   // *outResult (if provided) reports why a failed pass failed.
   static bool buildSidecar(const std::string& sourcePath, const std::string& sidecarPath, uint32_t magic,
-                           uint32_t suffixBytes, void (*yieldFn)(void*), void* ctx, IndexResult* outResult);
+                           uint32_t suffixBytes, void (*yieldFn)(void*), void* ctx, IndexResult* outResult,
+                           DictionaryCancel* cancel);
 
   // True when sidecarPath must be (re)built from sourcePath: missing/unreadable/
   // wrong-version sidecar, or a source-size mismatch. Shared by needsIndex() and

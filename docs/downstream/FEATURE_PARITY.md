@@ -134,7 +134,7 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **F3 vector-font recovery.** FreeType read and glyph-cache allocation failures trigger the same retry and fallback during definition rendering. A missing character uses its replacement glyph. Physical validation is pending.
 - [x] **F4 Mac preparation.** Expand compressed StarDict files and build the X4 Pro’s native word and synonym indexes before copying a dictionary to the card. [Command](../dictionary.md#prepare-on-a-mac)
 - [x] **F4 desktop lookup and merge.** Search a prepared dictionary on the Mac. Combine dictionaries with separate definitions for shared headwords and preserve synonym targets across sources. Native reader lookup passed on the host. [Commands](../dictionary.md#prepare-on-a-mac)
-- [ ] **Dictionary search.** Add cancellation during fallback search.
+- [x] **Dictionary search cancellation.** Back stops indexing or fallback search. Canceling a nested lookup restores the current definition and page. On-device gesture timing is pending.
 - [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [x] **E6 OpenType CFF fonts.** The personal X4 Pro profile enables CrossInk stable’s FreeType CFF driver. The host renderer opens the OpenDyslexic OTF fixture and renders visible and replacement glyphs. Hardware validation is pending.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
