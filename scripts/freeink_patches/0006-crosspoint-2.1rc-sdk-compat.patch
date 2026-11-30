@@ -145,3 +145,50 @@
    assert(deviceEnds == stopped);  // raw owner keeps its transport alive
    std::puts("SDMMC checked shutdown and raw-handoff tests passed");
  }
+--- a/libs/hardware/SDCardManager/src/SDCardManager.cpp
++++ b/libs/hardware/SDCardManager/src/SDCardManager.cpp
+@@ -558,6 +558,11 @@
+ }
+
+ bool SDCardManager::replaceFile(const char* tmpPath, const char* path) {
++#if FREEINK_DEVICE_X4PRO
++  // A public SD path grants no ownership of a neighboring backup.
++  if (!initialized || !tmpPath || !path || !strcmp(tmpPath, path) || !vol().exists(tmpPath)) return false;
++  return (!vol().exists(path) || vol().remove(path)) && vol().rename(tmpPath, path);
++#else
+   if (!recoverWrittenFile(path)) return false;
+   const String backup = String(path) + ".bak";
+   if (backup.length() != strlen(path) + 4) return false;
+@@ -572,10 +577,14 @@
+     return false;
+   }
+   return true;
++#endif
+ }
+
+ bool SDCardManager::writeFile(const char* path, const String& content) {
++  if (!initialized || !path) return false;
++#if !FREEINK_DEVICE_X4PRO
+   if (!recoverWrittenFile(path)) return false;
++#endif
+   const String tmp = String(path) + ".tmp";
+   if (tmp.length() != strlen(path) + 4) return false;
+   FsFile f;
+@@ -636,6 +645,9 @@
+
+ bool SDCardManager::openFileForReadWithBackup(const char* path, FsFile& file) {
+   if (!path) return false;
++#if FREEINK_DEVICE_X4PRO
++  return openFileForRead("SD", path, file);
++#else
+   file = vol().open(path, O_RDONLY);
+   if (file) return true;
+   if (!vol().exists(path)) {
+@@ -647,6 +659,7 @@
+   }
+   if (Serial) Serial.printf("[%lu] [SD] Failed to open file for reading: %s\n", millis(), path);
+   return false;
++#endif
+ }
+
+ bool SDCardManager::openFileForRead(const char* moduleName, const std::string& path, FsFile& file) {

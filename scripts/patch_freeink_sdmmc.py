@@ -9,7 +9,7 @@ TARGET = Path('libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp')
 PATCH = Path('scripts/freeink_patches/0006-crosspoint-2.1rc-sdk-compat.patch')
 ORIGINAL_SHA256 = 'a9ef2558b94d0ff5690b0ab00b2e5ef8eb95a6723952d7d52d2bcafae17bcb20'
 PATCHED_SHA256 = '3ceff0f3c6a678f5321ecb9b719001643d19a540694fc48f5d45ef12adf7b8b8'
-PATCH_SHA256 = '79322e4029497f801d22b807e360de456ad928ed93ebf101d30090b926bb2b03'
+PATCH_SHA256 = '7ded73221d9bb714520be815110c5a11cfe53a46e18366a6f97058715cbb9ad9'
 
 
 def digest(path):

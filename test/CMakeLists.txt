@@ -334,6 +334,7 @@ add_test(NAME X4ProSdmmcMonitor COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_test(NAME X4ProSdmmcPatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_patch.py)
 add_test(NAME X4ProSdmmcHalObserver COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_hal_observer.py)
 add_test(NAME StorageFenceHalLifecycle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/storage_fence_integration/test_hal_lifecycle.py)
+add_test(NAME X4ProNamedPaths COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_named_paths.py)
 add_test(NAME X4ProVolumeTypePatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_volume_patch.py)
 add_test(NAME X4ProVolumeTypeGuard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_volume_guard.py)
 add_test(NAME WirelessInventoryHttp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/inventory_http/test_protocol.py)

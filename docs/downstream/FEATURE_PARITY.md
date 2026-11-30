@@ -27,7 +27,8 @@ using CrossPoint 2.0.0 and its existing SDK pin.
 - [x] Reuse a PSRAM plane for text and compatible image pages on the UC controllers. Verify the two-draw and low-memory strip paths.
 - [x] Keep the reader awake after two failed SD flushes. Host tests cover retry, the sleep error message, return to Home, and rejected power-button wake.
 - [x] Correct exFAT directory checksums at the overflowing seed. Host sanitizer checks compare every 16-bit seed for primary and secondary entries.
-- [ ] Preserve user-owned `.bak` siblings across book downloads, plugin sidecars, and reading-state writes. Verify event queue recovery around a restart.
+- [x] Preserve independent `.bak` siblings. The X4 Pro SDK reads the named file and publishes to the named destination. Host cases cover EPUBs, plugin keys, the outbox, and reading state. Generic replacement retains the 2.0.0 interruption window between removing the destination and renaming the staged file.
+- [ ] Verify that an interrupted plugin outbox rewrite preserves undelivered events before the next append or drain.
 - [ ] Rebuild, rerun the cumulative checks, close the independent review findings, and verify a numbered local test image with rollback.
 
 ## Selected first-release scope: current source snapshot

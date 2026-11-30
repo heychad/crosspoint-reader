@@ -22,6 +22,14 @@ def apply_patch(project_dir, expected_revision=patcher.SDK_REVISION):
                         original_sha=ORIGINAL_SHA256, patched_sha=PATCHED_SHA256, patch_sha=PATCH_SHA256)
 
 
+def apply_named_paths(project_dir, expected_revision=patcher.SDK_REVISION):
+    patcher.apply_patch(project_dir, expected_revision=expected_revision,
+                        target_path=Path('libs/hardware/SDCardManager/src/SDCardManager.cpp'), patch_path=PATCH,
+                        original_sha='3811e9c6426dec0c2d94c8abfcc03a4544c9612e72f785914aa8e928da4893bc',
+                        patched_sha='41bb05315adbac6ad10d528b756e20fb58ecb913e9cd9ab658d3674b44ecfaa6', patch_sha=PATCH_SHA256)
+
+
 if 'Import' in globals():
     if env['PIOENV'].startswith('x4pro'):  # noqa: F821
         apply_patch(env['PROJECT_DIR'])  # noqa: F821
+        apply_named_paths(env['PROJECT_DIR'])  # noqa: F821
