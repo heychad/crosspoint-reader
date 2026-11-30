@@ -707,3 +707,11 @@ simulation passed separately.
 The local package contains the 5,862,784-byte personal image, SHA-256
 `06fb27c312cd92323b84752f95032730e30d78e0df4b5c35b1c694103340b7db`, and the verified test71 rollback. Transfer, installation, and physical
 appearance and latency remain pending. [Three device checks](NEXT_DEVICE_QA.md#test87-on-the-x4-pro)
+
+### Test88 reading layout, clipping, and dictionaries
+
+Test88 combines the post-test87 changes from `eef59c79` through `3a636400` on the same SDK pin, `de19f154`. It adds per-book layout controls, ruled pages, text darkness, stable and publisher page numbers, percentage navigation, and the expanded dictionary tools. A stationary word hold follows the configured action. Moving either handle adjusts the clipping. The reader retains native preferences for guide dots and word holds when the book already has a native preference file.
+
+Independent correctness, architecture, embedded, and user-documentation review found three firmware defects. The fixes preserve ruling when an illustration switches to grayscale, keep a stationary hold on the touched word, and use the displayed book percentage for toolbar jumps. Targeted follow-up closed all three. Both X4 Pro profiles built. Regular and sanitizer host suites each passed all 2,685 enabled checks. The compiled stable-image upgrade simulation passed separately.
+
+The personal image is 5,986,640 bytes. Its SHA-256 is `a4b9f81afa14185e48ff853eb38a166d4d4a0a082d7fbd364c34b023f0e7bdcc`. The package includes the verified test71 rollback. Physical appearance, page-turn timing, touch behavior, and reading-state preservation are pending. [Five-minute device check](NEXT_DEVICE_QA.md#test88-on-the-x4-pro)
