@@ -28,6 +28,7 @@ inline bool stagePreferences(JsonVariantConst legacy, JsonDocument& proposed, bo
       {"readingIdleTimeThresholdUnits", 3, 60},
       {"paragraphAlignment", 0, 4},
       {"embeddedStyle", 0, 1},
+      {"publisherPageNumbers", 0, 1},
       {"guideReadingEnabled", 0, 1},
       {"focusReadingEnabled", 0, 1},
       {"hyphenationEnabled", 0, 1},

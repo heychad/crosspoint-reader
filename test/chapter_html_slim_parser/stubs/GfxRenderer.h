@@ -4,6 +4,7 @@
 #include <GfxRenderer/FontVariantProvider.h>
 #include <Utf8.h>
 
+#include <array>
 #include <deque>
 #include <functional>
 #include <map>
@@ -59,11 +60,29 @@ class GfxRenderer {
     BidiUtils::BidiBaseDir direction;
   };
   mutable std::vector<TextDraw> textDraws;
-  void drawText(int, int x, int, const char* text, bool, EpdFontFamily::Style style,
+  mutable std::vector<int> textDrawY;
+  struct RotatedTextDraw {
+    int x, y;
+    std::string text;
+  };
+  mutable std::vector<RotatedTextDraw> rotatedTextDraws;
+  std::array<int, 4> viewInsets{};
+  void drawTextRotated90CW(int, int x, int y, const char* text, bool = true,
+                           EpdFontFamily::Style = EpdFontFamily::REGULAR) const {
+    rotatedTextDraws.push_back({x, y, text});
+  }
+  void getOrientedViewableTRBL(int* top, int* right, int* bottom, int* left) const {
+    *top = viewInsets[0];
+    *right = viewInsets[1];
+    *bottom = viewInsets[2];
+    *left = viewInsets[3];
+  }
+  void drawText(int, int x, int y, const char* text, bool = true, EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                 BidiUtils::BidiBaseDir direction = BidiUtils::BidiBaseDir::AUTO, int8_t = 0) const {
     textDraws.push_back({x, text, style, direction});
+    textDrawY.push_back(y);
   }
-  int getTextWidth(int font, const char* text, EpdFontFamily::Style style,
+  int getTextWidth(int font, const char* text, EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                    BidiUtils::BidiBaseDir = BidiUtils::BidiBaseDir::AUTO) const {
     return getTextAdvanceX(font, text, style);
   }

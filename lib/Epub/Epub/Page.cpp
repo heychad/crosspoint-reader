@@ -345,6 +345,19 @@ bool Page::serialize(HalFile& file) const {
     if (!serialization::tryWritePod(file, link.height)) return false;
   }
 
+  if (publisherPageMarkerCount > MAX_PUBLISHER_PAGE_MARKERS ||
+      !serialization::tryWritePod(file, publisherPageMarkerCount)) {
+    LOG_ERR("PGE", "Could not write publisher marker count");
+    return false;
+  }
+  for (uint8_t i = 0; i < publisherPageMarkerCount; ++i) {
+    const auto& marker = publisherPageMarkers[i];
+    if (!serialization::tryWritePod(file, marker.y) ||
+        file.write(marker.label, sizeof(marker.label)) != sizeof(marker.label)) {
+      LOG_ERR("PGE", "Could not write publisher marker %u", i);
+      return false;
+    }
+  }
   return true;
 }
 
@@ -450,5 +463,22 @@ std::unique_ptr<Page> Page::deserialize(HalFile& file) {
     }
   }
 
+  if (!serialization::tryReadPod(file, page->publisherPageMarkerCount) ||
+      page->publisherPageMarkerCount > MAX_PUBLISHER_PAGE_MARKERS) {
+    LOG_ERR("PGE", "Invalid publisher marker count");
+    return nullptr;
+  }
+  for (uint8_t i = 0; i < page->publisherPageMarkerCount; ++i) {
+    auto& marker = page->publisherPageMarkers[i];
+    if (!serialization::tryReadPod(file, marker.y) || marker.y < 0 ||
+        file.read(marker.label, sizeof(marker.label)) != sizeof(marker.label)) {
+      LOG_ERR("PGE", "Invalid publisher marker %u", i);
+      return nullptr;
+    }
+    if (!marker.label[0] || marker.label[sizeof(marker.label) - 1] != '\0') {
+      LOG_ERR("PGE", "Invalid publisher label %u", i);
+      return nullptr;
+    }
+  }
   return page;
 }

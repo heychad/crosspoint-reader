@@ -318,6 +318,7 @@ publisher formatting. The reader-menu choice is per book.
   - **Suppress**: images are left out.
   - **Black & White**: images drawn as a black-and-white dot pattern. Pages with images turn like text pages, without the extra refresh.
 
+- **Publisher page numbers (X4 Pro fork).** In Text Settings → Style, enable this to show an EPUB’s printed page labels beside the passage in the left margin. Books without those labels show none. Light rendering omits the labels.
 - **Focus Reading**: Bolds the first part of each word to create visual fixation points, similar to Bionic Reading. This can help improve reading speed and focus; options are "ON" or "OFF" (default).
 
 On any **Library** shelf, hold a book and choose **Reading statistics** to view its data or change tracking for its next session. Global tracking must also be enabled. For books with readable saved statistics, select Started or Finished to enter a date as `YYYY-MM-DD`, or leave it empty to clear the date.

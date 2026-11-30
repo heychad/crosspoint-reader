@@ -6,10 +6,11 @@ struct ReaderPageLayout {
 };
 
 inline ReaderPageLayout makeReaderPageLayout(int width, int height, int top, int right, int bottom, int left,
-                                             int horizontalMargin, int verticalMargin, int topBar, int bottomBar) {
+                                             int horizontalMargin, int verticalMargin, int topBar, int bottomBar,
+                                             int publisherGutter = 0) {
   top += std::max(verticalMargin, topBar);
   bottom += std::max(verticalMargin, bottomBar);
-  left += horizontalMargin;
+  left += std::max(horizontalMargin, publisherGutter);
   right += horizontalMargin;
   return {top, right, bottom, left, std::max(1, width - left - right), std::max(1, height - top - bottom)};
 }

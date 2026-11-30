@@ -19,5 +19,6 @@ class BookReaderPreferences {
   bool legacyLoaded = false;
   bool deferFontImport = false;
   bool deferIntervalImport = false;
+  bool deferPublisherPagesImport = false;
   BookReaderSettings legacySettings;
 };

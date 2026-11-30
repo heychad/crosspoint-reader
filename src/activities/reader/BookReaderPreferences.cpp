@@ -62,6 +62,8 @@ bool readLegacyLocked(void* raw) {
   memcpy(context.settings.preferences.dictionaryFont, preview.dictionaryFont, sizeof(preview.dictionaryFont));
   context.settings.preferences.dictionaryFontSize = preview.dictionaryFontSize;
   static_assert(ReaderPreferences::GUIDE_READING_BIT == (1U << 22));
+  static_assert(ReaderPreferences::PUBLISHER_PAGES_BIT == (1U << 23));
+  context.settings.preferences.publisherPages = preview.publisherPages;
   context.settings.preferences.guideReading = preview.guideReading;
   context.settings.preferences.indexingMethod = preview.indexingMethod;
   static_assert(ReaderPreferences::VERTICAL_MARGIN_BIT == (1U << 18));
@@ -177,6 +179,7 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   settings = {};
   deferFontImport = false;
   deferIntervalImport = false;
+  deferPublisherPagesImport = false;
   legacyLoaded = false;
   legacySettings = {};
   destination = readingstats::bookDirectory(cachePath) + FILE_NAME;
@@ -211,18 +214,24 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   }
   const bool missingFont = document["overrides"]["dictionaryFont"].isUnbound();
   const bool missingInterval = document["autoTurnSeconds"].isUnbound();
-  if (writable && (missingFont || missingInterval)) {
+  const bool missingPublisherPages = document["overrides"]["publisherPageNumbers"].isUnbound();
+  if (writable && (missingFont || missingInterval || missingPublisherPages)) {
     BookReaderSettings old;
     const auto legacy = readLegacyBook(cachePath, bookPath, old);
     if (legacy == LegacyLoad::Failed) {
       // Retry this optional import on reopen. Other native preferences can still be saved.
       deferFontImport = missingFont;
       deferIntervalImport = missingInterval;
+      deferPublisherPagesImport = missingPublisherPages;
     } else if (missingFont && (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT)) {
       memcpy(settings.preferences.dictionaryFont, old.preferences.dictionaryFont,
              sizeof(old.preferences.dictionaryFont));
       settings.preferences.dictionaryFontSize = old.preferences.dictionaryFontSize;
       settings.mask |= ReaderPreferences::DICTIONARY_FONT_BIT;
+    }
+    if (missingPublisherPages && legacy == LegacyLoad::Loaded && (old.mask & ReaderPreferences::PUBLISHER_PAGES_BIT)) {
+      settings.preferences.publisherPages = old.preferences.publisherPages;
+      settings.mask |= ReaderPreferences::PUBLISHER_PAGES_BIT;
     }
     if (missingInterval && legacy == LegacyLoad::Loaded) settings.autoTurnSeconds = old.autoTurnSeconds;
   }
@@ -265,7 +274,11 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   auto overrides = document["overrides"].is<JsonObject>() ? document["overrides"].as<JsonObject>()
                                                           : document["overrides"].to<JsonObject>();
   const bool writeFont = resetAll || !deferFontImport || (settings.mask & ReaderPreferences::DICTIONARY_FONT_BIT);
-  settings.preferences.write(overrides, settings.mask, writeFont);
+  const bool writePublisherPages =
+      resetAll || !deferPublisherPagesImport || (settings.mask & ReaderPreferences::PUBLISHER_PAGES_BIT);
+  settings.preferences.write(overrides, settings.mask, writeFont, writePublisherPages);
+  if (writePublisherPages && !(settings.mask & ReaderPreferences::PUBLISHER_PAGES_BIT))
+    overrides["publisherPageNumbers"] = nullptr;  // Explicit inheritance prevents reimport after reset.
   const auto directory = destination.substr(0, destination.find_last_of('/'));
   if (!Storage.mkdir(directory.c_str()) && !Storage.exists(directory.c_str())) return false;
   if (!PersistableStoreBase::writeDocToFileAtomic(destination.c_str(), document, MAX_DOCUMENT_BYTES)) {
@@ -275,6 +288,7 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetA
   source = destination;
   if (writeFont) deferFontImport = false;
   if (writeInterval) deferIntervalImport = false;
+  if (writePublisherPages) deferPublisherPagesImport = false;
   legacyLoaded = false;
   return true;
 }

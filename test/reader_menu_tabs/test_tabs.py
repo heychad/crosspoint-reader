@@ -44,7 +44,7 @@ struct {const char* get(StrId){return "label";}} I18N;
 struct CrossPointSettings {
  enum {SLIDE_SWITCH_NIGHT_MODE,SCREEN_MARGIN_MIN=5,SCREEN_MARGIN_MAX=150,SCREEN_MARGIN_STEP=1,
  WORD_SPACING_MIN=50,WORD_SPACING_MAX=200,WORD_SPACING_STEP=25};
- uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,guideReadingEnabled=0,
+ uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,guideReadingEnabled=0,publisherPageNumbers=0,
  screenMargin=5,screenMarginVertical=5,paragraphAlignment=0,hyphenationEnabled=0,extraParagraphSpacing=0,
  paragraphIndentSpaces=0,paragraphIndentMode=0,embeddedStyle=0,imageRendering=0;
 };
@@ -122,7 +122,7 @@ int main(){
  reader.execute(A::TEXT_SETTINGS);assert(reader.opened==TextSettingsActivity::Tab::Family && reader.saved==4);
  allocationAvailable=false;reader.execute(A::LAYOUT_SETTINGS);assert(reader.saved==4 && reader.reopened==5);
  M m;M::buildMenuItems(m.menuItems,true,true,true,true,false,false,true);m.rebuildVisibleItems();
- assert(m.visibleCount==8 && m.visibleAction(0)==A::TEXT_SETTINGS && m.visibleAction(1)==A::FONT_SIZE);
+ assert(m.visibleCount==9 && m.visibleAction(0)==A::TEXT_SETTINGS && m.visibleAction(1)==A::FONT_SIZE);
  std::array<int,5> counts{};
  for(const auto& row:m.menuItems)++counts[static_cast<int>(M::tabForAction(row.action))];
  for(int count:counts)assert(count>0);

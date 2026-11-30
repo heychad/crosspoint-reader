@@ -16,6 +16,7 @@
 #include "Epub/EpubRenderMode.h"
 #include "Epub/FootnoteEntry.h"
 #include "Epub/ParsedText.h"
+#include "Epub/PublisherPageMarker.h"
 #include "Epub/blocks/ImageBlock.h"
 #include "Epub/blocks/TextBlock.h"
 #include "Epub/css/CssParser.h"
@@ -114,6 +115,17 @@ class ChapterHtmlSlimParser {
   bool effectiveSmallCaps = false;
   bool effectivePreserveWhitespace = false;
   bool pendingPageBreak = false;  // set when a page-break-after element closes
+
+  struct PendingPublisherMarker {
+    uint32_t offset = 0;
+    char label[PublisherPageMarker::LABEL_BYTES]{};
+  };
+  static constexpr size_t MAX_PENDING_PUBLISHER_MARKERS = 16;
+  std::array<PendingPublisherMarker, MAX_PENDING_PUBLISHER_MARKERS> pendingPublisherMarkers{};
+  uint8_t pendingPublisherMarkerCount = 0;
+  void queuePublisherMarker(const char* label);
+  void attachPublisherMarkers(uint32_t lastOffset, int y);
+  bool createPage();
 
   // Initial letter captured from a ::first-letter block or a leading float/initial-letter span,
   // drawn as a PageDropCap when its block is laid out.

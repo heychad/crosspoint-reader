@@ -2,6 +2,7 @@
 #include <HalStorage.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "FootnoteEntry.h"
 #include "PageLink.h"
+#include "PublisherPageMarker.h"
 #include "blocks/ImageBlock.h"
 #include "blocks/TextBlock.h"
 
@@ -129,6 +131,17 @@ class Page {
   static constexpr uint16_t MAX_FOOTNOTES_PER_PAGE = 16;
   std::vector<PageLink> links;
   static constexpr uint16_t MAX_LINKS_PER_PAGE = 32;
+  static constexpr uint8_t MAX_PUBLISHER_PAGE_MARKERS = 8;
+  std::array<PublisherPageMarker, MAX_PUBLISHER_PAGE_MARKERS> publisherPageMarkers{};
+  uint8_t publisherPageMarkerCount = 0;
+
+  void addPublisherPageMarker(const char* label, int y) {
+    if (!label || !label[0] || publisherPageMarkerCount >= MAX_PUBLISHER_PAGE_MARKERS) return;
+    auto& marker = publisherPageMarkers[publisherPageMarkerCount++];
+    marker.y = static_cast<int16_t>(std::clamp(y, 0, static_cast<int>(INT16_MAX)));
+    strncpy(marker.label, label, sizeof(marker.label) - 1);
+    marker.label[sizeof(marker.label) - 1] = '\0';
+  }
 
   // Zero-based visible-codepoint offset where this page starts. Not part of the serialized page
   // body (it lives in the section's visible-offset LUT); Section::loadPage* fills it in from the

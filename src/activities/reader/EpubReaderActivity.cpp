@@ -75,6 +75,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "personalization/AutoTurnInterval.h"
+#include "personalization/PublisherPageRenderer.h"
 #include "personalization/ReaderBarRenderer.h"
 #include "personalization/ReaderFontCycle.h"
 #include "util/BookmarkUtil.h"
@@ -438,6 +439,8 @@ bool EpubReaderActivity::restorePageForSleep(SleepPageTarget target) {
   const int fontId = SETTINGS.getReaderFontId();
   auto scope = fonts->createPrewarmScope();
   page->render(renderer, fontId, layout.left, layout.top);
+  if (SETTINGS.publisherPageNumbers)
+    drawPublisherPageMarkers(renderer, *page, layout.top, layout.top + layout.height, layout.left);
   renderStatusBar();
   scope.endScanAndPrewarm();
   renderer.clearScreen();
@@ -445,6 +448,8 @@ bool EpubReaderActivity::restorePageForSleep(SleepPageTarget target) {
   renderer.setDitherImagesInBw(true);
   drawClippingHighlights(*page, fontId, layout.top, layout.left);
   page->render(renderer, fontId, layout.left, layout.top);
+  if (SETTINGS.publisherPageNumbers)
+    drawPublisherPageMarkers(renderer, *page, layout.top, layout.top + layout.height, layout.left);
   renderStatusBar();
   renderer.setDitherImagesInBw(wasDithered);
   return true;
@@ -1052,7 +1057,8 @@ ReaderPageLayout EpubReaderActivity::readerPageLayout() const {
   return makeReaderPageLayout(renderer.getScreenWidth(), renderer.getScreenHeight(), top, right, bottom, left,
                               SETTINGS.screenMargin, SETTINGS.screenMarginVertical,
                               UITheme::getReaderTopBarHeight(renderer),
-                              UITheme::getReaderBottomBarHeight(renderer, automaticPageTurnActive));
+                              UITheme::getReaderBottomBarHeight(renderer, automaticPageTurnActive),
+                              SETTINGS.publisherPageNumbers ? publisherPageGutter(renderer) : 0);
 }
 
 void EpubReaderActivity::loop() {
@@ -3092,9 +3098,15 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     ~PxcSlotGuard() { ImageBlock::releaseRenderCache(); }
   } pxcSlotGuard;
 
+  const auto drawMarkers = [&] {
+    if (SETTINGS.publisherPageNumbers && page->publisherPageMarkerCount)
+      drawPublisherPageMarkers(renderer, *page, orientedMarginTop, renderer.getScreenHeight() - orientedMarginBottom,
+                               orientedMarginLeft);
+  };
   auto* fcm = renderer.getFontCacheManager();
   auto scope = fcm->createPrewarmScope();
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  drawMarkers();
   // Scan the status bar too: a CJK book/chapter title redirected to the SD
   // fallback font joins the page's single batch prewarm instead of triggering
   // its own SD pass after the scope ends.
@@ -3136,11 +3148,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     } else {
       page->renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     }
+    if (redrawWholePage || needsTextGrayscale) drawMarkers();
     if (redrawWholePage) renderStatusBar();
   };
 
   if (pageHasImagesNeedingDecode) {
     page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+    drawMarkers();
     renderStatusBar();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     renderer.clearScreen();
@@ -3148,6 +3162,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
   drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  drawMarkers();
   renderStatusBar();
   const auto tBwRender = millis();
 
@@ -3634,8 +3649,9 @@ void EpubReaderActivity::renderStatusBar() {
 // ---------------------------------------------------------------------------
 
 namespace {
-constexpr StrId kTextRowNames[] = {StrId::STR_FONT,           StrId::STR_FONT_SIZE,     StrId::STR_LINE_SPACING,
-                                   StrId::STR_PARA_ALIGNMENT, StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS};
+constexpr StrId kTextRowNames[] = {
+    StrId::STR_FONT,          StrId::STR_FONT_SIZE,  StrId::STR_LINE_SPACING,          StrId::STR_PARA_ALIGNMENT,
+    StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS, StrId::STR_PUBLISHER_PAGE_NUMBERS};
 constexpr StrId kAlignIds[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                StrId::STR_BOOK_S_STYLE};
 constexpr int kTextRowCount = static_cast<int>(std::size(kTextRowNames));
@@ -3968,6 +3984,7 @@ void EpubReaderActivity::renderOverlay() {
     model.rowCheckbox = [](void*, int i, freeink::ui::ListItem& item) {
       if (i == 4) GUI.setCheckboxRow(item, SETTINGS.focusReadingEnabled);
       if (i == 5) GUI.setCheckboxRow(item, SETTINGS.guideReadingEnabled);
+      if (i == 6) GUI.setCheckboxRow(item, SETTINGS.publisherPageNumbers);
     };
   } else {
     model.panelTitle = tr(STR_TOOL_MORE);
@@ -4109,6 +4126,9 @@ void EpubReaderActivity::handleOverlayInput() {
     if (overlay == Overlay::Text) {
       if (panelIndex == 0) {
         openFontFamilyPicker(true);
+      } else if (panelIndex == 6) {
+        SETTINGS.publisherPageNumbers = !SETTINGS.publisherPageNumbers;
+        applyTextSettingLive();
       } else if (panelIndex == 4 || panelIndex == 5) {
         auto& setting = panelIndex == 4 ? SETTINGS.focusReadingEnabled : SETTINGS.guideReadingEnabled;
         setting = !setting;

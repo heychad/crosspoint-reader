@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <iterator>
 #include <new>
@@ -435,11 +436,7 @@ void ChapterHtmlSlimParser::closeBoxScope() {
       below = pending.marginBottom;
       pending.marginTop = pending.paddingTop = pending.marginBottom = pending.paddingBottom = 0;
     }
-    if (!currentPage) {
-      currentPage.reset(new Page());
-      currentPageNextY = 0;
-      currentPageVisibleOffsetSet = false;
-    }
+    if (!currentPage && !createPage()) return;
     if (!currentPage->elements.empty() && currentPageNextY + above + height > viewportHeight) {
       completeCurrentPage();
       if (stopRequested) return;
@@ -665,11 +662,7 @@ void ChapterHtmlSlimParser::layoutDropCapLines(
 
   // Keep every spanned line on the letter's page.
   const int contentHeight = lines * lineHeight + std::max(0, renderer.getLineHeight(layoutFontId) - lineHeight);
-  if (!currentPage) {
-    currentPage.reset(new Page());
-    currentPageNextY = 0;
-    currentPageVisibleOffsetSet = false;
-  }
+  if (!currentPage && !createPage()) return;
   if (!currentPage->elements.empty() && currentPageNextY + contentHeight > viewportHeight) {
     breakPageCarryingLines(keepWithNextCarry(), 0, visibleTextOffset);
     if (stopRequested) return;
@@ -699,13 +692,62 @@ void ChapterHtmlSlimParser::layoutDropCapLines(
   currentPageNextY = static_cast<int16_t>(std::max(static_cast<int>(currentPageNextY), top + lines * lineHeight));
 }
 
+void ChapterHtmlSlimParser::queuePublisherMarker(const char* label) {
+  if (!label || !label[0] || tableDepth > 0) return;
+  if (pendingPublisherMarkerCount == MAX_PENDING_PUBLISHER_MARKERS && currentTextBlock) makePages(false);
+  if (pendingPublisherMarkerCount == MAX_PENDING_PUBLISHER_MARKERS) {
+    LOG_DBG("EHP", "Publisher marker queue full");
+    return;
+  }
+  auto& marker = pendingPublisherMarkers[pendingPublisherMarkerCount++];
+  marker.offset = visibleTextOffset;
+  if (partWordBufferIndex > 0) {
+    // Skipped inline text advances the source counter but is absent from this word's stored range.
+    marker.offset = partWordVisibleOffset;
+    const auto* cursor = reinterpret_cast<const unsigned char*>(partWordBuffer);
+    const auto* end = cursor + partWordBufferIndex;
+    while (cursor < end) {
+      utf8NextCodepoint(&cursor);
+      ++marker.offset;
+    }
+  }
+  const size_t bytes = strnlen(label, sizeof(marker.label) - 1);
+  const size_t completeBytes = utf8SafeTruncateBuffer(label, static_cast<int>(bytes));
+  memcpy(marker.label, label, completeBytes);
+  marker.label[completeBytes] = '\0';
+}
+
+void ChapterHtmlSlimParser::attachPublisherMarkers(uint32_t lastOffset, int y) {
+  if (!currentPage) return;
+  uint8_t consumed = 0;
+  while (consumed < pendingPublisherMarkerCount && pendingPublisherMarkers[consumed].offset <= lastOffset) {
+    currentPage->addPublisherPageMarker(pendingPublisherMarkers[consumed].label, y);
+    ++consumed;
+  }
+  if (consumed == 0) return;
+  pendingPublisherMarkerCount -= consumed;
+  for (uint8_t i = 0; i < pendingPublisherMarkerCount; ++i)
+    pendingPublisherMarkers[i] = pendingPublisherMarkers[i + consumed];
+}
+
+bool ChapterHtmlSlimParser::createPage() {
+  currentPage = makeUniqueNoThrow<Page>();
+  if (!currentPage) {
+    LOG_ERR("EHP", "OOM: Page (%zu bytes)", sizeof(Page));
+    layoutOom = true;
+    requestStop();
+    return false;
+  }
+  currentPageNextY = 0;
+  currentPageVisibleOffsetSet = false;
+  return true;
+}
+
 void ChapterHtmlSlimParser::completeCurrentPage() {
   emitCurrentPage();
   completedPageCount++;
   if (stopRequested) return;
-  currentPage.reset(new Page());
-  currentPageNextY = 0;
-  currentPageVisibleOffsetSet = false;
+  createPage();
 }
 
 // Honors a pending page-break-after and the current block's page-break-before,
@@ -897,14 +939,7 @@ void ChapterHtmlSlimParser::emitHorizontalRule(const BlockStyle& blockStyle, con
 
   // Keep the word boundary when Light omits the rule.
   if (renderMode == EpubRenderMode::Light) return;
-  if (!currentPage) {
-    currentPage.reset(new (std::nothrow) Page());
-    if (!currentPage) {
-      LOG_ERR("EHP", "Failed to create page for horizontal rule");
-      return;
-    }
-    currentPageNextY = 0;
-  }
+  if (!currentPage && !createPage()) return;
 
   const int lineHeight = renderer.getLineHeight(fontId, lineCompression);
   const int defaultVerticalSpacing = visible ? lineHeight / 2 : 0;
@@ -923,13 +958,7 @@ void ChapterHtmlSlimParser::emitHorizontalRule(const BlockStyle& blockStyle, con
     emitCurrentPage();
     completedPageCount++;
     if (stopRequested) return;
-    currentPage.reset(new (std::nothrow) Page());
-    if (!currentPage) {
-      LOG_ERR("EHP", "Failed to create page after horizontal-rule page break");
-      return;
-    }
-    currentPageNextY = 0;
-    currentPageVisibleOffsetSet = false;
+    if (!createPage()) return;
   }
 
   int nextY = currentPageNextY + topSpacing;
@@ -947,6 +976,7 @@ void ChapterHtmlSlimParser::emitHorizontalRule(const BlockStyle& blockStyle, con
       return;
     }
     currentPage->elements.push_back(std::move(pageRule));
+    attachPublisherMarkers(visibleTextOffset, currentPageNextY);
     setCurrentPageVisibleOffset(visibleTextOffset);
     noteContent(currentPageNextY, currentPageNextY + ruleThickness);
   }
@@ -1354,14 +1384,10 @@ void ChapterHtmlSlimParser::finishTableRow() {
           return;
         }
       }
-      currentPage = makeUniqueNoThrow<Page>();
-      if (!currentPage) {
-        LOG_ERR("EHP", "OOM: page for table row");
+      if (!createPage()) {
         clearLayoutLines();
         return;
       }
-      currentPageNextY = 0;
-      currentPageVisibleOffsetSet = false;
     }
 
     if (sliceTop < 0) {
@@ -1543,6 +1569,26 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   if (!cssStyle.hasDirection() && self->effectiveDirectionDefined) {
     cssStyle.direction = self->effectiveDirection;
     cssStyle.defined.direction = 1;
+  }
+
+  const auto hasToken = [](const char* attribute, const char* token) {
+    if (!attribute) return false;
+    const size_t length = strlen(token);
+    while (*attribute) {
+      while (*attribute && isspace(static_cast<unsigned char>(*attribute))) ++attribute;
+      const char* start = attribute;
+      while (*attribute && !isspace(static_cast<unsigned char>(*attribute))) ++attribute;
+      if (static_cast<size_t>(attribute - start) == length && strncmp(start, token, length) == 0) return true;
+    }
+    return false;
+  };
+  if (hasToken(getAttribute(atts, "role"), "doc-pagebreak") || hasToken(getAttribute(atts, "epub:type"), "pagebreak")) {
+    const char* label = getAttribute(atts, "title");
+    if (!label || !label[0]) label = getAttribute(atts, "aria-label");
+    if (self->renderMode != EpubRenderMode::Light) self->queuePublisherMarker(label);
+    self->skipUntilDepth = self->depth;
+    self->depth++;
+    return;
   }
 
   // Skip elements with display:none before all fast paths (tables, links, etc.).
@@ -1944,13 +1990,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   self->breakPageCarryingLines(carry, 0, self->visibleTextOffset);
                   if (self->stopRequested) return;
                 } else if (!self->currentPage) {
-                  self->currentPage.reset(new Page());
-                  if (!self->currentPage) {
-                    LOG_ERR("EHP", "Failed to create initial page");
-                    return;
-                  }
-                  self->currentPageNextY = 0;
-                  self->currentPageVisibleOffsetSet = false;
+                  if (!self->createPage()) return;
                 }
 
                 // Apply top margin from container block. Clamp it so the image never
@@ -1983,6 +2023,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   return;
                 }
                 self->currentPage->elements.push_back(std::move(pageImage));
+                self->attachPublisherMarkers(self->visibleTextOffset, self->currentPageNextY);
                 self->setCurrentPageVisibleOffset(self->visibleTextOffset);
                 self->noteContent(self->currentPageNextY, self->currentPageNextY + displayHeight);
                 self->keepWithNextLines = 0;
@@ -2065,18 +2106,6 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     self->skipUntilDepth = self->depth;
     self->depth += 1;
     return;
-  }
-
-  // Skip blocks with role="doc-pagebreak" and epub:type="pagebreak"
-  if (atts != nullptr) {
-    for (int i = 0; atts[i]; i += 2) {
-      if (strcmp(atts[i], "role") == 0 && strcmp(atts[i + 1], "doc-pagebreak") == 0 ||
-          strcmp(atts[i], "epub:type") == 0 && strcmp(atts[i + 1], "pagebreak") == 0) {
-        self->skipUntilDepth = self->depth;
-        self->depth += 1;
-        return;
-      }
-    }
   }
 
   // Detect internal <a href="..."> links (footnotes, cross-references)
@@ -3073,7 +3102,7 @@ void ChapterHtmlSlimParser::abortParse() {
 
 void ChapterHtmlSlimParser::requestStop() {
   if (stopRequested) return;
-  parseFailure = EpubBuildFailure::Cancelled;
+  parseFailure = layoutOom ? EpubBuildFailure::OutOfMemory : EpubBuildFailure::Cancelled;
   stopRequested = true;
   if (xmlParser_) XML_StopParser(xmlParser_, XML_FALSE);
 }
@@ -3111,6 +3140,7 @@ bool ChapterHtmlSlimParser::finishParse() {
       pendingAnchorId.clear();
     }
     setCurrentPageVisibleOffset(visibleTextOffset);
+    attachPublisherMarkers(UINT32_MAX, currentPageNextY);
     emitCurrentPage();
     completedPageCount++;
     currentPage.reset();
@@ -3213,6 +3243,7 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
   if (!nextPage) {
     LOG_ERR("EHP", "OOM: Page (%zu bytes)", sizeof(Page));
     layoutOom = true;
+    requestStop();
     return;
   }
   std::unique_ptr<PageElement> carried[MAX_CARRIED_LINES];
@@ -3227,6 +3258,15 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
   }
   if (carry > 0) {
     carriedTop = carried[0]->yPos;
+    uint8_t retained = 0;
+    for (uint8_t i = 0; i < currentPage->publisherPageMarkerCount; ++i) {
+      const auto& marker = currentPage->publisherPageMarkers[i];
+      if (marker.y >= carriedTop)
+        nextPage->addPublisherPageMarker(marker.label, marker.y - carriedTop);
+      else
+        currentPage->publisherPageMarkers[retained++] = marker;
+    }
+    currentPage->publisherPageMarkerCount = retained;
     auto& links = currentPage->links;
     for (auto it = links.begin(); it != links.end();) {
       if (it->y + it->height > carriedTop) {
@@ -3287,11 +3327,7 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
   // Spacing can be shorter than the font's own line height; fit and frame the full glyphs.
   const int contentHeight = lineHeight + std::max(0, renderer.getLineHeight(lineFontId) - spacedHeight);
 
-  if (!currentPage) {
-    currentPage.reset(new Page());
-    currentPageNextY = 0;
-    currentPageVisibleOffsetSet = false;
-  }
+  if (!currentPage && !createPage()) return;
 
   if (currentPageNextY + contentHeight > viewportHeight) {
     if (currentPage->elements.empty()) {
@@ -3305,6 +3341,15 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
     }
   }
   setCurrentPageVisibleOffset(visibleOffset);
+
+  if (pendingPublisherMarkerCount > 0) {
+    uint32_t lastOffset = visibleOffset;
+    for (uint16_t i = 0; i < line->wordCount(); ++i) {
+      const auto range = line->wordSourceRange(i);
+      if (range.end != UINT32_MAX && range.end > 0) lastOffset = std::max(lastOffset, range.end - 1);
+    }
+    attachPublisherMarkers(lastOffset, currentPageNextY);
+  }
 
   // Track cumulative words to assign footnotes to the page containing their anchor
   wordsExtractedInBlock += line->wordCount();
@@ -3354,11 +3399,7 @@ void ChapterHtmlSlimParser::makePages(const bool includeLastLine, const bool par
     layoutOom = true;
   }
 
-  if (!currentPage) {
-    currentPage.reset(new Page());
-    currentPageNextY = 0;
-    currentPageVisibleOffsetSet = false;
-  }
+  if (!currentPage && !createPage()) return;
   if (!currentTextBlock->isEmpty()) applyPendingPageBreak();
   if (stopRequested) return;
 

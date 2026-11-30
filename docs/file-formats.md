@@ -446,6 +446,7 @@ superscript, and subscript. The format also includes:
 - paragraph and list-item LUTs retained for navigation and legacy sync fallback
 - optional per-word Focus Reading split metadata
 - per-page footnote entries
+- in the X4 Pro fork, section cache version 86 appends publisher labels after the per-page links: a one-byte count (0–8), then a signed 16-bit vertical position and a 16-byte NUL-terminated UTF-8 label per entry
 - serialized word style bits for underline, strikethrough, superscript, and
   subscript
 - flat TextBlock word storage (v29): per-word arrays plus one shared
@@ -622,12 +623,29 @@ struct FootnoteEntry {
     char href[FOOTNOTE_HREF_LEN];
 };
 
+struct PageLink {
+    char href[FOOTNOTE_HREF_LEN];
+    s16 x;
+    s16 y;
+    s16 width;
+    s16 height;
+};
+
+struct PublisherPageMarker {
+    s16 y;
+    char label[16];
+};
+
 struct Page {
     u16 elementCount;
     PageElement elements[elementCount] [[inline]];
 
     u16 footnoteCount;
     FootnoteEntry footnotes[footnoteCount];
+    u16 linkCount;
+    PageLink links[linkCount];
+    u8 publisherPageMarkerCount;
+    PublisherPageMarker publisherPageMarkers[publisherPageMarkerCount];
 };
 
 struct AnchorEntry {

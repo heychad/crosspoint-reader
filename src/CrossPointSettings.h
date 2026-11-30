@@ -432,6 +432,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t embeddedStyle = 1;
   // Focus Reading - emphasizes the first part of words with bold
   uint8_t focusReadingEnabled = 0;
+  uint8_t publisherPageNumbers = 0;
   uint8_t guideReadingEnabled = 0;
   uint8_t trackReadingStats = 1;
 #if defined(CROSSPOINT_EXPERIMENTAL_STATS_BACKUP)

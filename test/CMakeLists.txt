@@ -128,6 +128,7 @@ add_test(NAME EpubCompletionPrompt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT
 add_test(NAME ConfirmationModes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_confirmation_modes.py)
 add_test(NAME FileTransferShortcutDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/transfer_shortcut/test_dispatch.py)
 add_test(NAME FileBrowserMenuDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/file_browser_menu/test_dispatch.py)
+add_test(NAME PublisherPageAllocation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_publisher_page_allocation.py)
 add_test(NAME RenderModeSectionHeader COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/chapter_html_slim_parser/test_render_mode_cache.py)
 add_test(NAME X4WorkflowPolicy COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/x4_workflows/test_workflows.py)
 add_test(NAME ReaderBarsMenuHandoff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bars_menu/test_handoff.py)

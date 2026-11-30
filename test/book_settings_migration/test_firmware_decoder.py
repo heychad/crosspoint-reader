@@ -109,10 +109,12 @@ with tempfile.TemporaryDirectory() as directory:
         if values[0] & (1 << 19):
             actual['paragraphIndentMode'] = values[20]
         if values[0] & (1 << 15):
-            actual['sdFontFamilyName'] = bytes.fromhex(tokens[24]).decode('utf-8')
+            actual['sdFontFamilyName'] = bytes.fromhex(tokens[25]).decode('utf-8')
         assert int(tokens[22]) == report['nativeAutoTurnSeconds'], index
         if values[0] & (1 << 22):
             actual['guideReadingEnabled'] = int(tokens[23])
+        if values[0] & (1 << 23):
+            actual["publisherPageNumbers"] = int(tokens[24])
         assert actual == expected, (index, actual, expected)
         version = data[0]
         fields = module.MASK_FIELDS

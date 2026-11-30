@@ -88,7 +88,8 @@ namespace {
 // v83: Keep image-backed divider fallbacks and honor fully suppressed borders.
 // v84: Preserve color-backed dividers and bound invisible divider spacing.
 // v85 stores the guide-dot setting and optional per-line glyph positions.
-constexpr uint8_t SECTION_FILE_VERSION = 85;
+// v86: each cached page ends with its publisher labels and vertical positions.
+constexpr uint8_t SECTION_FILE_VERSION = 86;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

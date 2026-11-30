@@ -25,6 +25,7 @@ class CrossPointSettings {
   enum INDEXING_METHOD { INDEXING_INCREMENTAL = 0, INDEXING_FULL_SECTION, INDEXING_METHOD_COUNT };
   uint8_t indexingMethod = INDEXING_INCREMENTAL;
   uint8_t focusReadingEnabled = 0;
+  uint8_t publisherPageNumbers = 0;
   uint8_t guideReadingEnabled = 0;
   char sdFontFamilyName[32]{};
   char dictionarySdFontFamilyName[64]{};

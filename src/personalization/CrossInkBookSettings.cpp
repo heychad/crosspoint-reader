@@ -180,6 +180,11 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   }
   map(13, 7, 1);
   map(15, 13, 1);
+  if ((mask & (1UL << 7)) && old[7] <= 1) {
+    result.publisherPages = old[7];
+    result.nativeMask |= 1UL << 23;
+    result.unmappedMask &= ~(1UL << 7);
+  }
   if ((mask & (1UL << 16)) && old[16] <= 1) {
     result.guideReading = old[16];
     result.nativeMask |= 1UL << 22;

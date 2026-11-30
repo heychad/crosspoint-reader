@@ -51,25 +51,30 @@ int main() {
   bool absoluteImageGrayscale = false;
   bool needsTextGrayscale = true;
   auto drawClippingHighlights = [&](Page&, int, int, int) { assert(++order == 1); };
-  auto renderStatusBar = [&] { assert(++order == 3); };
+  auto drawMarkers = [&] { assert(++order == 3); };
+  auto renderStatusBar = [&] { assert(++order == 4); };
 """ + render + r"""
   BoardConfig::a4 = true;
   renderGrayscalePass();
-  assert(order == 3);
+  assert(order == 4);
   order = 0;
   needsTextGrayscale = false;
   renderGrayscalePass();
-  assert(order == 3);
+  assert(order == 4);
   BoardConfig::a4 = false;
   absoluteImageGrayscale = true;
   order = 0;
   renderGrayscalePass();
-  assert(order == 3);
+  assert(order == 4);
   // A normal overlay leaves the highlights and chrome on the existing base.
   absoluteImageGrayscale = false;
   order = 1;
   renderGrayscalePass();
   assert(order == 2);
+  needsTextGrayscale = true;
+  order = 1;
+  renderGrayscalePass();
+  assert(order == 3);
 }
 """
 with tempfile.TemporaryDirectory() as directory:

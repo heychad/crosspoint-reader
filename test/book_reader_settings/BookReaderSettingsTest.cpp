@@ -1002,6 +1002,34 @@ TEST_F(BookSettings, SavesIntervalOnlyForItsBookAndRejectsInvalidNativeIntervals
   }
 }
 
+TEST_F(BookSettings, MigratesPublisherLabelsIntoAnOlderBookAndPreservesReset) {
+  auto legacy = crossInkV10();
+  legacy[12] = 1;  // publisherPageNumbers
+  legacy[legacy.size() - 4] = static_cast<char>(1U << 7);
+  const auto path = std::string(CACHE) + "/reader_settings.bin";
+  put(path, legacy);
+  put(PATH, R"({"version":1,"overrides":{"orientation":1}})");
+  BookReaderSettings book;
+  BookReaderPreferences store;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  ASSERT_NE(book.mask & ReaderPreferences::PUBLISHER_PAGES_BIT, 0u);
+  CrossPointSettings settings;
+  BookReaderSettingsScope scope;
+  scope.begin(settings, book);
+  EXPECT_EQ(settings.publisherPageNumbers, 1);
+  ASSERT_TRUE(store.save(scope.capture(settings)));
+  scope.end(settings);
+  EXPECT_EQ(settings.publisherPageNumbers, 0);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.preferences.publisherPages, 1);
+  ASSERT_TRUE(store.save({}, true));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask & ReaderPreferences::PUBLISHER_PAGES_BIT, 0u);
+  std::string original;
+  ASSERT_TRUE(Storage.readFileToString("TEST", path, 256, original));
+  EXPECT_EQ(original, legacy);
+}
+
 TEST_F(BookSettings, ImportsGuideDotsWithoutChangingGlobalSettingsOrLegacyFile) {
   auto bytes = crossInkV10();
   bytes[21] = 1;                // guideReadingEnabled in the v10 snapshot

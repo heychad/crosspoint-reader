@@ -29,6 +29,7 @@ COMPATIBLE = {
     'imageRendering': ('imageRendering', 0, 2),
     'extraParagraphSpacing': ('extraParagraphSpacing', 0, 1),
     'focusReadingEnabled': ('focusReadingEnabled', 0, 1),
+    'publisherPageNumbers': ('publisherPageNumbers', 0, 1),
     'guideReadingEnabled': ('guideReadingEnabled', 0, 1),
     'indexingMethod': ('indexingMethod', 0, 1),
     'wordHoldAction': ('wordHoldAction', 0, 2),
