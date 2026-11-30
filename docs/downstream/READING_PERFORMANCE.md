@@ -8,6 +8,14 @@ identify the slowest steps and test improvements against the same books. Check
 page-turn latency, chapter transitions, image rendering, and memory use on the
 physical reader. Keep reading positions and protected-book support intact.
 
+## Parked experiment: a smaller personal reader
+
+The X4 Pro development build at `1c0d9147` uses 5,980,998 of 6,553,600 app-slot bytes. The linked Noto Sans and Ubuntu glyph bitmaps occupy 717,485 bytes across 21 symbols. This measures the assets in the current image. A smaller profile would still need a fallback font.
+
+First compare the same text, illustrated, and chapter-boundary pages using [Device Diagnostics](DEVICE_DIAGNOSTICS.md). A phone recording can capture the interval from touch to stable text that the internal timer misses. If drawing consumes most of the delay, compare one Rust rendering routine with its C++ equivalent, using the same pages, fonts, and refresh settings. Record flash usage, peak RAM, and visible page-turn latency for both.
+
+[InkPaper](https://github.com/OueslatiGhaith/inkpaper) is an experimental Rust reader for this exact board with a host simulator. A standalone personal reader would also need a way to preserve CrossPoint positions, bookmarks, clippings, statistics, and the Wi-Fi library sync protocol. A rewrite remains outside the parity milestone.
+
 ## Saving a clipping and turning the page
 
 A successful clipping save now returns to the reader with the selected text
