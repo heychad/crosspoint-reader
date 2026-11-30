@@ -1,5 +1,11 @@
 """Convert a real EPUB in Chromium and pass its location map to the firmware parser."""
 import argparse
+import base64
+import io
+import json
+import struct
+import zipfile
+import zlib
 import gzip
 import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +26,7 @@ fixture = r'''
 const JPEG_QUALITY=85, OVERLAP_PERCENT=5, HANDEDNESS='right', ENABLE_GRAYSCALE=true,
       ENABLE_AUTO_CROP=false, operationCancelled=false, isBatchMode=true;
 const log=()=>{}, logFix=log, clearLog=log, showLog=log, logSummary=log, formatBytes=String;
+const getImageState=()=>0, logImage=log, escapeHtml=String, MAX_WIDTH=480, MAX_HEIGHT=800, ACTIVE_DEVICE='X4';
 const path='META-INF/x-locations.json';
 const zip=new JSZip();
 zip.file('mimetype','application/epub+zip');
@@ -56,7 +63,19 @@ async function run() {
   zip.remove(path);
   zip.remove('OPS/b/Ch 1.xhtml');
   if((await readConvertedMap())!==undefined) throw Error('Missing chapter falsely mapped to same basename');
-  return json;
+  const canvas=document.createElement('canvas');
+  canvas.width=65; canvas.height=129;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white'; ctx.fillRect(0,0,65,129);
+  ctx.fillStyle='black'; ctx.fillRect(0,0,32,129);
+  zip.file('OPS/cover.png',await new Promise(resolve=>canvas.toBlob(resolve)));
+  zip.file('OPS/b/Ch 1.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../cover.png"/><img src="../cover.png"/></body></html>');
+  zip.file('META-INF/crossink/pxc/obsolete.pxc2','old pixels');
+  zip.file('META-INF/crossink/personal-note.txt','keep this');
+  const input=new File([await zip.generateAsync({type:'uint8array'})],'Image.epub');
+  const blob=await convertEpubFile(input);
+  const encoded=btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
+  return JSON.stringify({locations:json, epub:encoded});
 }
 run().catch(e=>String(e.stack || e)).then(result=>fetch('/result',{method:'POST',body:result}));
 '''
@@ -78,6 +97,56 @@ int main(int, char** argv) {
   assert(map.locationProgress(2, 1.f) == 1.f);
 }
 '''
+
+def check_image_cache(blob):
+    with zipfile.ZipFile(io.BytesIO(blob)) as book:
+        prefix = 'META-INF/crossink/'
+        assert book.read(prefix+'personal-note.txt') == b'keep this'
+        assert prefix+'pxc/obsolete.pxc2' not in book.namelist()
+        assert book.read('OPS/cover.jpg').startswith(b'\xff\xd8')
+        manifest = book.read(prefix+'optimizer-v1.json')
+        images = json.loads(manifest)['images']
+        assert len(images) == 1 and images[0]['href'] == 'OPS/cover.jpg'
+        image = images[0]
+        index = book.read(prefix+'optimizer-images-v1.idx')
+        assert len(index) == 240 and index[:4] == b'COIX'
+        assert struct.unpack_from('<HHHH', index, 4) == (1, 32, 208, 1)
+        assert struct.unpack_from('<IIII', index, 16) == (
+            zlib.crc32(manifest), len(manifest), zlib.crc32(index[32:]), zlib.crc32(index[:28]))
+        assert index[32:161].rstrip(b'\0').decode() == image['href']
+        assert index[161:226].rstrip(b'\0').decode() == image['pxc']
+        payload = book.read(image['pxc'])
+        expected = (bytes(8) + bytes([255])*8 + bytes([192])) * 129
+        assert struct.unpack_from('<HHBBII', index, 226) == (65, 129, 2, 0, len(payload), zlib.crc32(expected))
+        assert payload[:8] == b'PXC2\x02\x01\x20\x00'
+        assert struct.unpack_from('<6H3I', payload, 8) == (65,129,17,2048,2,0,len(expected),zlib.crc32(expected),len(payload))
+        pixels = bytearray()
+        offset = 32
+        for sequence in range(2):
+            codec, flags, raw_size, encoded_size, number, checksum = struct.unpack_from('<BBHHHI', payload, offset)
+            assert number == sequence and flags == 0
+            offset += 12
+            block = payload[offset:offset+encoded_size]
+            offset += encoded_size
+            decoded = bytearray()
+            if codec == 0:
+                decoded.extend(block)
+            else:
+                assert codec == 2
+                i = 0
+                while i < len(block):
+                    control = block[i]
+                    i += 1
+                    if control < 128:
+                        decoded.extend(block[i:i+control+1])
+                        i += control+1
+                    else:
+                        assert control != 128
+                        decoded.extend([block[i]]*(257-control))
+                        i += 1
+            assert len(decoded) == raw_size and zlib.crc32(decoded) == checksum
+            pixels.extend(decoded)
+        assert offset == len(payload) and pixels == expected
 
 with tempfile.TemporaryDirectory() as workspace:
     work = Path(workspace)
@@ -122,7 +191,9 @@ with tempfile.TemporaryDirectory() as workspace:
             browser.terminate()
             browser.wait(timeout=10)
             server.shutdown()
-    (work/'locations.json').write_bytes(data)
+    result = json.loads(data)
+    check_image_cache(base64.b64decode(result['epub'], validate=True))
+    (work/'locations.json').write_text(result['locations'])
     (work/'read.cpp').write_text(driver)
     includes = ['test/reference_pages/stubs', 'lib/Epub', 'test/chapter_html_slim_parser/stubs',
                 'freeink-sdk/libs/network/JsonSax/include']
@@ -131,4 +202,4 @@ with tempfile.TemporaryDirectory() as workspace:
                     str(ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp'), '-o', str(work/'read')],
                    check=True)
     subprocess.run([str(work/'read'), str(work/'locations.json')], check=True)
-print('Optimized EPUB page counts, jumps, missing chapters, and existing map preservation passed.')
+print('Optimized EPUB stable pages, jumps, image index, exact packed pixels, and stale cache removal passed.')
