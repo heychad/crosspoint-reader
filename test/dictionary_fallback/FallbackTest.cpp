@@ -97,6 +97,18 @@ static void checkPreparedDictionary() {
 }
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--check-merged") {
+    Dictionary dictionary;
+    assert(dictionary.open("Merged") && !dictionary.needsIndex());
+    std::string text, word;
+    assert(dictionary.lookup("entry0512", text, word) && text.find("Definition 512") != std::string::npos &&
+           text.find("<b>Second definition</b>") != std::string::npos);
+    assert(dictionary.lookup("other", text, word) && text.find("<b>Second definition</b>") != std::string::npos &&
+           text.find("Definition 512") == std::string::npos);
+    assert(dictionary.lookup("alias0512", text, word) && text.find("Definition 512") != std::string::npos &&
+           text.find("<b>Second definition</b>") == std::string::npos);
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--check-prepared") {
     checkPreparedDictionary();
     return 0;

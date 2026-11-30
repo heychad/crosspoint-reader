@@ -32,6 +32,16 @@ Run `python3 scripts/dictionary_tools.py prep "/path/to/dictionary"` in the fork
 
 Copy the matching `.idx`, `.dict`, and `.qidx` files into one folder under `/dictionaries/`. Include the `.ifo`, `.syn`, and `.sidx` files when present. The reader can use those indexes on the first lookup.
 
+To check a prepared dictionary on the Mac, run `python3 scripts/dictionary_tools.py lookup "/path/to/dictionary" "word"`. Use the exact spelling and case. The command prints text fields (including HTML markup) for matching headwords or synonyms.
+
+To combine dictionaries, prepare each source, then run the following from the checkout. Choose a new output folder on your Mac.
+
+```sh
+python3 scripts/dictionary_tools.py merge --source "/path/to/first" --source "/path/to/second" --output "/path/to/Combined"
+```
+
+Copy the resulting folder into `/dictionaries/` on the card. Shared headwords keep their separate definitions. Each synonym still points to its original definition, even when two sources use the same headword.
+
 ## Looking Up Words and Phrases
 
 Two ways to start a lookup while reading:
