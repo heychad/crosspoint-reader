@@ -10,15 +10,17 @@
   },
   "groups": [
     {
-      "handling": "later",
+      "handling": "mapped",
       "keys": [
         "ruledLines",
         "textDarkness"
       ],
-      "behavior": "RC3 adds ruled-line strength and text darkness to Font settings, both off or normal by default. The X4 Pro fork retains these values for future rendering work in per-book migration previews.",
+      "behavior": "The X4 Pro renders ruled lines and antialiased EPUB text darkness. Both settings support global defaults, per-book overrides, and CrossInk imports.",
       "evidence": [
         "docs/downstream/BOOK_SETTINGS.md",
-        "docs/downstream/UPSTREAM_STRATEGY.md"
+        "src/personalization/CrossInkPreferencesImport.h",
+        "src/personalization/CrossInkBookSettings.cpp",
+        "src/activities/reader/EpubReaderActivity.cpp"
       ]
     },
     {
