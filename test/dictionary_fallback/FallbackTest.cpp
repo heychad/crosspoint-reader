@@ -51,11 +51,15 @@ int main() {
     return dictionary.lookupFrom(path, word, definition, headword, result, fallback);
   };
   assert(find(primary, "bird") && dictionary.sourcePath() == primary);
+  using lookuphistory::Status;
+  assert(dictionary.matchStatus() == Status::Direct);
+  assert(find(primary, "birds") && dictionary.matchStatus() == Status::Stem);
   assert(!fs::exists(".dictionaries/Alpha/words.qidx"));
   assert(find(primary, "book") && definition.find("early") != std::string::npos && dictionary.definitionsAreHtml());
   const auto secondary = dictionary.sourcePath();
   assert(find(primary, "volume") && headword == "volume" && definition.find("early") != std::string::npos &&
          dictionary.sourcePath() == secondary);
+  assert(dictionary.matchStatus() == Status::AltForm);
   assert(find(primary, "horse") && dictionary.sourcePath() == "/dictionaries/Alpha/words");
   assert(find(secondary, "book", false) && dictionary.sourcePath() == secondary);
   assert(!find(secondary, "bird", false) && result == Dictionary::LookupResult::NotFound);
@@ -71,4 +75,43 @@ int main() {
   assert(find(primary, "book") && definition.find("late") != std::string::npos);
   fs::remove("dictionaries/Primary/words.idx");
   assert(!find(primary, "book") && result == Dictionary::LookupResult::ReadError);
+  const std::string cache = "/books/one";
+  const fs::path file = "books/one/dictionary_history.txt";
+  fs::create_directories(file.parent_path());
+  const auto contents = [&] {
+    std::ifstream stream(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(stream), {});
+  };
+  const std::string old = "old|T\r\nword|with|pipe|D\n";
+  std::ofstream(file.string() + ".bak") << old << std::string(400, 'a');
+  assert(lookuphistory::append(cache, "volume", Status::AltForm, secondary));
+  const auto good = old + "volume|Y\t" + secondary + "\n";
+  assert(contents() == good);
+  assert(!lookuphistory::append(cache, "two\nwords", Status::Direct, primary));
+  assert(!lookuphistory::append(cache, "alias", Status::AltForm, "broken|path"));
+  assert(contents() == good);
+  for (int count = 0; count < 5; ++count) {
+    HalFile::failWriteAfter = count;
+    assert(!lookuphistory::append(cache, "alias", Status::AltForm, secondary));
+    assert(contents() == good);
+  }
+  HalFile::failWriteAfter = -1;
+  HalFile::failNextSync = true;
+  assert(!lookuphistory::append(cache, "unsynced", Status::NotFound, {}));
+  assert(contents() == good);
+  HalFile::faultRead = true;
+  assert(!lookuphistory::append(cache, "lost", Status::NotFound, {}));
+  assert(contents() == good);
+  HalFile::faultRead = false;
+  assert(lookuphistory::append(cache, "lost", Status::NotFound, {}));
+  assert(contents() == good + "lost|X\n");
+  std::ofstream(file, std::ios::binary | std::ios::trunc) << "unfinished first entry";
+  assert(lookuphistory::append(cache, "lost", Status::NotFound, {}));
+  assert(contents() == "lost|X\n");
+  fs::create_directories("books/two/dictionary_history.txt.bak");
+  assert(!lookuphistory::append("/books/two", "bird", Status::Direct, primary));
+  assert(fs::is_directory("books/two/dictionary_history.txt.bak") && !fs::exists("books/two/dictionary_history.txt"));
+  fs::remove("books/two/dictionary_history.txt.bak");
+  assert(lookuphistory::append("/books/two", "bird", Status::Direct, primary));
+  assert(contents() == "lost|X\n");
 }

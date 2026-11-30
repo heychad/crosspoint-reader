@@ -125,7 +125,9 @@ chapter. Neither change has been checked on the physical reader.
 
 - [x] **Hold a word.** Implement global and per-book Lookup, Clip, and Ask, with version-17 settings import. The touch checks cover one-shot release, selection after dragging, and missing dictionaries. [Settings and behavior](BOOK_SETTINGS.md#hold-a-word)
 - [x] **Dictionary fallback.** The X4 Pro build searches other installed dictionaries after a miss and restores the original source on Back. Host checks passed. Device timing is pending.
-- [ ] **Dictionaries.** Cancel an active fallback search, add per-book lookup history (F1), suggestions (F2), independent dictionary font controls (F3), and preparation tools (F4).
+- [x] **F1 history recording.** Initial and nested EPUB lookups record the word, match type, and source in the book’s cache. Back and read failures leave history alone.
+- [ ] **F1 history screen.** List the 50 most recent entries, reopen their definitions, and delete individual entries. Read existing CrossInk histories in the older book-cache location.
+- [ ] **Dictionaries.** Cancel an active fallback search, add suggestions (F2), independent dictionary font controls (F3), and preparation tools (F4).
 - [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
 - [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.

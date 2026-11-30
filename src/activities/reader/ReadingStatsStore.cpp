@@ -331,7 +331,7 @@ bool readingstats::clearCache(const std::string& cachePath) {
     if (strncmp(name, "stats_v", 7) == 0 || strncmp(name, "stats.bin", 9) == 0 ||
         strncmp(name, "stats_origin.bin", 16) == 0 || strncmp(name, "stats_crossink-", 15) == 0 ||
         strncmp(name, "reading_stats_off", 17) == 0 || strncmp(name, "reader_prefs.json", 17) == 0 ||
-        strncmp(name, "reader_settings.bin", 19) == 0)
+        strncmp(name, "reader_settings.bin", 19) == 0 || strncasecmp(name, "dictionary_history.txt", 22) == 0)
       continue;
     const std::string path = cachePath + "/" + name;
     const bool removed = isDirectory ? Storage.removeDir(path.c_str()) : Storage.remove(path.c_str());

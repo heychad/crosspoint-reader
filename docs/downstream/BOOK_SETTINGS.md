@@ -367,3 +367,21 @@ secondary dictionary can be skipped when a later one has the entry. A search
 that encounters an error and finds no match reports the error. Searching is
 synchronous and may take longer while building indexes for new dictionaries.
 First-lookup delay and header legibility still need an X4 Pro check.
+
+## Per-book dictionary history
+
+A word lookup appends one line to `dictionary_history.txt` in the open EPUB’s
+cache. Direct matches, stems, alternate forms, and misses use CrossInk’s
+status letters. After a match, a tab and the installed dictionary’s path
+follow the status. CrossInk’s stable reader reads the word and status within
+its existing 255-byte line limit. Earlier records have no source path.
+
+Looking up a word within a definition adds another entry. Back, a failed
+dictionary read, and a definition that cannot be laid out add none. Saving
+the history is best effort. If the SD write fails, the definition stays
+available. The next append discards any unfinished tail after the last line
+ending. Cache cleanup keeps the history and its recovery files.
+
+The on-device list, replay, and individual deletion are pending. The host
+tests exercise two book directories, source and status recording, interrupted
+writes, and Back navigation. Physical write latency is unmeasured.

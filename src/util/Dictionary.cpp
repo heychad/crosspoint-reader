@@ -929,6 +929,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
   // at several headwords. All of them are shown, one label per entry.
   DictEntryList& group = *entryList;
   group.clear();
+  matchedAs = lookuphistory::Status::Direct;
   bool groupFromSynonyms = false;
   bool searchFailed = false;
   {
@@ -955,6 +956,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       // reader looked up; the headword of each entry labels its definition.
       if (!group.empty() && !group.lowMemory()) {
         groupFromSynonyms = true;
+        matchedAs = lookuphistory::Status::AltForm;
         matchedHeadwordOut = cleaned;
       }
     }
@@ -968,6 +970,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
         searchFailed = searchFailed || variantReadError;
         if (group.lowMemory()) break;
         if (!group.empty()) {
+          matchedAs = lookuphistory::Status::Stem;
           matchedHeadwordOut = group.front().headword.get();
           break;
         }

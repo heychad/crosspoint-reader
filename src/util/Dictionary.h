@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "LookupHistory.h"
+
 // Result of an index search — file location of a definition without reading it.
 struct DictLocation {
   uint32_t offset = 0;  // byte offset in .dict data
@@ -77,6 +79,8 @@ inline constexpr char DICTIONARY_PLAIN_HEADWORD_MARKER = '\x01';
 // no index is held in RAM.
 class Dictionary {
  public:
+  // Valid only after a successful lookup.
+  lookuphistory::Status matchStatus() const { return matchedAs; }
   // Why a lookup did not return a definition — so the UI can tell a genuine
   // miss apart from a real failure, and name the failure.
   enum class LookupResult : uint8_t {
@@ -147,6 +151,7 @@ class Dictionary {
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
 
  private:
+  lookuphistory::Status matchedAs = lookuphistory::Status::Direct;
   bool openResolved(std::string path);
   static constexpr uint32_t SAMPLE_INTERVAL = 256;
 

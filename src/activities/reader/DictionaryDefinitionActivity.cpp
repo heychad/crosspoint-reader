@@ -124,11 +124,12 @@ struct DictionaryDefinitionActivity::PlainSelectionLine {
 };
 
 // cppcheck-suppress constParameterReference // the lookup state holds the dictionary by non-const reference
-bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query,
-                                                std::string&& primaryPath) {
+bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath,
+                                                std::string&& cachePath) {
   lookup = makeUniqueNoThrow<LookupState>(dictionary);
   if (!lookup) LOG_ERR("DICT", "OOM: lookup history (%u bytes)", static_cast<unsigned>(sizeof(LookupState)));
   if (lookup) {
+    lookup->cachePath = std::move(cachePath);
     lookup->query = std::move(query);
     lookup->primaryPath = std::move(primaryPath);
     lookup->source = dictionary.sourcePath();
@@ -142,6 +143,9 @@ void DictionaryDefinitionActivity::onEnter() {
   if (initialLayoutFailed) {
     content.lines.clear();
     showMessage(StrId::STR_DICT_LOW_MEMORY);
+  } else if (lookup && !lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(),
+                                              lookup->source)) {
+    LOG_ERR("LH", "Could not record dictionary lookup");
   }
   requestUpdate();
 }
@@ -405,6 +409,9 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   const char* word = back ? lookup->history[lookup->depth - 1].query.c_str() : lookup->pendingWord.c_str();
   const auto& source = back ? lookup->history[lookup->depth - 1].source : lookup->primaryPath;
   const bool found = lookup->dictionary.lookupFrom(source, word, next.text, next.headword, result, !back);
+  if (!back && !found && result == Dictionary::LookupResult::NotFound &&
+      !lookuphistory::append(lookup->cachePath, lookup->pendingWord, lookuphistory::Status::NotFound, {}))
+    LOG_ERR("LH", "Could not record dictionary miss");
   const auto recover = [this, back, styled, &next](const StrId error) {
     lookup->pendingWord.clear();
     next.releasePayload();
@@ -460,6 +467,8 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
     previous.source = std::move(lookup->source);
     lookup->source = lookup->dictionary.sourcePath();
     lookup->query = std::move(lookup->pendingWord);
+    if (!lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(), lookup->source))
+      LOG_ERR("LH", "Could not record nested lookup");
     previous.page = content.currentPage;
     previous.selectionPage = content.selectionPage;
     previous.selection = content.selection;

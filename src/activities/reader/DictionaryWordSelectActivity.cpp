@@ -68,7 +68,7 @@ void DictionaryWordSelectActivity::performLookup() {
     }
     auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(headword),
                                                                     std::move(definition), dict.definitionsAreHtml());
-    if (!activity || !activity->enableLookup(dict, std::move(lookupText), std::move(primary))) {
+    if (!activity || !activity->enableLookup(dict, std::move(lookupText), std::move(primary), std::move(cachePath))) {
       LOG_ERR("DICT", "OOM: definition activity");
       popup = Popup::Error;
       popupMsg = StrId::STR_DICT_LOW_MEMORY;
@@ -116,6 +116,9 @@ void DictionaryWordSelectActivity::performLookup() {
         popupMsg = StrId::STR_DICT_READ_FAILED;
         break;
       case Dictionary::LookupResult::NotFound:
+        if (!lookuphistory::append(cachePath, lookupText, lookuphistory::Status::NotFound, {}))
+          LOG_ERR("LH", "Could not record dictionary miss");
+        [[fallthrough]];
       default:
         popup = Popup::NotFound;
         popupMsg = StrId::STR_DICT_NOT_FOUND;

@@ -308,6 +308,8 @@ struct DictionaryWordSelectActivity {
   template<class... Args> explicit DictionaryWordSelectActivity(Args&&...) {}
 };
 struct ClipResultHarness {
+  struct Epub { std::string getCachePath() const { return "/.crosspoint/epub_1"; } } epubData;
+  Epub* epub = &epubData;
   struct Section {
     int currentPage = 4, pageCount = 10;
     std::optional<uint32_t> getVisibleTextOffsetForPage(int) { assert(renderLockHeld); return 40; }

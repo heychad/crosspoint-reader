@@ -1566,6 +1566,17 @@ TEST_F(BookSettings, InterruptedRenameLoadsBackupBeforeTemporaryFile) {
   EXPECT_TRUE(Storage.exists(PATH));
 }
 
+TEST_F(BookSettings, LookupHistorySurvivesCacheClear) {
+  const auto history = std::string(CACHE) + "/dictionary_history.txt";
+  put(history, "book|D\t/dictionaries/Alpha/words\n");
+  put(history + ".bak", "books|T\n");
+  put(std::string(CACHE) + "/thumb_1.bmp", "generated");
+  ASSERT_TRUE(readingstats::clearCache(CACHE));
+  EXPECT_TRUE(Storage.exists(history.c_str()));
+  EXPECT_TRUE(Storage.exists((history + ".bak").c_str()));
+  EXPECT_FALSE(Storage.exists((std::string(CACHE) + "/thumb_1.bmp").c_str()));
+}
+
 TEST_F(BookSettings, CacheCopyMigratesAndSurvivesClear) {
   put(std::string(CACHE) + "/reader_prefs.json", R"({"version":1,"overrides":{"fontSize":16}})");
   BookReaderPreferences store;

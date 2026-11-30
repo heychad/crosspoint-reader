@@ -78,6 +78,14 @@ harness = r'''
 #include <Utf8.h>
 #include <Memory.h>
 #include "activities/ActivityResult.h"
+#include "util/LookupHistory.h"
+namespace lookuphistory {
+static std::vector<std::string> records;
+bool append(const std::string&, const std::string& word, Status status, const std::string& source) {
+  records.push_back(word + "|" + static_cast<char>(status) + ":" + source);
+  return true;
+}
+}
 #include "components/HeaderBackTapTarget.h"
 #define LOG_ERR(...) ((void)0)
 template<typename... Args> void logDebug(Args&&...) {}
@@ -164,6 +172,7 @@ struct Dictionary {
   std::string activeSource = "Primary";
   bool styled = false;
   bool secondaryPlain = false;
+  lookuphistory::Status matchStatus() const { return lookuphistory::Status::AltForm; }
   const std::string& sourcePath() const { return activeSource; }
   bool definitionsAreHtml() const { return styled && !(secondaryPlain && activeSource == "Secondary"); }
   bool lookupFrom(const std::string& path, const char* word, std::string& text, std::string& headword,
@@ -292,6 +301,7 @@ int main() {
   assert(view.message == StrId::STR_DICT_NOT_FOUND);
   assert(view.content.text == dictionary.entries.at(10) && view.content.selection.valid && !view.finished);
   assert(view.lookup->source == "Primary" && dictionary.sourcePath() == "Primary");
+  assert((lookuphistory::records == std::vector<std::string>{"alias|Y:Secondary", "missing|X:"}));
   // A transient read/inflate failure restores the current entry without pushing history.
   for (auto failure : {Dictionary::LookupResult::ReadError, Dictionary::LookupResult::LowMemory,
                        Dictionary::LookupResult::Decompress}) {
@@ -303,6 +313,7 @@ int main() {
     assert(view.content.text == dictionary.entries.at(10) && view.content.currentPage == 1);
     assert(view.content.selection.valid);
   }
+  assert(lookuphistory::records.size() == 2);
   // If neither the new entry nor recovery can be laid out, leave lookup safely.
   HalMemory::available = 0;
   view.lookup->pendingWord = "alias";
@@ -514,6 +525,7 @@ lookup_harness = r'''
 #include <string>
 #include <string_view>
 #include <vector>
+#include "LookupHistory.h"
 #include <CjkBreaks.h>
 #include <Utf8.h>
 #define LOG_ERR(...) ((void)0)
@@ -539,6 +551,7 @@ class Dictionary {
   enum class LookupResult { Found, NotFound, LowMemory, Decompress, ReadError };
   struct LookupSession {};
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
+  lookuphistory::Status matchedAs = lookuphistory::Status::Direct;
   bool hasSyn = false;
   bool htmlDefinitions = false;
   unsigned searches = 0;
@@ -598,7 +611,7 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([str(path / "navigation")], check=True)
     (path / "lookup.cpp").write_text(lookup_harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                    "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"),
+                    "-I", str(ROOT / "src/util"), "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"),
                     str(path / "lookup.cpp"),
                     str(ROOT / "lib/Utf8/Utf8.cpp"), str(ROOT / "lib/Epub/Epub/CjkBreaks.cpp"),
                     str(ROOT / "lib/Epub/Epub/hyphenation/HyphenationCommon.cpp"),

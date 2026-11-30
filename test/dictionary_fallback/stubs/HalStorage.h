@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-constexpr int O_WRITE = 1, O_CREAT = 2, O_TRUNC = 4;
+constexpr int O_WRITE = 1, O_CREAT = 2, O_TRUNC = 4, O_RDWR = 8;
 namespace fs = std::filesystem;
 
 class HalFile {
@@ -33,12 +33,34 @@ class HalFile {
     return name.size();
   }
   int read() { return std::fgetc(file_.get()); }
-  int read(void* out, size_t size) { return std::fread(out, 1, size, file_.get()); }
-  size_t write(const void* bytes, size_t size) { return std::fwrite(bytes, 1, size, file_.get()); }
+  int read(void* out, size_t size) { return faultRead ? -1 : static_cast<int>(std::fread(out, 1, size, file_.get())); }
+  size_t write(const void* bytes, size_t size) {
+    if (failWriteAfter == 0) return 0;
+    if (failWriteAfter > 0) --failWriteAfter;
+    return std::fwrite(bytes, 1, size, file_.get());
+  }
   size_t position() const { return std::ftell(file_.get()); }
   size_t fileSize() const { return fs::file_size(path_); }
   bool seekSet(size_t offset) { return std::fseek(file_.get(), offset, SEEK_SET) == 0; }
-  void close() { file_.reset(); }
+  bool close() {
+    file_.reset();
+    return true;
+  }
+  bool sync() {
+    if (failNextSync) {
+      failNextSync = false;
+      return false;
+    }
+    return std::fflush(file_.get()) == 0;
+  }
+  bool truncate(size_t offset) {
+    if (!sync()) return false;
+    fs::resize_file(path_, offset);
+    return true;
+  }
+  static inline bool failNextSync = false;
+  static inline bool faultRead = false;
+  static inline int failWriteAfter = -1;
   static inline fs::path faultDirectory;
 
  private:
@@ -56,6 +78,16 @@ struct HalStorage {
   bool exists(const char* path) { return fs::exists(fs::path(path).relative_path()); }
   PathStatus lookupPath(const char* path) { return exists(path) ? PathStatus::Present : PathStatus::Missing; }
   HalFile open(const char* path, int flags = 0) { return {fs::path(path).relative_path(), flags ? "wb" : "rb"}; }
+  HalFile openChecked(const char* path, int flags = 0) {
+    if (!flags) return open(path);
+    if (flags != (O_RDWR | O_CREAT)) return {};
+    return {fs::path(path).relative_path(), exists(path) ? "r+b" : "w+b"};
+  }
+  bool rename(const char* from, const char* to) {
+    std::error_code error;
+    fs::rename(fs::path(from).relative_path(), fs::path(to).relative_path(), error);
+    return !error;
+  }
   bool openFileForRead(const char*, const std::string& path, HalFile& out) {
     out = open(path.c_str());
     return static_cast<bool>(out);

@@ -909,8 +909,8 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
         return;
       }
       const auto pageLayout = readerPageLayout();
-      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
-                                                                    pageLayout.left, pageLayout.top, clipping.text);
+      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(
+          renderer, mappedInput, std::move(page), pageLayout.left, pageLayout.top, clipping.text, epub->getCachePath());
       if (!lookup) {
         LOG_ERR("CLIP", "OOM: dictionary lookup activity");
         requestUpdate();
