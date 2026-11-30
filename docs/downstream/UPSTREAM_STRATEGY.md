@@ -45,6 +45,14 @@ USB transfer for the X4 Pro. Compatibility with Chad’s clips, bookmarks, stats
 plugins, and Wi-Fi library sync still needs separate verification.
 [InkPaper feature list](https://github.com/OueslatiGhaith/inkpaper/blob/main/TODO.md)
 
+The X4 Pro test87 image built from `bf29d9c6` is 5,861,856 bytes. Its linked
+ELF contains 1,096,829 bytes of Noto Sans and Ubuntu glyph and bitmap tables,
+plus 351,458 bytes of hyphenation tries for eleven languages. Together these
+account for roughly a quarter of the image. These counts use unique symbol
+addresses and sizes from the Xtensa toolchain’s `nm -C -S --size-sort --radix=d`.
+A lean build still needs a UI font, the chosen reading face, and any desired
+hyphenation. Actual savings require linking that configuration.
+
 Compare three builds on the same X4 Pro: the full fork, a C++ build with the
 selected daily-reading features, and an InkPaper build with comparable settings.
 Use the same EPUB, passages, font, size, orientation, antialiasing, and SD card.
