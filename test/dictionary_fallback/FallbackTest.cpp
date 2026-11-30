@@ -75,7 +75,32 @@ void checkSuggestions() {
   assert(dictionary.findSimilar(primary, "boook", results) == Result::NotFound);
 }
 
-int main() {
+static void checkPreparedDictionary() {
+  Dictionary dictionary;
+  assert(dictionary.open("Prepared"));
+  assert(!dictionary.needsIndex());
+  std::string definition, headword;
+  assert(dictionary.lookup("entry0512", definition, headword) &&
+         definition.find("Definition 512") != std::string::npos);
+  assert(dictionary.lookup("alias0512", definition, headword) &&
+         definition.find("Definition 512") != std::string::npos);
+
+  const std::string base = "dictionaries/Prepared/english.words";
+  for (const char* suffix : {".qidx", ".sidx"}) fs::rename(base + suffix, base + suffix + ".desktop");
+  assert(dictionary.needsIndex() && dictionary.buildIndex() && !dictionary.needsIndex());
+  for (const char* suffix : {".qidx", ".sidx"}) {
+    std::ifstream native(base + suffix, std::ios::binary);
+    std::ifstream desktop(base + suffix + ".desktop", std::ios::binary);
+    assert(std::string(std::istreambuf_iterator<char>(native), {}) ==
+           std::string(std::istreambuf_iterator<char>(desktop), {}));
+  }
+}
+
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--check-prepared") {
+    checkPreparedDictionary();
+    return 0;
+  }
   fs::create_directory(".crosspoint");
   install("dictionaries/Primary", "bird", "primary");
   install("dictionaries/Zeta", "book", "late");

@@ -4,6 +4,8 @@ import os
 import subprocess
 import tempfile
 
+from preparation_fixture import check_preparation
+
 ROOT = Path(__file__).resolve().parents[2]
 TEST = Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as work:
@@ -19,3 +21,4 @@ with tempfile.TemporaryDirectory() as work:
                     '-fno-omit-frame-pointer', *(f'-I{path}' for path in includes), *sources,
                     '-o', exe], check=True)
     subprocess.run([exe], cwd=work, check=True)
+    check_preparation(Path(work), exe, ROOT / "scripts/dictionary_tools.py")

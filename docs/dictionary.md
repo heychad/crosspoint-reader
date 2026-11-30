@@ -26,6 +26,12 @@ Not supported: dictionaries with 64-bit index offsets (`idxoffsetbits=64` in the
 
 The Dictionary setting only appears when at least one usable dictionary folder exists. Folders containing more than one dictionary (multiple `.idx` stems) are skipped as ambiguous.
 
+### Prepare on a Mac
+
+Run `python3 scripts/dictionary_tools.py prep "/path/to/dictionary"` in the fork checkout, using a dictionary folder on your Mac’s local disk. It builds the reader’s word and synonym indexes and expands compressed source files when needed. Existing source files are preserved. Allow space for the expanded files.
+
+Copy the matching `.idx`, `.dict`, and `.qidx` files into one folder under `/dictionaries/`. Include the `.ifo`, `.syn`, and `.sidx` files when present. The reader can use those indexes on the first lookup.
+
 ## Looking Up Words and Phrases
 
 Two ways to start a lookup while reading:
