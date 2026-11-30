@@ -27,6 +27,7 @@ struct CrossPointSettings { static constexpr int HIDE_NEVER = 0; int hideBattery
 CrossPointSettings SETTINGS;
 struct Clock { void formatTime(char* out, size_t, bool) { std::strcpy(out, "12:00"); }
                bool localTime(std::tm&) { return false; } } halClock;
+bool formatDisplayDate(char* text, size_t) { text[0] = 0; return false; }
 struct Power { int getBatteryPercentage() { return 75; } } powerManager;
 struct Metrics { int statusBarVerticalMargin = 19, progressBarMarginTop = 1, statusBarHorizontalMargin = 5;
                  int batteryWidth = 16, batteryHeight = 8; };

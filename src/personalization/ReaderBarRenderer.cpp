@@ -12,6 +12,7 @@
 #include <ctime>
 
 #include "CrossPointSettings.h"
+#include "DisplayDate.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -112,11 +113,9 @@ void readerbars::draw(GfxRenderer& renderer, const ReaderBar& bar, ReaderBarPosi
       case ReaderBarItem::Clock:
         halClock.formatTime(buf.data(), buf.size(), SETTINGS.clockFormat == 1);
         break;
-      case ReaderBarItem::Date: {
-        struct tm now{};
-        if (halClock.localTime(now)) strftime(buf.data(), buf.size(), "%Y-%m-%d", &now);
+      case ReaderBarItem::Date:
+        formatDisplayDate(buf.data(), buf.size());
         break;
-      }
       case ReaderBarItem::Battery:
         if (batteryPercent) snprintf(buf.data(), buf.size(), "%u%%", powerManager.getBatteryPercentage());
         break;

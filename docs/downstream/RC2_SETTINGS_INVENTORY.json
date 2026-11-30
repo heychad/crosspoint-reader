@@ -28,6 +28,8 @@
         "refreshFrequency",
         "screenInverted",
         "clockFormat",
+        "dateFormat",
+        "dateSeparator",
         "tapToHideStatusBar",
         "statusBarTextSize",
         "sleepTimeoutMinutes",
@@ -359,13 +361,11 @@
     {
       "handling": "later",
       "keys": [
-        "dateFormat",
-        "dateSeparator",
         "displayStatusBar",
         "displayBatteryStyle",
         "displayStatusBarTextSize"
       ],
-      "behavior": "Deferred E8 non-reader display/date controls.",
+      "behavior": "Deferred E8 three-slot display bar, battery style, and independent text size.",
       "evidence": [
         "docs/downstream/FEATURE_PARITY.md"
       ]

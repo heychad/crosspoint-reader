@@ -28,6 +28,7 @@
 
 #include "BookMoveWeb.h"
 #include "ReaderBarEditor.h"
+#include "personalization/DisplayDate.h"
 #include "personalization/ReaderBarLabels.h"
 #include "util/Utf8Validation.h"
 #if defined(FREEINK_DEVICE_X4PRO) && FREEINK_DEVICE_X4PRO
@@ -2418,6 +2419,9 @@ void CrossPointWebServer::handleGetReaderBars() const {
   doc["chapterTime"] = false;
 #endif
   doc["clockAvailable"] = halClock.isAvailable();
+  char date[32];
+  formatDisplayDate(date, sizeof(date));
+  doc["datePreview"] = date;
   doc["showBatteryPercent"] = SETTINGS.hideBatteryPercentage == CrossPointSettings::HIDE_NEVER;
   auto labels = doc["labels"].to<JsonObject>();
   using namespace readerbarlabels;

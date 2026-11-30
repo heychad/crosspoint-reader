@@ -94,7 +94,7 @@
         const percentage = n => n.toFixed(bar.decimals) + '%';
         const battery = [data.showBatteryPercent ? '▰ 84%' : '▰', '▰ 84%', '▰', '84%'][bar.batteryStyle];
         const examples = ['', '9:41', battery, '4 / 12', percentage(39.27), 'Book title', 'Chapter 2',
-                          'Nov 30', '2h 10m', '8m'];
+                          data.datePreview || '', '2h 10m', '8m'];
         const extra = {chapterPercentSlots: percentage(33.33), chapterTimeSlots: '6m', stablePageSlots: '96 / 242'};
         const words = bar.slots.map((_, i) => {
           const v = slotValue(bar, i);

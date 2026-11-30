@@ -18,6 +18,8 @@ and uses its checked HAL storage contracts.
 The adjacent table-of-contents lookup in `lib/Epub/Epub/TocSpineMemo.h`
 and its two focused tests come from CrossInk v2.0.0, commit `2cdd6117`.
 
+The date formatter and translated date options and month names come from the same stable revision.
+
 CrossInk's repository license at that revision is:
 
 MIT License

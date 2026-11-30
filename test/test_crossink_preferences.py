@@ -165,7 +165,7 @@ int main() {
     assert(crossinkimport::stagePreferences(old.as<JsonVariantConst>(), next, false));
     assert(next["sdFontFamilyName"] == "Literata" && next["fontSize"].isUnbound());
   }
-  for (const auto& field : {std::tuple{"refreshFrequency",0,5}, {"screenInverted",0,1}, {"clockFormat",0,1}, {"tapToHideStatusBar",0,1}, {"statusBarTextSize",0,2},
+  for (const auto& field : {std::tuple{"refreshFrequency",0,5}, {"screenInverted",0,1}, {"clockFormat",0,1}, {"dateFormat",0,8}, {"dateSeparator",0,2}, {"tapToHideStatusBar",0,1}, {"statusBarTextSize",0,2},
                             {"hideBatteryPercentage",0,2}, {"sleepTimeoutMinutes",1,31},
                             {"indexingMethod",0,1}, {"fadingFix",0,1}, {"ruledLines",0,3}, {"textDarkness",0,2},
                             {"pwrBtnFootnoteBack",0,1}, {"frontlightRestoreOnWake",0,1}}) {

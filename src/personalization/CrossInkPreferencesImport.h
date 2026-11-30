@@ -22,6 +22,8 @@ inline bool stagePreferences(JsonVariantConst legacy, JsonDocument& proposed, bo
       {"screenInverted", 0, 1},
       {"hideBatteryPercentage", 0, 2},
       {"clockFormat", 0, 1},
+      {"dateFormat", 0, 8},
+      {"dateSeparator", 0, 2},
       {"tapToHideStatusBar", 0, 1},
       {"statusBarTextSize", 0, 2},
       {"sleepTimeoutMinutes", 1, 31},
