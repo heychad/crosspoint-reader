@@ -42,7 +42,16 @@ class TextSettingsActivity final : public UiTabListActivity {
     VerticalMargin,
     Count
   };
-  enum class StyleRow { FocusReading, GuideDots, PublisherPages, Hyphenation, EmbeddedStyle, AntiAliasing, Count };
+  enum class StyleRow {
+    FocusReading,
+    GuideDots,
+    RuledLines,
+    PublisherPages,
+    Hyphenation,
+    EmbeddedStyle,
+    AntiAliasing,
+    Count
+  };
 
   // --- UiTabListActivity contract ---
   int listCount() const override;

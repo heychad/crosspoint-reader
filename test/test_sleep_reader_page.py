@@ -32,7 +32,7 @@ program = r'''
 #define LOG_ERR(...) ((void)0)
 #define CROSSPOINT_EXPERIMENTAL_PAGE_OVERLAY 1
 struct CrossPointSettings{enum SLEEP_SCREEN_MODE{QUICK_RESUME=7,PAGE_OVERLAY_SLEEP=14};enum QUICK_RESUME_SLEEP_SCREEN{QUICK_RESUME_AFTER_TIMEOUT=1};};
-struct{int sleepScreen=14,quickResumeSleepScreen=0,orientation=0;uint8_t paragraphIndentSpaces=2,fontPointSize=14,fontFamily=0;char sdFontFamilyName[32]{};int getReaderFontId()const{return 2;}}SETTINGS;
+struct{int sleepScreen=14,quickResumeSleepScreen=0,orientation=0;uint8_t paragraphIndentSpaces=2,fontPointSize=14,fontFamily=0;bool publisherPageNumbers=false;uint8_t ruledLines=2;float getReaderLineCompression()const{return 1;}char sdFontFamilyName[32]{};int getReaderFontId()const{return 2;}}SETTINGS;
 int locks=0,draws=0,scans=0,imagesReleased=0,settles=0,discards=0;
 struct RenderLock {RenderLock(){++locks;}~RenderLock(){--locks;}};
 struct Fonts{
@@ -56,7 +56,11 @@ struct GfxRenderer{
 };
 namespace ReaderUtils{void applyOrientation(GfxRenderer&r,int o){r.setOrientation(static_cast<GfxRenderer::Orientation>(o));}}
 struct ImageBlock{static void clearRenderFailures(){}static void releaseRenderCache(){++imagesReleased;}};
-struct Page{void render(GfxRenderer&r,int font,int x,int y){assert(font==2&&x==7&&y==33);assert(r.mode==GfxRenderer::BW);++draws;}};
+struct Page{void render(GfxRenderer&r,int font,int x,int y){assert(font==2&&x==7&&y==33);assert(r.mode==GfxRenderer::BW);++draws;}
+ void renderWithRuling(GfxRenderer&r,int f,int l,int t,int right,int bottom,float compression,uint8_t shade){
+   assert(right==r.getScreenWidth()-7 && bottom==r.getScreenHeight()-33 && compression==1 && shade==2);render(r,f,l,t);}
+};
+void drawPublisherPageMarkers(GfxRenderer&,const Page&,int,int,int){}
 struct Section{bool building=false,readable=true;int currentPage=1,pageCount=3,loads=0;
  bool isBuilding()const{return building;}std::unique_ptr<Page>loadPage(int page){assert(page==currentPage);++loads;return readable?std::make_unique<Page>():nullptr;}};
 struct ReaderActivity{virtual~ReaderActivity()=default;enum class SleepPageTarget{Buffer,Display};virtual bool restorePageForSleep(SleepPageTarget)=0;};

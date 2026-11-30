@@ -287,6 +287,41 @@ void Page::render(GfxRenderer& renderer, const int fontId, const int xOffset, co
                              [](const PageElement& element) { return !isBorderBox(element); });
 }
 
+void Page::renderWithRuling(GfxRenderer& renderer, int fontId, int left, int top, int right, int bottom,
+                            float lineCompression, uint8_t shade, bool placeholders) const {
+  if (!shade || shade > 3 || renderer.isFontCacheScanning() || renderer.getRenderMode() != GfxRenderer::BW) {
+    if (placeholders)
+      renderWithImagePlaceholders(renderer, fontId, left, top);
+    else
+      render(renderer, fontId, left, top);
+    return;
+  }
+  renderBoxBackgrounds(elements, renderer, left, top);
+  renderFilteredPageElements(elements, renderer, fontId, left, top, isBorderBox);
+  renderFilteredPageElements(elements, renderer, fontId, left, top, [](const PageElement& element) {
+    return !isBorderBox(element) && element.getTag() != TAG_PageImage;
+  });
+  for (const auto& element : elements) {
+    if (element->getTag() != TAG_PageLine) continue;
+    const auto* block = static_cast<const PageLine&>(*element).getBlock();
+    if (!block || !block->wordCount()) continue;
+    const int lineFont = block->blockFontId(fontId);
+    const int height = renderer.getLineHeight(lineFont, lineCompression) + block->extraAscent(renderer, fontId) +
+                       block->getRubyShift(renderer.getFontAscenderSize(lineFont));
+    const int y = top + element->yPos + height - 1;
+    if (height > 0 && y < bottom) renderer.drawRuledLine(left, right, y, shade);
+  }
+  // Composite images last so neither a placeholder nor a white illustration acquires notebook lines.
+  if (!placeholders) {
+    renderImages(renderer, fontId, left, top);
+    return;
+  }
+  for (const auto& element : elements) {
+    if (element->getTag() == TAG_PageImage)
+      static_cast<const PageImage&>(*element).renderPlaceholder(renderer, left, top);
+  }
+}
+
 void Page::renderImages(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) const {
   renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset,
                              [](const PageElement& element) { return element.getTag() == TAG_PageImage; });

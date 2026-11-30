@@ -447,7 +447,8 @@ bool EpubReaderActivity::restorePageForSleep(SleepPageTarget target) {
   const bool wasDithered = renderer.imagesDitheredInBw();
   renderer.setDitherImagesInBw(true);
   drawClippingHighlights(*page, fontId, layout.top, layout.left);
-  page->render(renderer, fontId, layout.left, layout.top);
+  page->renderWithRuling(renderer, fontId, layout.left, layout.top, layout.left + layout.width,
+                         layout.top + layout.height, SETTINGS.getReaderLineCompression(), SETTINGS.ruledLines);
   if (SETTINGS.publisherPageNumbers)
     drawPublisherPageMarkers(renderer, *page, layout.top, layout.top + layout.height, layout.left);
   renderStatusBar();
@@ -3195,8 +3196,14 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (redrawWholePage) renderStatusBar();
   };
 
+  const auto drawBasePage = [&](bool placeholders) {
+    page->renderWithRuling(renderer, fontId, orientedMarginLeft, orientedMarginTop,
+                           renderer.getScreenWidth() - orientedMarginRight,
+                           renderer.getScreenHeight() - orientedMarginBottom, SETTINGS.getReaderLineCompression(),
+                           SETTINGS.ruledLines, placeholders);
+  };
   if (pageHasImagesNeedingDecode) {
-    page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+    drawBasePage(true);
     drawMarkers();
     renderStatusBar();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -3204,7 +3211,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   }
 
   drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
-  page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  drawBasePage(false);
   drawMarkers();
   renderStatusBar();
   const auto tBwRender = millis();

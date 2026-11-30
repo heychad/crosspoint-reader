@@ -34,6 +34,7 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_ALIGNMENT,     StrId::STR_MARGIN_HORIZONTAL,     StrId::STR_MARGIN_VERTICAL};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING,
                                         StrId::STR_GUIDE_DOTS,
+                                        StrId::STR_RULED_LINES,
                                         StrId::STR_PUBLISHER_PAGE_NUMBERS,
                                         StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
@@ -259,7 +260,10 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
         break;
     }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
-    if (tab_ == Tab::Style) {
+    if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::RuledLines)) {
+      constexpr StrId shades[] = {StrId::STR_STATE_OFF, StrId::STR_LIGHT, StrId::STR_MEDIUM, StrId::STR_DARK};
+      rowItems_[i].value = I18N.get(shades[SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0]);
+    } else if (tab_ == Tab::Style) {
       GUI.setCheckboxRow(rowItems_[i], styleRowChecked(i));
     } else if (tab_ == Tab::Layout && i == static_cast<int>(LayoutRow::ParaSpacing)) {
       GUI.setCheckboxRow(rowItems_[i], SETTINGS.extraParagraphSpacing);
@@ -561,6 +565,9 @@ void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::PublisherPages:
       SETTINGS.publisherPageNumbers = !SETTINGS.publisherPageNumbers;
+      break;
+    case StyleRow::RuledLines:
+      SETTINGS.ruledLines = (SETTINGS.ruledLines + 1) % 4;
       break;
     case StyleRow::GuideDots:
       SETTINGS.guideReadingEnabled = !SETTINGS.guideReadingEnabled;

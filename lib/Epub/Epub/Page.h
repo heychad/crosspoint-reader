@@ -178,6 +178,8 @@ class Page {
   }
 
   void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) const;
+  void renderWithRuling(GfxRenderer& renderer, int fontId, int left, int top, int right, int bottom,
+                        float lineCompression, uint8_t shade, bool placeholders = false) const;
   void renderImages(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) const;
   void renderWithImagePlaceholders(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) const;
   bool serialize(HalFile& file) const;

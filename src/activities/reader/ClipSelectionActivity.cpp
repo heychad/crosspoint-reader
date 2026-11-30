@@ -943,7 +943,16 @@ void ClipSelectionActivity::render(RenderLock&&) {
   auto scope = fcm->createPrewarmScope();
   pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
   scope.endScanAndPrewarm();
-  pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
+  if (SETTINGS.ruledLines && mode != Mode::DefinitionLookup) {
+    int top, right, bottom, left;
+    renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+    pageAt(currentPageOffset)
+        .renderWithRuling(renderer, fontId, marginLeft + offsetX, marginTop + offset,
+                          renderer.getScreenWidth() - right - SETTINGS.screenMargin + offsetX, safe.y + safe.height,
+                          SETTINGS.getReaderLineCompression(), SETTINGS.ruledLines);
+  } else {
+    pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
+  }
   if (wordCount != 0) drawSelection();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
 

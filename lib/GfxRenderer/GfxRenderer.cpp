@@ -623,6 +623,93 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
   glyphBitmap::draw(bitmap, width, height, twoBit, plane, state, glyphTarget(frame), clip);
 }
 
+bool GfxRenderer::isPixelBlack(const int x, const int y) const {
+  int phyX = 0;
+  int phyY = 0;
+  rotateCoordinates(orientation, x, y, &phyX, &phyY, panelWidth, panelHeight);
+  if (phyX < 0 || phyX >= panelWidth || phyY < 0 || phyY >= panelHeight) {
+    return false;
+  }
+
+  const uint8_t* target = frameBuffer;
+  uint32_t rowY = static_cast<uint32_t>(phyY);
+  if (_stripActive) {
+    if (phyY < _stripY0 || phyY >= _stripY0 + _stripRows) {
+      return false;
+    }
+    target = _stripBuf;
+    rowY = static_cast<uint32_t>(phyY - _stripY0);
+  }
+
+  const uint32_t byteIndex = rowY * panelWidthBytes + (phyX / 8);
+  const uint8_t bitPosition = 7 - (phyX % 8);
+  return (target[byteIndex] & (1 << bitPosition)) == 0;
+}
+
+// Check a logical rectangle in framebuffer bytes, including only the requested
+// bits in the first and last bytes. Off-screen pixels and absent strip rows are white.
+bool GfxRenderer::hasBlackPixels(int x, int y, int width, int height) const {
+  if (width <= 0 || height <= 0) return false;
+  int x0, y0, x1, y1;
+  rotateCoordinates(orientation, x, y, &x0, &y0, panelWidth, panelHeight);
+  rotateCoordinates(orientation, x + width - 1, y + height - 1, &x1, &y1, panelWidth, panelHeight);
+  const int left = std::max(0, std::min(x0, x1));
+  const int right = std::min<int>(panelWidth - 1, std::max(x0, x1));
+  const int origin = getWriteOriginY();
+  const int top = std::max(origin, std::min(y0, y1));
+  const int bottom = std::min(origin + getWriteRows() - 1, std::max(y0, y1));
+  if (left > right || top > bottom) return false;
+
+  const int first = left / 8, last = right / 8;
+  const uint8_t leftMask = 0xff >> (left % 8);
+  const uint8_t rightMask = 0xff << (7 - right % 8);
+  const uint8_t* target = getWriteTarget();
+  for (int py = top; py <= bottom; ++py) {
+    const uint8_t* row = target + (py - origin) * panelWidthBytes;
+    if (first == last) {
+      if (~row[first] & leftMask & rightMask) return true;
+    } else {
+      if ((~row[first] & leftMask) || (~row[last] & rightMask)) return true;
+      for (int i = first + 1; i < last; ++i) {
+        if (row[i] != 0xff) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// CrossInk v2.0 notebook ruling (MIT). Keep the dot phase and two-pixel clearance around existing ink.
+void GfxRenderer::drawRuledLine(int left, int right, int y, uint8_t shade) const {
+  if (shade < 1 || shade > 3 || renderMode != BW || isFontCacheScanning() || y < 0 || y >= getScreenHeight()) return;
+  left = std::max(left, 0);
+  right = std::min(right, static_cast<int>(getScreenWidth()));
+  if (left >= right) return;
+  constexpr int padding = 2;
+  const int level = shade;
+  const int step = 1 << (3 - level);
+  // Descenders and accents can extend outside their font's nominal row.
+  // Leave a small break around existing ink, keeping the dot pattern aligned.
+  int nextDot = left;
+  const auto fillUntil = [&](int end) {
+    for (; nextDot < end; nextDot += step) drawPixel(nextDot, y);
+  };
+  constexpr int chunkWidth = 32;
+  for (int start = left - padding; start < right + padding; start += chunkWidth) {
+    const int end = std::min(start + chunkWidth, right + padding);
+    if (!hasBlackPixels(start, y - padding, end - start, 2 * padding + 1)) continue;
+    for (int x = start; x < end; ++x) {
+      for (int dy = -padding; dy <= padding; ++dy) {
+        if (!isPixelBlack(x, y + dy)) continue;
+        fillUntil(x - padding);
+        const int firstClear = x + padding + 1;
+        nextDot = left + ((firstClear - left + step - 1) / step) * step;
+        break;
+      }
+    }
+  }
+  fillUntil(right);
+}
+
 // IMPORTANT: This function is in critical rendering path and is called for every pixel. Please keep it as simple and
 // efficient as possible.
 void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {

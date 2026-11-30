@@ -256,3 +256,25 @@ TEST_F(PublisherPages, KeepsLabelsInsideAllOrientedReadingAreas) {
     EXPECT_LE(renderer.rotatedTextDraws[0].y, bottom);
   }
 }
+
+TEST_F(PublisherPages, RuledTextRowsRespectViewportAndRenderPass) {
+  auto parsed = parse("<p>One line.</p><p>Two lines.</p>", 240, 160);
+  ASSERT_EQ(parsed.pages.size(), 1u);
+  const auto& page = *parsed.pages.front();
+  page.renderWithRuling(renderer, 0, 7, 5, 247, 165, 1.0f, 2);
+  ASSERT_EQ(renderer.rulings.size(), 2u);
+  const auto rows = renderer.rulings;
+  EXPECT_GT(rows[1][2], rows[0][2]);
+  renderer.rulings.clear();
+  page.renderWithRuling(renderer, 0, 7, 5, 247, rows[1][2], 1.0f, 3);
+  ASSERT_EQ(renderer.rulings.size(), 1u);
+  EXPECT_EQ(renderer.rulings.front(), (std::array<int, 4>{7, 247, rows[0][2], 3}));
+  renderer.rulings.clear();
+  page.renderWithRuling(renderer, 0, 7, 5, 247, 165, 1.0f, 0);
+  renderer.renderMode = GfxRenderer::GRAYSCALE_LSB;
+  page.renderWithRuling(renderer, 0, 7, 5, 247, 165, 1.0f, 1);
+  renderer.renderMode = GfxRenderer::BW;
+  renderer.scanning = true;
+  page.renderWithRuling(renderer, 0, 7, 5, 247, 165, 1.0f, 1);
+  EXPECT_TRUE(renderer.rulings.empty());
+}

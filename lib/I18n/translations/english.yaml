@@ -1103,3 +1103,4 @@ STR_BOTH: "Both"
 
 STR_FILE_BROWSER_READ_FAILED: "Cannot read folder. Reopen to retry."
 STR_SLEEP_SD_SYNC_FAILED: "SD card could not sync. Try sleep again."
+STR_RULED_LINES: "Ruled lines"

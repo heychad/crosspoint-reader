@@ -132,6 +132,8 @@ class GfxRenderer {
   void renderCharScaled(const EpdFontFamily& fontFamily, uint32_t cp, int cursorX, int cursorY, bool pixelState,
                         EpdFontFamily::Style style, int scaleNum, int scaleDen) const;
   void freeBwBufferChunks();
+  bool isPixelBlack(int x, int y) const;
+  bool hasBlackPixels(int x, int y, int width, int height) const;
   template <Color color>
   void drawPixelDither(int x, int y) const;
   template <Color color>
@@ -307,6 +309,7 @@ class GfxRenderer {
     clipBottom_ = y + height;
   }
   void drawPixel(int x, int y, bool state = true) const;
+  void drawRuledLine(int left, int right, int y, uint8_t shade) const;
   // Draw glyph ink with clipping and orientation resolved once per glyph.
   void drawGlyphBitmap(const uint8_t* bitmap, int width, int height, const glyphBitmap::Frame& frame, bool twoBit,
                        RenderMode mode, bool state) const;
