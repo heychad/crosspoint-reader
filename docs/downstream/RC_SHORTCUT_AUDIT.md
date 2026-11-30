@@ -1,6 +1,6 @@
 # CrossInk RC shortcut audit
 
-November 11, 2026. Reference: CrossInk `v2.0.0-rc`, commit
+The November 11, 2026 audit used CrossInk `v2.0.0-rc`, commit
 `b8feaec4d10ecb484ed80e326f01f2a3ea949331`. The fork remains based on stable
 CrossPoint 2.0.0. This audit covers mapping and trigger support for the X4 Pro;
 it does not certify hardware behavior or complete feature parity.
@@ -9,11 +9,11 @@ it does not certify hardware behavior or complete feature parity.
 
 | Catalog | Supported mappings | Handling |
 | --- | --- | --- |
-| Power tap/hold | 35 direct mappings | Includes separate Sleep Only/Wake Only and RC actions 36–40. Quick Actions uses its ownership check. |
-| Side tap/hold | 40 direct mappings | Shared actions plus seven side-only chapter, size, and rotation values 64–70. |
-| Power+Up and Up+Down | 32 direct mappings each | Uses the separate chord catalog. Removed values 2–3 are rejected. Quick Actions uses its ownership check. |
-| Home tap/hold/double-tap | 37 direct mappings | Preserves Home-specific values 23–25. Quick Actions uses its ownership check. |
-| Five Quick Actions slots | 32 accepted source values, including empty | Preserves all five slots together. Unsupported values reject the group; existing slots remain. |
+| Power tap/hold | 36 direct mappings | Includes separate Sleep Only/Wake Only and RC actions 36–40. Quick Actions uses its ownership check. |
+| Side tap/hold | 41 direct mappings | Shared actions plus seven side-only chapter, size, and rotation values 64–70. |
+| Power+Up and Up+Down | 33 direct mappings each | Uses the separate chord catalog. Removed values 2–3 are rejected. Quick Actions uses its ownership check. |
+| Home tap/hold/double-tap | 38 direct mappings | Preserves Home-specific values 23–25. Quick Actions uses its ownership check. |
+| Five Quick Actions slots | 33 accepted source values, including empty | Preserves all five slots together. Unsupported values reject the group; existing slots remain. |
 | Edge swipes | All 13 RC values | Converts to native Action IDs; the scrolling picker and reload validation preserve the three RC additions. |
 | Two-finger swipes | All 13 RC values | Keeps the RC values. Duplicate actions retain the existing single-direction policy. |
 
@@ -25,8 +25,7 @@ Existing hardware, reader-format, and experimental-feature gates still apply.
 
 ## Scope decisions
 
-- Guide dots remain Later. A slot group containing that unsupported action is
-  preserved rather than partially imported.
+- Guide dots use CrossInk value 5 for a single button or Quick Actions slot and 12 for a chord. The native reader action is 50 and the Home action is 37. Existing action IDs retain their meanings.
 - Nearby sync remains Skip.
 - Long Back/Menu and front Left/Right hold triggers are not X4 Pro inputs. Its
   pinned SDK profile has physical Up, Down, and Power buttons, plus touchscreen

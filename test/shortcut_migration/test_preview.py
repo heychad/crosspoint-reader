@@ -37,7 +37,7 @@ class PreviewTests(unittest.TestCase):
             'SMALLER_TEXT': 'SmallerText', 'ROTATE_HALF_TURN': 'RotateHalfTurn', 'QUICK_ACTIONS': 'QuickActions',
             'FILE_BROWSER': 'FileBrowser', 'LIBRARY': 'Library', 'READING_STATISTICS': 'ReadingStatistics',
             'SCREENSHOT': 'Screenshot', 'SYNC_PROGRESS': 'SyncProgress', 'CREATE_CLIPPING': 'CreateClipping',
-            'TOGGLE_NIGHT': 'ToggleNight', 'TOGGLE_FOCUS': 'ToggleFocus', 'TOGGLE_TOUCH': 'ToggleTouch', 'TOGGLE_TILT': 'ToggleTilt', 'QUICK_LOCK': 'QuickLock',
+            'TOGGLE_NIGHT': 'ToggleNight', 'TOGGLE_FOCUS': 'ToggleFocus', 'TOGGLE_GUIDE_DOTS': 'ToggleGuideDots', 'TOGGLE_TOUCH': 'ToggleTouch', 'TOGGLE_TILT': 'ToggleTilt', 'QUICK_LOCK': 'QuickLock',
             'TOGGLE_HOME_BUTTON': 'ToggleHomeButton', 'TOGGLE_COMPLETION': 'ToggleCompletion',
             'SLEEP': 'Sleep', 'FILE_TRANSFER': 'FileTransfer', 'CYCLE_FONT_FAMILY': 'CycleFontFamily',
             'HOME_READER': 'HomeReader',
@@ -69,8 +69,13 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(by_source['homeButtonDoubleTapAction']['status'], 'manual_review')
         self.assertEqual(by_source['homeButtonDoubleTapAction']['target_id'], 12)
 
+    def test_guide_dot_binding_uses_separate_single_and_chord_source_ids(self):
+        source = {'sideButtonOrientationAware': 0, 'sideButtonUpShort': 5, 'sideButtonChordAction': 12}
+        self.assertEqual(preview.preview(source, {})['patch_for_missing_fields_only'],
+                         {'readerUpTap': 50, 'readerSideChord': 50})
+
     def test_added_home_actions_match_importer(self):
-        for raw, expected in ((1, 24), (7, 7), (11, 20), (14, 23), (15, 21), (16, 4), (29, 22), (31, 19), (34, 24)):
+        for raw, expected in ((1, 24), (5, 37), (7, 7), (11, 20), (14, 23), (15, 21), (16, 4), (29, 22), (31, 19), (34, 24)):
             data = {'homeButtonInReaderEnabled': 1, 'homeButtonTapAction': raw}
             result = preview.preview(data, {})
             self.assertEqual(result['patch_for_missing_fields_only']['homeButtonTapAction'], expected)

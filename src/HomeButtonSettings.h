@@ -41,7 +41,8 @@ inline constexpr StrId ACTION_LABELS[] = {StrId::STR_HOME_SHORTCUT,
                                           StrId::STR_DISABLE_PAGE_TURN_GESTURES,
                                           StrId::STR_JOIN_NETWORK,
                                           StrId::STR_CREATE_HOTSPOT,
-                                          StrId::STR_CALIBRE_WIRELESS};
+                                          StrId::STR_CALIBRE_WIRELESS,
+                                          StrId::STR_GUIDE_DOTS};
 static_assert(sizeof(ACTION_LABELS) / sizeof(ACTION_LABELS[0]) == static_cast<unsigned>(HomeButtonAction::Count));
 inline constexpr StrId GESTURE_LABELS[] = {StrId::STR_HOME_BUTTON_TAP, StrId::STR_HOME_BUTTON_DOUBLE_TAP,
                                            StrId::STR_HOME_BUTTON_LONG_PRESS};

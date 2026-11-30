@@ -137,11 +137,13 @@ bool EpubReaderActivity::handleReaderShortcut(Action action, QuickLockTrigger tr
 #endif
       return true;
     }
-    case Action::ToggleFocus: {
+    case Action::ToggleFocus:
+    case Action::ToggleGuideDots: {
       {
         RenderLock lock(*this);
         readingStats.pause();
-        SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;
+        auto& setting = action == Action::ToggleGuideDots ? SETTINGS.guideReadingEnabled : SETTINGS.focusReadingEnabled;
+        setting = !setting;
       }
       applyReaderTextSettings();
       requestUpdate();
@@ -342,6 +344,7 @@ bool EpubReaderActivity::supportsReaderShortcut(Action action) const {
     case Action::FontFamily:
     case Action::CycleFontFamily:
     case Action::ToggleFocus:
+    case Action::ToggleGuideDots:
     case Action::CycleAutoTurn:
     case Action::Sleep:
       return true;

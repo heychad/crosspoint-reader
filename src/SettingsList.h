@@ -25,24 +25,38 @@
 #include "util/DictionaryRegistry.h"
 #include "util/SlideSwitch.h"
 
-inline void configureReaderEdgePicker(SettingInfo& info) {
+inline bool isGeneralReaderBinding(uint8_t CrossPointSettings::* field) {
+  return field == &CrossPointSettings::readerUpTap || field == &CrossPointSettings::readerUpHold ||
+         field == &CrossPointSettings::readerDownTap || field == &CrossPointSettings::readerDownHold ||
+         field == &CrossPointSettings::readerSideChord || field == &CrossPointSettings::powerUpChordAction ||
+         field == &CrossPointSettings::backHoldAction || field == &CrossPointSettings::confirmHoldAction;
+}
+
+template <const auto& actions>
+inline void configureShortcutPicker(SettingInfo& info) {
   const auto field = info.valuePtr;
-  if (field != &CrossPointSettings::readerLeftEdgeUp && field != &CrossPointSettings::readerLeftEdgeDown &&
-      field != &CrossPointSettings::readerRightEdgeUp && field != &CrossPointSettings::readerRightEdgeDown)
-    return;
   static constexpr auto labels = [] {
-    std::array<StrId, readershortcuts::EDGE_ACTIONS.size()> values{};
+    std::array<StrId, actions.size()> values{};
     for (size_t i = 0; i < values.size(); ++i)
-      values[i] = readershortcuts::ACTION_LABELS[static_cast<uint8_t>(readershortcuts::EDGE_ACTIONS[i])];
+      values[i] = readershortcuts::ACTION_LABELS[static_cast<uint8_t>(actions[i])];
     return values;
   }();
   info.staticEnumValues = labels;
   info.valuePtr = nullptr;
-  info.valueGetter = [field] { return readershortcuts::edgeActionIndex(SETTINGS.*field); };
+  info.valueGetter = [field] { return readershortcuts::actionIndex(actions, SETTINGS.*field); };
   info.valueSetter = [field](uint8_t index) {
-    if (index < readershortcuts::EDGE_ACTIONS.size())
-      SETTINGS.*field = static_cast<uint8_t>(readershortcuts::EDGE_ACTIONS[index]);
+    if (index < actions.size()) SETTINGS.*field = static_cast<uint8_t>(actions[index]);
   };
+}
+
+inline void configureReaderShortcutPicker(SettingInfo& info) {
+  const auto field = info.valuePtr;
+  if (isGeneralReaderBinding(field)) {
+    configureShortcutPicker<readershortcuts::GENERAL_ACTIONS>(info);
+  } else if (field == &CrossPointSettings::readerLeftEdgeUp || field == &CrossPointSettings::readerLeftEdgeDown ||
+             field == &CrossPointSettings::readerRightEdgeUp || field == &CrossPointSettings::readerRightEdgeDown) {
+    configureShortcutPicker<readershortcuts::EDGE_ACTIONS>(info);
+  }
 }
 
 // Build the font family setting dynamically. When registry is non-null, SD card fonts
@@ -380,7 +394,7 @@ std::vector<SettingInfo> getBaseSettingsList(size_t extraCapacity = 0);
 inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* registry = nullptr,
                                                 const std::vector<DictionaryEntry>* dictionaries = nullptr) {
   auto v = getBaseSettingsList(dictionaries && !dictionaries->empty() ? 1 : 0);
-  for (auto& info : v) configureReaderEdgePicker(info);
+  for (auto& info : v) configureReaderShortcutPicker(info);
   if (!UITheme::supportsCoverGrid()) {
     v.erase(std::remove_if(v.begin(), v.end(),
                            [](const SettingInfo& info) {

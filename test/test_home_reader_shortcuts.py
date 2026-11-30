@@ -8,6 +8,9 @@ source = (root / 'src/activities/reader/ReaderQuickActions.cpp').read_text()
 start = source.index('bool ReaderActivity::handleHomeReaderShortcut()')
 end = source.index('\nbool ReaderActivity::supportsReaderShortcut(', start)
 handler = source[start:end]
+shortcuts = (root / 'src/activities/reader/EpubReaderShortcuts.cpp').read_text()
+start = shortcuts.index('    case Action::ToggleFocus:')
+toggle = shortcuts[start:shortcuts.index('    case Action::CycleAutoTurn:', start)]
 program = r'''
 #include <atomic>
 #include <cassert>
@@ -18,11 +21,18 @@ struct Input {HomeButtonAction action=HomeButtonAction::Ignore;HomeButtonAction 
 struct ReaderActivity;
 bool lockHeld=false;
 struct RenderLock {explicit RenderLock(ReaderActivity&){assert(!lockHeld);lockHeld=true;}~RenderLock(){lockHeld=false;}};
+struct {uint8_t guideReadingEnabled=0, focusReadingEnabled=0;} SETTINGS;
 struct ReaderActivity {
+ struct {void pause(){assert(lockHeld);}} readingStats;
+ int saves=0, redraws=0;
+ void applyReaderTextSettings(){assert(!lockHeld);++saves;}
+ void requestUpdate(){assert(!lockHeld);++redraws;}
  Input mappedInput;std::atomic<bool> pageRendered{false};bool overlay=false,supported=true;int calls=0;Action last=Action::Default;
  bool inputOverPage(){return overlay;}
  bool supportsReaderShortcut(Action){return supported;}
- bool handleReaderShortcut(Action action){assert(!lockHeld);++calls;last=action;return true;}
+ bool handleReaderShortcut(Action action){assert(!lockHeld);++calls;last=action;switch(action){
+''' + toggle + r'''
+ default:return true;}}
  bool handleHomeReaderShortcut();
 };
 ''' + handler + r'''
@@ -32,7 +42,7 @@ int main(){
  static_assert(static_cast<int>(Action::HomeReader)==42 && static_cast<int>(Action::SelectChapter)==43);
  H imported=H::Ignore;assert(readershortcuts::readLegacyHomeAction(38,imported) && imported==H::SelectChapter);
  struct Mapping {int legacy;H home;Action action;};
- for(const auto& entry : {Mapping{6,H::ToggleFocus,Action::ToggleFocus},
+ for(const auto& entry : {Mapping{5,H::ToggleGuideDots,Action::ToggleGuideDots}, Mapping{6,H::ToggleFocus,Action::ToggleFocus},
                          Mapping{12,H::CycleAutoTurn,Action::CycleAutoTurn},
                          Mapping{26,H::ToggleHomeButton,Action::ToggleHomeButton},
                          Mapping{36,H::HomeReader,Action::HomeReader},
@@ -70,6 +80,13 @@ int main(){
  r.mappedInput.action=H::FileTransfer;assert(r.handleHomeReaderShortcut() && r.calls==2 && r.last==Action::FileTransfer);
  r.mappedInput.action=H::ToggleCompletion;assert(r.handleHomeReaderShortcut() && r.calls==3 && r.last==Action::ToggleCompletion);
  r.mappedInput.action=H::CycleFontFamily;assert(r.handleHomeReaderShortcut() && r.calls==4 && r.last==Action::CycleFontFamily);
+ r.mappedInput.action=H::ToggleGuideDots;
+ assert(r.handleHomeReaderShortcut() && SETTINGS.guideReadingEnabled==1 && SETTINGS.focusReadingEnabled==0);
+ r.mappedInput.action=H::ToggleFocus;
+ assert(r.handleHomeReaderShortcut() && SETTINGS.guideReadingEnabled==1 && SETTINGS.focusReadingEnabled==1);
+ r.mappedInput.action=H::ToggleGuideDots;
+ assert(r.handleHomeReaderShortcut() && SETTINGS.guideReadingEnabled==0 && SETTINGS.focusReadingEnabled==1);
+ assert(r.saves==3 && r.redraws==3);
 }
 '''
 reader = (root / 'src/activities/reader/ReaderActivity.cpp').read_text()
@@ -81,7 +98,7 @@ assert epub_loop.index('overlay != Overlay::None') < epub_loop.index('handleHome
 assert 'if (!endOfBookMenuOpen && handleHomeReaderShortcut()) return;' in epub_loop
 for transition in epub.split('overlay = Overlay::None;')[:-1]:
     assert transition.rstrip().endswith('mappedInput.resetHomeButtonInput();')
-for action in ('FileBrowser','Library','SavedItems','FileTransfer','ReadingStatistics','PreviousPage','Screenshot','ToggleNight','ToggleTouch','ToggleTilt','Sleep','ToggleCompletion','CycleFontFamily'):
+for action in ('FileBrowser','Library','SavedItems','FileTransfer','ReadingStatistics','PreviousPage','Screenshot','ToggleNight','ToggleTouch','ToggleTilt','Sleep','ToggleCompletion','CycleFontFamily','ToggleGuideDots'):
     assert f'case HomeButtonAction::{action}:' in epub_loop[:epub_loop.index('if (automaticPageTurnActive)')]
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)

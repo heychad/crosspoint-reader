@@ -57,9 +57,20 @@ enum class Action : uint8_t {
   CalibreWireless,
   SleepOnly,
   WakeOnly,
+  ToggleGuideDots,
   Count
 };
-inline constexpr uint8_t GENERAL_ACTION_COUNT = static_cast<uint8_t>(Action::SleepOnly);
+inline constexpr bool isGeneralAction(uint8_t value) {
+  return value < static_cast<uint8_t>(Action::Count) && value != static_cast<uint8_t>(Action::SleepOnly) &&
+         value != static_cast<uint8_t>(Action::WakeOnly);
+}
+inline constexpr auto GENERAL_ACTIONS = [] {
+  std::array<Action, static_cast<unsigned>(Action::Count) - 2> actions{};
+  size_t next = 0;
+  for (uint8_t id = 0; id < static_cast<uint8_t>(Action::Count); ++id)
+    if (isGeneralAction(id)) actions[next++] = static_cast<Action>(id);
+  return actions;
+}();
 inline constexpr bool shortPowerPressWakes(uint8_t tapAction, bool legacySleep) {
   if (tapAction == static_cast<uint8_t>(Action::Default)) return legacySleep;
   return tapAction == static_cast<uint8_t>(Action::Sleep) || tapAction == static_cast<uint8_t>(Action::WakeOnly);
@@ -68,22 +79,24 @@ inline constexpr bool shortPowerPressWakes(uint8_t tapAction, bool legacySleep) 
 // intervening physical-button actions or changing their persisted IDs.
 inline constexpr uint8_t EDGE_ORIGINAL_ACTION_COUNT = static_cast<uint8_t>(Action::QuickLock);
 inline constexpr auto EDGE_ACTIONS = [] {
-  std::array<Action, EDGE_ORIGINAL_ACTION_COUNT + 3> actions{};
+  std::array<Action, EDGE_ORIGINAL_ACTION_COUNT + 4> actions{};
   for (size_t i = 0; i < EDGE_ORIGINAL_ACTION_COUNT; ++i) actions[i] = static_cast<Action>(i);
   actions[EDGE_ORIGINAL_ACTION_COUNT] = Action::HomeReader;
   actions[EDGE_ORIGINAL_ACTION_COUNT + 1] = Action::SelectChapter;
   actions[EDGE_ORIGINAL_ACTION_COUNT + 2] = Action::TogglePageGestures;
+  actions[EDGE_ORIGINAL_ACTION_COUNT + 3] = Action::ToggleGuideDots;
   return actions;
 }();
-inline constexpr uint8_t EDGE_STORED_VALUE_COUNT = static_cast<uint8_t>(Action::TogglePageGestures) + 1;
+inline constexpr uint8_t EDGE_STORED_VALUE_COUNT = static_cast<uint8_t>(Action::ToggleGuideDots) + 1;
 inline constexpr bool isEdgeAction(uint8_t value) {
   for (auto action : EDGE_ACTIONS)
     if (static_cast<uint8_t>(action) == value) return true;
   return false;
 }
-inline constexpr uint8_t edgeActionIndex(uint8_t value) {
-  for (size_t i = 0; i < EDGE_ACTIONS.size(); ++i)
-    if (static_cast<uint8_t>(EDGE_ACTIONS[i]) == value) return static_cast<uint8_t>(i);
+template <size_t N>
+inline constexpr uint8_t actionIndex(const std::array<Action, N>& actions, uint8_t value) {
+  for (size_t i = 0; i < actions.size(); ++i)
+    if (static_cast<uint8_t>(actions[i]) == value) return static_cast<uint8_t>(i);
   return 0;
 }
 inline constexpr bool normalizeEdgeAction(uint8_t& value) {

@@ -6,9 +6,10 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 settings = (root / "src/SettingsList.h").read_text()
-start = settings.index("inline void configureReaderEdgePicker(")
+start = settings.index("inline bool isGeneralReaderBinding(")
 configure = settings[start:settings.index("// Build the font family", start)]
 base = (root / "src/SettingsList.cpp").read_text()
+general = base[base.index("  emit(SettingInfo::StaticEnum(StrId::STR_SHORTCUT_UP_TAP,"):base.index("  if (BoardConfig::hasTouch()) {", base.index("  emit(SettingInfo::StaticEnum(StrId::STR_SHORTCUT_UP_TAP,"))]
 start = base.index("    const auto edgeActions =")
 base = base[start:base.index("\n  }", start)]
 source = (root / "src/CrossPointSettings.cpp").read_text()
@@ -48,7 +49,7 @@ std::vector<SettingInfo> baseSettings(){
  std::vector<SettingInfo> result;
  const auto&readerActions=readershortcuts::ACTION_LABELS;
  auto emit=[&](SettingInfo info){result.push_back(info);};
-''' + base + r'''
+''' + base + general + r'''
  return result;
 }
 void load(const JsonDocument&doc){
@@ -56,7 +57,7 @@ void load(const JsonDocument&doc){
  auto clamp=[](uint8_t value,uint8_t count,uint8_t fallback){return value<count?value:fallback;};
  for(const auto&info:baseSettings()){
 ''' + validation + r'''
-  readershortcuts::normalizeEdgeAction(s.*info.valuePtr);
+  if(!isGeneralReaderBinding(info.valuePtr)) readershortcuts::normalizeEdgeAction(s.*info.valuePtr);
  }
 }
 struct MenuResult {int action;};
@@ -83,14 +84,15 @@ struct Screen {
 };
 int main(){
  using A=readershortcuts::Action;
- for(auto raw: {42,43,44}){
+ for(auto raw: {42,43,44,50}){
   SETTINGS={};
   for(auto base:baseSettings()){
+   if(isGeneralReaderBinding(base.valuePtr))continue;
    assert(base.enumLabels().size()>static_cast<size_t>(raw));
    const auto field=base.valuePtr;
    SETTINGS.*field=raw;
-   Screen screen;screen.setting=base;configureReaderEdgePicker(screen.setting);
-   assert(screen.setting.valuePtr==nullptr&&screen.setting.enumLabels().size()==37);
+   Screen screen;screen.setting=base;configureReaderShortcutPicker(screen.setting);
+   assert(screen.setting.valuePtr==nullptr&&screen.setting.enumLabels().size()==38);
    const auto index=screen.setting.valueGetter();
    assert(screen.setting.enumLabels()[index]==readershortcuts::ACTION_LABELS[raw]);
    screen.setting.valueSetter(0);assert(SETTINGS.*field==0);
@@ -98,7 +100,7 @@ int main(){
    screen.callback({false,MenuResult{index}});assert(SETTINGS.*field==raw);
    const auto saves=SETTINGS.saves;
    screen.callback({true,MenuResult{0}});screen.callback({false,MenuResult{-1}});
-   screen.callback({false,MenuResult{37}});assert(SETTINGS.*field==raw&&SETTINGS.saves==saves);
+   screen.callback({false,MenuResult{38}});assert(SETTINGS.*field==raw&&SETTINGS.saves==saves);
    JsonDocument saved;saved[base.key]=SETTINGS.*field;
    SETTINGS.*field=0;load(saved);assert(SETTINGS.*field==raw);
    failAllocation=true;Screen failed;failed.setting=screen.setting;failed.choose();
@@ -106,9 +108,26 @@ int main(){
   }
  }
  SETTINGS={};SETTINGS.readerUpTap=readerquickactions::QUICK;
- Screen screen;screen.setting=baseSettings()[0];configureReaderEdgePicker(screen.setting);screen.choose();
+ Screen screen;screen.setting=baseSettings()[0];configureReaderShortcutPicker(screen.setting);screen.choose();
  screen.callback({false,MenuResult{21}});
  assert(SETTINGS.readerLeftEdgeUp==readerquickactions::QUICK&&SETTINGS.readerUpTap==0);
+ for(auto base:baseSettings()){
+  if(!isGeneralReaderBinding(base.valuePtr))continue;
+  const auto field=base.valuePtr;
+  Screen side;side.setting=base;configureReaderShortcutPicker(side.setting);
+  assert(side.setting.enumLabels().size()==49);
+  for(uint8_t index=0;index<49;++index){
+   const auto raw=index<48?index:50;
+   side.setting.valueSetter(index);
+   assert(SETTINGS.*field==raw && side.setting.valueGetter()==index);
+   assert(side.setting.enumLabels()[index]==readershortcuts::ACTION_LABELS[raw]);
+  }
+  for(unsigned raw=0;raw<=255;++raw){
+   SETTINGS={};const auto inherited=SETTINGS.*field;
+   JsonDocument saved;saved[base.key]=raw;load(saved);
+   assert(SETTINGS.*field==(raw<48||raw==50?raw:inherited));
+  }
+ }
  for(unsigned raw=0;raw<=255;++raw){
   SETTINGS={};JsonDocument saved;saved["readerLeftEdgeUp"]=raw;load(saved);
   assert(SETTINGS.readerLeftEdgeUp==(readershortcuts::isEdgeAction(raw)?raw:0));

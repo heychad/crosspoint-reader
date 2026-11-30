@@ -606,7 +606,8 @@ TEST(ReaderShortcuts, PowerOnlyModesKeepDistinctImportAndWakeSemantics) {
   }
   EXPECT_FALSE(readerquickactions::isSlotAction(static_cast<uint8_t>(A::SleepOnly)));
   EXPECT_FALSE(readerquickactions::isSlotAction(static_cast<uint8_t>(A::WakeOnly)));
-  EXPECT_EQ(readershortcuts::GENERAL_ACTION_COUNT, 48);
+  EXPECT_TRUE(readerquickactions::isSlotAction(static_cast<uint8_t>(A::ToggleGuideDots)));
+  EXPECT_EQ(readershortcuts::GENERAL_ACTIONS.size(), 49u);
 }
 
 TEST(ReaderShortcuts, ImportsTaggedRcPowerActionsWithoutOverwritingNativeSettings) {
@@ -919,7 +920,7 @@ TEST(ReaderShortcuts, LegacyQuickSlotsImportAtomicallyAndRespectNativeSlots) {
   EXPECT_FALSE(readershortcuts::readEmbeddedLegacyQuickSlots(doc.as<JsonVariantConst>(), slots));
   EXPECT_EQ(slots, expected);
   doc.remove("readerQuickActionsV1");
-  for (const auto* invalid : {"[7,8,11]", "[7,8,11,15,30]", "[7,8,11,15,64]", "[7,8,11,15,\"22\"]", "[7,8,11,15,5]"}) {
+  for (const auto* invalid : {"[7,8,11]", "[7,8,11,15,30]", "[7,8,11,15,64]", "[7,8,11,15,\"22\"]", "[7,8,11,15,32]"}) {
     JsonDocument source;
     ASSERT_FALSE(deserializeJson(source, invalid));
     doc["quickActionSlots"] = source.as<JsonVariantConst>();
@@ -933,9 +934,10 @@ TEST(ReaderShortcuts, LegacyQuickSlotsImportAtomicallyAndRespectNativeSlots) {
   ASSERT_TRUE(readershortcuts::readEmbeddedLegacyQuickSlots(doc.as<JsonVariantConst>(), slots));
   EXPECT_EQ(slots[0], static_cast<uint8_t>(A::ToggleTilt));
   EXPECT_EQ(slots[1], static_cast<uint8_t>(A::ToggleHomeButton));
-  ASSERT_FALSE(deserializeJson(doc, R"({"quickActionSlots":[6,0,0,0,0]})"));
+  ASSERT_FALSE(deserializeJson(doc, R"({"quickActionSlots":[6,5,0,0,0]})"));
   ASSERT_TRUE(readershortcuts::readEmbeddedLegacyQuickSlots(doc.as<JsonVariantConst>(), slots));
   EXPECT_EQ(slots[0], static_cast<uint8_t>(A::ToggleFocus));
+  EXPECT_EQ(slots[1], static_cast<uint8_t>(A::ToggleGuideDots));
   ASSERT_FALSE(deserializeJson(doc, R"({"quickActionSlots":[9,0,0,0,0]})"));
   ASSERT_TRUE(readershortcuts::readEmbeddedLegacyQuickSlots(doc.as<JsonVariantConst>(), slots));
   EXPECT_EQ(slots[0], static_cast<uint8_t>(A::ToggleCompletion));
@@ -974,7 +976,7 @@ TEST(CrossInkControlImport, ImportsFontCycleForButtonsAndQuickActions) {
 TEST(CrossInkControlImport, RetainsQuickOwnerAndRejectsInvalidLegacySlots) {
   JsonDocument source, current;
   ASSERT_FALSE(deserializeJson(source, R"({"sideButtonOrientationAware":0,"sideButtonUpShort":2,
-      "sideButtonDownShort":27,"quickActionsTrigger":12,"quickActionSlots":[7,8,11,15,5]})"));
+      "sideButtonDownShort":27,"quickActionsTrigger":12,"quickActionSlots":[7,8,11,15,32]})"));
   ASSERT_FALSE(deserializeJson(current, R"({"readerUpTap":21,"readerQuickActionsV1":[7,8,9,10,11]})"));
   EXPECT_FALSE(crossinkimport::stageControls(source.as<JsonVariantConst>(), current, true, true));
   EXPECT_EQ(current["readerUpTap"].as<int>(), 21);

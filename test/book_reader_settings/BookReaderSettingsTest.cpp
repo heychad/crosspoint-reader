@@ -430,7 +430,7 @@ TEST_F(BookSettings, CrossInkPreferencesImportBacksUpAndPreservesOtherSettings) 
   constexpr char primary[] = "/.crosspoint/settings.json";
   const std::string original = R"({"uiScale":1,"trackReadingStats":1,"pluginsEnabled":1})";
   const std::string legacy =
-      R"({"uiScale":0,"trackReadingStats":0,"readingIdleTimeThresholdUnits":12,"lineHeightPercent":145,"paragraphAlignment":3,"embeddedStyle":0,"hyphenationEnabled":1,"extraParagraphSpacing":0,"textAntiAliasing":0,"imageRendering":2,"orientation":3,"screenMarginVertical":15,"screenMarginHorizontal":15,"wordSpacing":0,"sleepScreen":4,"sleepScreenCoverMode":1,"sleepScreenCoverFilter":2,"quickResumeSleepScreen":1,"pluginsEnabled":0})";
+      R"({"uiScale":0,"trackReadingStats":0,"readingIdleTimeThresholdUnits":12,"lineHeightPercent":145,"paragraphAlignment":3,"embeddedStyle":0,"focusReadingEnabled":1,"guideReadingEnabled":1,"hyphenationEnabled":1,"extraParagraphSpacing":0,"textAntiAliasing":0,"imageRendering":2,"orientation":3,"screenMarginVertical":15,"screenMarginHorizontal":15,"wordSpacing":0,"sleepScreen":4,"sleepScreenCoverMode":1,"sleepScreenCoverFilter":2,"quickResumeSleepScreen":1,"pluginsEnabled":0})";
   put(primary, original);
   put(crossinkimport::SOURCE_PATH, legacy);
   JsonDocument proposed;
@@ -462,16 +462,20 @@ TEST_F(BookSettings, CrossInkPreferencesImportBacksUpAndPreservesOtherSettings) 
   EXPECT_EQ(persisted["sleepScreenCoverFilter"].as<int>(), 2);
   EXPECT_EQ(persisted["quickResumeSleepScreen"].as<int>(), 1);
   EXPECT_EQ(persisted["pluginsEnabled"].as<int>(), 1);
+  EXPECT_EQ(persisted["guideReadingEnabled"].as<int>(), 1);
+  EXPECT_EQ(persisted["focusReadingEnabled"].as<int>(), 1);
   EXPECT_EQ(backup, original);
 }
 
 TEST_F(BookSettings, CrossInkPreferencesRejectInvalidAndPreserveExisting) {
   JsonDocument source, current;
-  ASSERT_FALSE(deserializeJson(source, R"({"uiScale":0,"trackReadingStats":2,"readingIdleTimeThresholdUnits":2})"));
+  ASSERT_FALSE(deserializeJson(
+      source, R"({"uiScale":0,"trackReadingStats":2,"guideReadingEnabled":2,"readingIdleTimeThresholdUnits":2})"));
   ASSERT_FALSE(deserializeJson(current, R"({"uiScale":1})"));
   EXPECT_FALSE(crossinkimport::stagePreferences(source.as<JsonVariantConst>(), current, false));
   EXPECT_EQ(current["uiScale"].as<int>(), 1);
   EXPECT_TRUE(current["trackReadingStats"].isUnbound());
+  EXPECT_TRUE(current["guideReadingEnabled"].isUnbound());
   EXPECT_TRUE(current["readingIdleTimeThresholdUnits"].isUnbound());
   EXPECT_TRUE(crossinkimport::stagePreferences(source.as<JsonVariantConst>(), current, true));
   EXPECT_EQ(current["uiScale"].as<int>(), 0);

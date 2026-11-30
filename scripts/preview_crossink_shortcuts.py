@@ -45,6 +45,7 @@ class ReaderAction(IntEnum):
     TOGGLE_HOME_BUTTON = 40
     TOGGLE_COMPLETION = 41
     HOME_READER = 42
+    TOGGLE_GUIDE_DOTS = 50
 
 
 class HomeAction(IntEnum):
@@ -73,12 +74,13 @@ class HomeAction(IntEnum):
     SLEEP = 24
     TOGGLE_COMPLETION = 25
     CYCLE_FONT_FAMILY = 26
+    TOGGLE_GUIDE_DOTS = 37
 
 
 # CrossInk v1.6.1 SHORT_PWRBTN and SIDE_BUTTON_ACTION values, not display indices.
 SIDE_ACTIONS = {
     0: ReaderAction.DISABLED, 1: ReaderAction.SLEEP, 2: ReaderAction.NEXT_PAGE,
-    3: ReaderAction.REFRESH, 4: ReaderAction.CYCLE_FONT_FAMILY, 6: ReaderAction.TOGGLE_FOCUS, 7: ReaderAction.BOOKMARK, 8: ReaderAction.SYNC_PROGRESS, 9: ReaderAction.TOGGLE_COMPLETION, 10: ReaderAction.READING_STATISTICS,
+    3: ReaderAction.REFRESH, 4: ReaderAction.CYCLE_FONT_FAMILY, 5: ReaderAction.TOGGLE_GUIDE_DOTS, 6: ReaderAction.TOGGLE_FOCUS, 7: ReaderAction.BOOKMARK, 8: ReaderAction.SYNC_PROGRESS, 9: ReaderAction.TOGGLE_COMPLETION, 10: ReaderAction.READING_STATISTICS,
     11: ReaderAction.SCREENSHOT, 13: ReaderAction.FILE_TRANSFER, 14: ReaderAction.TOGGLE_TILT, 15: ReaderAction.TOGGLE_NIGHT,
     16: ReaderAction.FOOTNOTES, 17: ReaderAction.FILE_BROWSER, 21: ReaderAction.CREATE_CLIPPING, 22: ReaderAction.DICTIONARY,
     26: ReaderAction.TOGGLE_HOME_BUTTON,
@@ -92,14 +94,14 @@ SIDE_ACTIONS = {
 CHORD_ACTIONS = {
     0: ReaderAction.SCREENSHOT, 1: ReaderAction.QUICK_LOCK, 4: ReaderAction.DISABLED,
     5: ReaderAction.SLEEP, 6: ReaderAction.NEXT_PAGE, 7: ReaderAction.BOOKMARK, 8: ReaderAction.READING_STATISTICS,
-    9: ReaderAction.TOGGLE_COMPLETION, 10: ReaderAction.REFRESH, 11: ReaderAction.CYCLE_FONT_FAMILY, 13: ReaderAction.TOGGLE_FOCUS, 15: ReaderAction.SYNC_PROGRESS, 16: ReaderAction.FILE_TRANSFER,
+    9: ReaderAction.TOGGLE_COMPLETION, 10: ReaderAction.REFRESH, 11: ReaderAction.CYCLE_FONT_FAMILY, 12: ReaderAction.TOGGLE_GUIDE_DOTS, 13: ReaderAction.TOGGLE_FOCUS, 15: ReaderAction.SYNC_PROGRESS, 16: ReaderAction.FILE_TRANSFER,
     20: ReaderAction.TOGGLE_NIGHT, 21: ReaderAction.FOOTNOTES, 22: ReaderAction.FILE_BROWSER, 23: ReaderAction.CREATE_CLIPPING,
     24: ReaderAction.DICTIONARY, 25: ReaderAction.TOGGLE_HOME_BUTTON, 26: ReaderAction.QUICK_ACTIONS, 27: ReaderAction.TOGGLE_FRONTLIGHT,
     28: ReaderAction.TOGGLE_TOUCH, 29: ReaderAction.PREVIOUS_PAGE, 31: ReaderAction.LIBRARY, 32: ReaderAction.HOME_READER,
 }
 # CrossInk Home uses SHORT_PWRBTN plus dedicated raw values 23-25.
 HOME_ACTIONS = {
-    0: HomeAction.IGNORE, 1: HomeAction.SLEEP, 2: HomeAction.NEXT_PAGE, 3: HomeAction.REFRESH, 4: HomeAction.CYCLE_FONT_FAMILY,
+    0: HomeAction.IGNORE, 1: HomeAction.SLEEP, 2: HomeAction.NEXT_PAGE, 3: HomeAction.REFRESH, 4: HomeAction.CYCLE_FONT_FAMILY, 5: HomeAction.TOGGLE_GUIDE_DOTS,
     7: HomeAction.BOOKMARK, 8: HomeAction.SYNC_PROGRESS, 9: HomeAction.TOGGLE_COMPLETION, 10: HomeAction.READING_STATISTICS,
     11: HomeAction.SCREENSHOT, 13: HomeAction.FILE_TRANSFER, 14: HomeAction.TOGGLE_TILT,
     15: HomeAction.TOGGLE_NIGHT, 16: HomeAction.FOOTNOTES, 17: HomeAction.FILE_BROWSER, 21: HomeAction.CREATE_CLIPPING, 22: HomeAction.DICTIONARY,

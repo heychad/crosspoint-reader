@@ -1200,6 +1200,7 @@ void EpubReaderActivity::loop() {
     case HomeButtonAction::HomeReader:
     case HomeButtonAction::RotateHalfTurn:
     case HomeButtonAction::CycleAutoTurn:
+    case HomeButtonAction::ToggleGuideDots:
     case HomeButtonAction::ToggleFocus:
     case HomeButtonAction::ToggleHomeButton:
     case HomeButtonAction::SelectChapter:

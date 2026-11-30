@@ -45,6 +45,8 @@ inline readershortcuts::Action actionFor(HomeButtonAction action) {
       return Action::RotateHalfTurn;
     case HomeButtonAction::CycleAutoTurn:
       return Action::CycleAutoTurn;
+    case HomeButtonAction::ToggleGuideDots:
+      return Action::ToggleGuideDots;
     case HomeButtonAction::ToggleFocus:
       return Action::ToggleFocus;
     case HomeButtonAction::ToggleHomeButton:

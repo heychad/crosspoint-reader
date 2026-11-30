@@ -51,15 +51,15 @@ TEST(ReaderGestureMigration, ImportsEmbeddedLegacyActionsIntoEachEdge) {
 }
 
 TEST(ReaderGestureMigration, EdgePaletteRetainsIdsAndExcludesPhysicalOnlyActions) {
-  ASSERT_EQ(readershortcuts::EDGE_ACTIONS.size(), 37);
+  ASSERT_EQ(readershortcuts::EDGE_ACTIONS.size(), 38);
   for (unsigned raw = 0; raw <= 255; ++raw) {
-    const bool supported = raw < 34 || raw == 42 || raw == 43 || raw == 44;
+    const bool supported = raw < 34 || raw == 42 || raw == 43 || raw == 44 || raw == 50;
     EXPECT_EQ(readershortcuts::isEdgeAction(static_cast<uint8_t>(raw)), supported);
     auto normalized = static_cast<uint8_t>(raw);
     EXPECT_EQ(readershortcuts::normalizeEdgeAction(normalized), !supported);
     EXPECT_EQ(normalized, supported ? raw : 0);
     if (supported) {
-      const auto index = readershortcuts::edgeActionIndex(static_cast<uint8_t>(raw));
+      const auto index = readershortcuts::actionIndex(readershortcuts::EDGE_ACTIONS, static_cast<uint8_t>(raw));
       ASSERT_LT(index, readershortcuts::EDGE_ACTIONS.size());
       EXPECT_EQ(static_cast<uint8_t>(readershortcuts::EDGE_ACTIONS[index]), raw);
     }

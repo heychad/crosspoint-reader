@@ -41,6 +41,7 @@ enum class HomeButtonAction : uint8_t {
   JoinNetwork,
   CreateHotspot,
   CalibreWireless,
+  ToggleGuideDots,
   Count
 };
 

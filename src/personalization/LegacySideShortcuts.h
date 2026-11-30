@@ -16,11 +16,12 @@ struct LegacySideMapping {
 };
 
 inline bool readLegacySideAction(uint8_t value, bool chord, Action& result) {
-  static constexpr std::array<LegacySideMapping, 40> single = {{LegacySideMapping{0, Action::Disabled},
+  static constexpr std::array<LegacySideMapping, 41> single = {{LegacySideMapping{0, Action::Disabled},
                                                                 {1, Action::Sleep},
                                                                 {2, Action::NextPage},
                                                                 {3, Action::Refresh},
                                                                 {4, Action::CycleFontFamily},
+                                                                {5, Action::ToggleGuideDots},
                                                                 {6, Action::ToggleFocus},
                                                                 {7, Action::Bookmark},
                                                                 {8, Action::SyncProgress},
@@ -56,7 +57,7 @@ inline bool readLegacySideAction(uint8_t value, bool chord, Action& result) {
                                                                 {68, Action::RotateBackward},
                                                                 {69, Action::Rotate},
                                                                 {70, Action::RotateHalfTurn}}};
-  static constexpr std::array<LegacySideMapping, 32> chords = {{LegacySideMapping{0, Action::Screenshot},
+  static constexpr std::array<LegacySideMapping, 33> chords = {{LegacySideMapping{0, Action::Screenshot},
                                                                 {1, Action::QuickLock},
                                                                 {4, Action::Disabled},
                                                                 {5, Action::Sleep},
@@ -66,6 +67,7 @@ inline bool readLegacySideAction(uint8_t value, bool chord, Action& result) {
                                                                 {9, Action::ToggleCompletion},
                                                                 {10, Action::Refresh},
                                                                 {11, Action::CycleFontFamily},
+                                                                {12, Action::ToggleGuideDots},
                                                                 {13, Action::ToggleFocus},
                                                                 {15, Action::SyncProgress},
                                                                 {16, Action::FileTransfer},

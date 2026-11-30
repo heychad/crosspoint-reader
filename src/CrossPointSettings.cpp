@@ -402,6 +402,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       uint8_t v = doc[info.key] | fieldDefault;
       if (info.type == SettingType::ENUM) {
         v = clamp(v, (uint8_t)info.enumLabels().size(), fieldDefault);
+        if (isGeneralReaderBinding(info.valuePtr) && !readershortcuts::isGeneralAction(v)) v = fieldDefault;
       } else if (info.type == SettingType::TOGGLE) {
         v = clamp(v, (uint8_t)2, fieldDefault);
       } else if (info.type == SettingType::VALUE) {
