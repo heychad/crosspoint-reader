@@ -25,6 +25,7 @@
 #include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
 #include "fontIds.h"
+#include "personalization/DisplayBar.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
   item.value = nullptr;
@@ -382,7 +383,7 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // (SETTINGS.clockShowInHeader). Themes whose title layout has no room for
   // the clock's left reserve opt out via headerShowsClock.
   static char clockText[10];
-  if (metrics.headerShowsClock && SETTINGS.clockShowInHeader && halClock.isAvailable() &&
+  if (!SETTINGS.customDisplayBar && metrics.headerShowsClock && SETTINGS.clockShowInHeader && halClock.isAvailable() &&
       halClock.formatTime(clockText, sizeof(clockText), SETTINGS.clockFormat == 1)) {
     status.clockText = clockText;
   }
@@ -399,8 +400,10 @@ freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freei
   // Only the status line sits up in the rounded corners; it alone gets their clearance.
   const int corner = BoardConfig::ACTIVE.cornerRadius;
   props.status.edgeInset = static_cast<int16_t>(props.status.edgeInset + std::max(0, corner - std::min(left, right)));
-  return freeink::ui::Rect{static_cast<int16_t>(rect.x + l), static_cast<int16_t>(rect.y + offset),
-                           static_cast<int16_t>(rect.width - l - r), static_cast<int16_t>(rect.height - offset)};
+  freeink::ui::Rect band{static_cast<int16_t>(rect.x + l), static_cast<int16_t>(rect.y + offset),
+                         static_cast<int16_t>(rect.width - l - r), static_cast<int16_t>(rect.height - offset)};
+  if (SETTINGS.customDisplayBar) displaybar::drawAndFitHeader(renderer, band, props);
+  return band;
 }
 
 void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
@@ -435,6 +438,10 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
                                     fui::Rect{static_cast<int16_t>(rect.x), static_cast<int16_t>(rect.y),
                                               static_cast<int16_t>(rect.width), static_cast<int16_t>(rect.height)},
                                     props);
+  if (band.height <= 0) {
+    HeaderBackTapTarget::clear();
+    return;
+  }
   if (rect.height < UITheme::getInstance().getMetrics().headerHeight) {
     // Short bands (home) are not split into strip + content row: the title
     // centers on the band, clear of the band's bottom edge.

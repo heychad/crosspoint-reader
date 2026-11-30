@@ -17,6 +17,7 @@
 #include "icons/library.h"
 #include "icons/settings2.h"
 #include "icons/transfer.h"
+#include "personalization/DisplayBar.h"
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
@@ -115,7 +116,8 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
   const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();
   // Reserve the band's slot in the flow (its content draws at a fixed screen
   // position in drawHeaderBand); the slot doubles as padding above the heading.
-  screen.takeTop(UITheme::getInstance().getMetrics().batteryBarHeight, theme.spaceSm);
+  screen.takeTop(displaybar::standaloneBandHeight(renderer, UITheme::getInstance().getMetrics().batteryBarHeight),
+                 theme.spaceSm);
   // Button boards run tighter above the tabs to make room for the top step.
   const int16_t tabGap = BoardConfig::hasTouch() ? theme.spaceSm : static_cast<int16_t>(4);
   const auto& board = BoardConfig::ACTIVE;
@@ -162,7 +164,10 @@ void CoverGridHomeUi::drawHeaderBand() {
   // pushed screen's header: the battery/clock hold one position across the
   // whole UI, and the grid is widened to meet them (see the hInset above).
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
+  GUI.drawHeader(renderer,
+                 Rect{0, metrics.topPadding, renderer.getScreenWidth(),
+                      displaybar::standaloneBandHeight(renderer, metrics.batteryBarHeight)},
+                 nullptr);
 }
 
 void CoverGridHomeUi::drawEmpty(UiScreen& screen) {

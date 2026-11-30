@@ -5,6 +5,8 @@
 using namespace readerbareditor;
 struct Settings {
   ReaderBar readerTopBar, readerBottomBar;
+  uint8_t displayBarLeft = 0, displayBarCenter = 0, displayBarRight = 2;
+  uint8_t displayBatteryStyle = 0, displayStatusBarTextSize = 0, customDisplayBar = 0;
   bool readerBarsEnabled = false, legacyXtcTopUsesBottom = true, succeed = true;
   int saves = 0;
   bool saveToFile() {
@@ -60,4 +62,22 @@ int main() {
 #else
   assert(save() == SaveResult::Invalid);
 #endif
+  refresh();
+  doc["after"]["display"]["slots"][0] = 3;
+  doc["after"]["display"]["enabled"] = true;
+  doc["after"]["display"]["batteryStyle"] = 2;
+  settings.succeed = false;
+  assert(save() == SaveResult::Failed && settings.customDisplayBar == 0 && settings.displayBarLeft == 0);
+  settings.succeed = true;
+  assert(save() == SaveResult::Saved && settings.customDisplayBar == 1 && settings.displayBarLeft == 3);
+  assert(save() == SaveResult::Stale);
+  refresh();
+  doc["after"]["display"]["slots"][1] = 10;
+  assert(save() == SaveResult::Invalid && settings.displayBarCenter == 0);
+  refresh();
+  doc["after"].remove("display");
+  assert(save() == SaveResult::Invalid);
+  doc["before"].remove("display");
+  doc["after"]["enabled"] = false;
+  assert(save() == SaveResult::Saved && settings.displayBarLeft == 3 && settings.displayBatteryStyle == 2);
 }

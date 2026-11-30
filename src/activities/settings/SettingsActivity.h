@@ -18,6 +18,7 @@ enum class SettingAction {
   RemapFrontButtons,
   CustomiseStatusBar,
   ReaderBars,
+  HomeMenuBar,
   QuickActions,
   ClockSettings,
   ReadingStatistics,

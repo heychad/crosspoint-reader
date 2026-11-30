@@ -20,6 +20,23 @@ std::string json(const JsonDocument& value) {
   return output;
 }
 int main() {
+  {
+    JsonDocument source, target;
+    deserializeJson(source, R"({"displayStatusBar":[10,1,2],"displayBatteryStyle":2,"displayStatusBarTextSize":1})");
+    target.to<JsonObject>();
+    assert(crossinkimport::stageBars(source.as<JsonVariantConst>(), target)==R::Imported);
+    assert(target["displayBarLeft"]==3 && target["displayBarCenter"]==1 && target["displayBarRight"]==2);
+    assert(target["displayBatteryStyle"]==2 && target["displayStatusBarTextSize"]==1 && target["customDisplayBar"]==1);
+    assert(target["readerBarsV1"].isUnbound());
+    assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==R::Unchanged);
+    const auto saved=json(target);
+    source["displayStatusBar"][1]=9;
+    assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==R::Invalid && json(target)==saved);
+    source["displayStatusBar"][1]=0; source["displayBatteryStyle"]=3;
+    assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==R::Invalid && json(target)==saved);
+    source.remove("displayBatteryStyle"); source["displayStatusBarTextSize"]=-1;
+    assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==R::Invalid && json(target)==saved);
+  }
   unsigned tested = 0;
   for (int pages : {0, 1}) for (int percent : {0, 1}) for (int battery : {0, 1})
   for (int title : {0, 1, 2}) for (int time : {0, 1, 2}) for (int clock : {0, 1, 2})

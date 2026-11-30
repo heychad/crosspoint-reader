@@ -2435,6 +2435,12 @@ void CrossPointWebServer::handleGetReaderBars() const {
   list("thickness", THICKNESS_LABELS);
   list("decimals", DECIMAL_LABELS);
   list("batteryStyle", BATTERY_LABELS);
+  list("sizes", SIZE_LABELS);
+  labels["display"] = tr(STR_HOME_MENU_BAR);
+  labels["displayEnabled"] = tr(STR_USE_HOME_MENU_BAR);
+  labels["displayLeft"] = tr(STR_HOME_BAR_LEFT);
+  labels["displayRight"] = tr(STR_HOME_BAR_RIGHT);
+  labels["textSize"] = tr(STR_STATUS_BAR_TEXT_SIZE);
   labels["top"] = tr(STR_BAR_TOP);
   labels["bottom"] = tr(STR_BAR_BOTTOM);
   labels["enabled"] = tr(STR_BAR_USE_CUSTOM);

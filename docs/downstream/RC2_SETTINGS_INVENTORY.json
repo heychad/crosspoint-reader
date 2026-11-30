@@ -359,15 +359,17 @@
       ]
     },
     {
-      "handling": "later",
+      "handling": "mapped",
       "keys": [
         "displayStatusBar",
         "displayBatteryStyle",
         "displayStatusBarTextSize"
       ],
-      "behavior": "Deferred E8 three-slot display bar, battery style, and independent text size.",
+      "behavior": "Import the three display slots, battery style, and text size. Clock and date slots survive a temporarily unavailable RTC.",
       "evidence": [
-        "docs/downstream/FEATURE_PARITY.md"
+        "src/personalization/CrossInkBarImport.h",
+        "src/personalization/DisplayBar.cpp",
+        "test/test_crossink_flat_bars.py"
       ]
     },
     {

@@ -37,9 +37,11 @@
 #include "activities/reader/DeferredCompletionMove.h"
 #include "activities/reader/ReadingStatsUtils.h"
 #endif
+#include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/themes/minimal/CompactHomeLayout.h"
 #include "components/themes/minimal/DashboardHomeTheme.h"
+#include "personalization/DisplayBar.h"
 #if defined(CROSSPOINT_EXPERIMENTAL_CAROUSEL)
 #include "components/themes/lyra/CarouselLayout.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -208,6 +210,18 @@ int HomeActivity::getMenuItemCount() const {
   return count;
 }
 
+int HomeActivity::homeCoverTop() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  if (!SETTINGS.customDisplayBar || !metrics.homeContinueReadingInMenu || recentBooks.empty()) {
+    return metrics.homeTopPadding;
+  }
+  const int headerHeight = displaybar::standaloneBandHeight(renderer, metrics.batteryBarHeight) +
+                           renderer.getLineHeight(uiScaleSpec().titleFontId);
+  const int extra = std::clamp(metrics.topPadding + headerHeight - metrics.homeTopPadding, 0,
+                               std::max(0, metrics.homeCoverTileHeight - metrics.homeCoverHeight));
+  return metrics.homeTopPadding + extra;
+}
+
 int HomeActivity::homeCoverTileHeight() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (usesCompactHome()) return compacthomelayout::tileHeight(renderer.getScreenHeight(), metrics.homeTopPadding);
@@ -216,15 +230,14 @@ int HomeActivity::homeCoverTileHeight() const {
     return carousellayout::coverHeight(metrics.homeCoverTileHeight, renderer.getScreenHeight(), metrics.homeTopPadding,
                                        metrics.buttonHintsHeight, renderer.getLineHeight(SMALL_FONT_ID));
 #endif
-  return metrics.homeCoverTileHeight;
+  return metrics.homeCoverTileHeight - (homeCoverTop() - metrics.homeTopPadding);
 }
 
 HomeActivity::MenuPage HomeActivity::menuPage() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int rowHeight = GUI.getMenuRowHeight(renderer);
   const int footerTop = renderer.getScreenHeight() - metrics.buttonHintsHeight;
-  const int desiredTop =
-      metrics.homeTopPadding + homeCoverTileHeight() + metrics.homeMenuTopOffset + GUI.getMenuTopInset();
+  const int desiredTop = homeCoverTop() + homeCoverTileHeight() + metrics.homeMenuTopOffset + GUI.getMenuTopInset();
   const int top = std::min(desiredTop, std::max(0, footerTop - rowHeight));
   const int capacity = std::max(1, (footerTop - top + metrics.menuSpacing) / (rowHeight + metrics.menuSpacing));
   const int bookRows = metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size());
@@ -784,7 +797,7 @@ void HomeActivity::loop() {
   int swipeY = 0;
   const auto swipe = mappedInput.wasSwipe(nullptr, &swipeY);
   if (carousel && carouselBooks > 1 && swipeY >= metrics.homeTopPadding &&
-      swipeY < metrics.homeTopPadding + homeCoverTileHeight() &&
+      swipeY < homeCoverTop() + homeCoverTileHeight() &&
       (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right)) {
     const int step = swipe == MappedInputManager::SwipeDir::Left ? 1 : -1;
     carouselCenterIndex = (carouselCenterIndex + carouselBooks + step) % carouselBooks;
@@ -898,8 +911,8 @@ void HomeActivity::loop() {
   const int coverColumnWidth = (content.width - 2 * metrics.contentSidePadding) / coverColumnCount;
   int touchedBook = -1;
   const auto coverTouch = mappedInput.colTouch(
-      touchedBook, content.x + metrics.contentSidePadding, coverColumnWidth, recentCount, metrics.homeTopPadding,
-      std::min(metrics.homeTopPadding + homeCoverTileHeight(), page.top - GUI.getMenuTopInset()), coverColumnWidth);
+      touchedBook, content.x + metrics.contentSidePadding, coverColumnWidth, recentCount, homeCoverTop(),
+      std::min(homeCoverTop() + homeCoverTileHeight(), page.top - GUI.getMenuTopInset()), coverColumnWidth);
   if (coverTouch != MappedInputManager::RowTouch::None) {
     if (coverTouch == MappedInputManager::RowTouch::Down) {
       if (selectorIndex != touchedBook) {
@@ -1006,7 +1019,7 @@ void HomeActivity::render(RenderLock&&) {
     }
     return;
   }
-  const Rect tile{content.x, metrics.homeTopPadding, content.width, homeCoverTileHeight()};
+  const Rect tile{content.x, homeCoverTop(), content.width, homeCoverTileHeight()};
   const Rect snapshot = !usesCompactHome()       ? tile
                         : GUI.hasDashboardHome() ? DashboardHomeTheme::coverRect(renderer, tile)
                                                  : MinimalHomeTheme::coverRect(renderer, tile);
@@ -1018,11 +1031,9 @@ void HomeActivity::render(RenderLock&&) {
   }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
 
-  // Band spans topPadding..homeTopPadding: the cover tile starts at the fixed
-  // homeTopPadding, so the height must shrink by topPadding or the band (and a
-  // centered title, e.g. RoundedRaff's book title) sinks into the tile.
+  // The cover and the header share the same boundary at every font size.
   // Home is the stack root: no back button in its header.
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding},
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, tile.y - metrics.topPadding},
                  metrics.homeContinueReadingInMenu && !recentBooks.empty() ? recentBooks[0].title.c_str() : nullptr,
                  nullptr, false);
 
@@ -1032,8 +1043,7 @@ void HomeActivity::render(RenderLock&&) {
   coverRectW = snapshot.width;
   coverRectH = snapshot.height;
 
-  GUI.drawRecentBookCover(renderer, Rect{content.x, metrics.homeTopPadding, content.width, homeCoverTileHeight()},
-                          recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
+  GUI.drawRecentBookCover(renderer, tile, recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this));
 #if defined(CROSSPOINT_EXPERIMENTAL_CAROUSEL)
   if (SETTINGS.uiTheme == CrossPointSettings::LYRA_CAROUSEL && !recentBooks.empty()) {
@@ -1041,20 +1051,15 @@ void HomeActivity::render(RenderLock&&) {
                            ? selectorIndex
                            : carouselCenterIndex.load();
     if (center >= 0 && static_cast<size_t>(center) < carouselData.size())
-      LyraCarouselTheme::drawReadingProgress(
-          renderer, Rect{content.x, metrics.homeTopPadding, content.width, homeCoverTileHeight()},
-          carouselData[center]);
+      LyraCarouselTheme::drawReadingProgress(renderer, tile, carouselData[center]);
   }
 #endif
   if (GUI.hasDashboardHome() && !recentBooks.empty()) {
-    DashboardHomeTheme::drawReadingInfo(renderer,
-                                        Rect{content.x, metrics.homeTopPadding, content.width, homeCoverTileHeight()},
-                                        recentBooks.front(), dashboardData, dashboardDetails);
+    DashboardHomeTheme::drawReadingInfo(renderer, tile, recentBooks.front(), dashboardData, dashboardDetails);
   }
 
   if (SETTINGS.uiTheme == CrossPointSettings::MINIMAL_HOME && !recentBooks.empty())
-    MinimalHomeTheme::drawReadingInfo(
-        renderer, Rect{content.x, metrics.homeTopPadding, content.width, homeCoverTileHeight()}, dashboardData);
+    MinimalHomeTheme::drawReadingInfo(renderer, tile, dashboardData);
 
   if (!usesCompactHome()) {
     // Build menu items dynamically

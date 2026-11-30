@@ -34,8 +34,12 @@ code = r'''
 bool usesCompactHome(){return false;}
 struct ReferencePageMap { struct Target {}; };
 enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, SAVED_ITEMS, OPDS_BROWSER, FILE_TRANSFER, SETTINGS_MENU };
-struct Metrics { int homeTopPadding,homeCoverTileHeight,homeMenuTopOffset,buttonHintsHeight,menuSpacing;bool homeContinueReadingInMenu; };
-struct Renderer {int height=800; int getScreenHeight()const{return height;}};
+struct Metrics { int homeTopPadding,homeCoverTileHeight,homeMenuTopOffset,buttonHintsHeight,menuSpacing;bool homeContinueReadingInMenu; int topPadding=13, batteryBarHeight=22, homeCoverHeight=300; };
+struct Renderer {int height=800; int getLineHeight(int)const{return 34;} int getScreenHeight()const{return height;}};
+struct {bool customDisplayBar=false; uint8_t orientation=0;} SETTINGS;
+struct Scale {int titleFontId=0;};
+Scale uiScaleSpec(){return {};}
+namespace displaybar { int standaloneBandHeight(const Renderer&,int){return 38;} }
 struct Theme {int rowHeight=64,inset=0;int getMenuRowHeight(const Renderer&)const{return rowHeight;}int getMenuTopInset()const{return inset;}} GUI;
 struct UITheme {Metrics metrics{56,300,16,40,8,false};static UITheme& getInstance(){static UITheme t;return t;}const Metrics& getMetrics()const{return metrics;}};
 struct HomeActivity {
@@ -45,6 +49,7 @@ struct HomeActivity {
 '''
 code += block(home, '  static int menuItemToIndex(')
 code += block(home, '  static HomeMenuItem indexToMenuItem(')
+code += '\n' + block((ROOT/'src/activities/home/HomeActivity.cpp').read_text(), 'int HomeActivity::homeCoverTop(').replace('HomeActivity::homeCoverTop', 'homeCoverTop')
 code += '\n' + block((ROOT/'src/activities/home/HomeActivity.cpp').read_text(), 'int HomeActivity::homeCoverTileHeight(').replace('int HomeActivity::homeCoverTileHeight()', 'int homeCoverTileHeight()')
 code += '\n' + block((ROOT/'src/activities/home/HomeActivity.cpp').read_text(), 'HomeActivity::MenuPage HomeActivity::menuPage(')
 code = code.replace('HomeActivity::MenuPage HomeActivity::menuPage()', 'MenuPage menuPage()')
@@ -76,7 +81,7 @@ struct ProgressMapper {
   }
 };
 enum class SavedItemKind {Bookmarks, Clippings};
-struct {uint8_t orientation=0;} SETTINGS;
+
 struct EpubReaderActivity {
   Renderer renderer;
   std::unique_ptr<Epub> epub=std::make_unique<Epub>();
@@ -118,6 +123,20 @@ int main() {
     assert(HomeActivity::indexToMenuItem(index,extra,libraryFirst)==HomeMenuItem::NONE);
   }
   HomeActivity home;
+  auto& metrics = UITheme::getInstance().metrics;
+  metrics.homeContinueReadingInMenu=true;
+  metrics.homeTopPadding=64;
+  metrics.homeCoverTileHeight=341;
+  home.recentBooks.resize(1);
+  const int menuTop=home.menuPage().top;
+  SETTINGS.customDisplayBar=true;
+  assert(home.homeCoverTop()==85 && home.homeCoverTileHeight()==320);
+  assert(home.menuPage().top==menuTop);
+  metrics.homeCoverTileHeight=306;
+  assert(home.homeCoverTop()==70 && home.homeCoverTileHeight()==300);
+  home.recentBooks.clear();
+  assert(home.homeCoverTop()==64);
+  SETTINGS.customDisplayBar=false;
   for (int height : {320,480,792,800}) {
     home.renderer.height=height;
     for (bool extra : {false,true}) {

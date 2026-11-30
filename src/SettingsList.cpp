@@ -510,6 +510,29 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_CLOCK_FORMAT, &CrossPointSettings::clockFormat,
                          {StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H}, "clockFormat",
                          StrId::STR_CUSTOMISE_STATUS_BAR));
+  constexpr auto displayBar = StrId::STR_HOME_MENU_BAR;
+  static constexpr StrId DISPLAY_ITEMS[] = {StrId::STR_HIDE, StrId::STR_CLOCK, StrId::STR_BATTERY, StrId::STR_BAR_DATE};
+  static constexpr StrId DISPLAY_BATTERY[] = {StrId::STR_BAR_BATTERY_ICON_PERCENT, StrId::STR_BAR_BATTERY_ICON_ONLY,
+                                              StrId::STR_BAR_BATTERY_PERCENT_ONLY};
+  static constexpr StrId DISPLAY_SIZES[] = {StrId::STR_SMALL, StrId::STR_MEDIUM, StrId::STR_LARGE};
+  emit(SettingInfo::Toggle(StrId::STR_USE_HOME_MENU_BAR, &CrossPointSettings::customDisplayBar, "customDisplayBar",
+                           displayBar)
+           .withWebHidden());
+  emit(SettingInfo::StaticEnum(StrId::STR_HOME_BAR_LEFT, &CrossPointSettings::displayBarLeft, DISPLAY_ITEMS,
+                               "displayBarLeft", displayBar)
+           .withWebHidden());
+  emit(SettingInfo::StaticEnum(StrId::STR_CENTER, &CrossPointSettings::displayBarCenter, DISPLAY_ITEMS,
+                               "displayBarCenter", displayBar)
+           .withWebHidden());
+  emit(SettingInfo::StaticEnum(StrId::STR_HOME_BAR_RIGHT, &CrossPointSettings::displayBarRight, DISPLAY_ITEMS,
+                               "displayBarRight", displayBar)
+           .withWebHidden());
+  emit(SettingInfo::StaticEnum(StrId::STR_BAR_BATTERY_STYLE, &CrossPointSettings::displayBatteryStyle, DISPLAY_BATTERY,
+                               "displayBatteryStyle", displayBar)
+           .withWebHidden());
+  emit(SettingInfo::StaticEnum(StrId::STR_STATUS_BAR_TEXT_SIZE, &CrossPointSettings::displayStatusBarTextSize,
+                               DISPLAY_SIZES, "displayStatusBarTextSize", displayBar)
+           .withWebHidden());
   static constexpr StrId DATE_FORMAT_VALUES[] = {
       StrId::STR_DATE_FORMAT_MONTH_DAY_YEAR_LONG,    StrId::STR_DATE_FORMAT_DAY_MONTH_YEAR_LONG,
       StrId::STR_DATE_FORMAT_MONTH_DAY_YEAR_NUMERIC, StrId::STR_DATE_FORMAT_DAY_MONTH_YEAR_NUMERIC,

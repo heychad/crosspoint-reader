@@ -128,7 +128,7 @@ inline BarResult decodeFlatLegacyBars(JsonVariantConst source, ReaderBar& top, R
 }
 
 // The caller owns the staging document and discards it on Unavailable.
-inline BarResult stageBars(JsonVariantConst legacy, JsonDocument& proposed) {
+inline BarResult stageReaderBars(JsonVariantConst legacy, JsonDocument& proposed) {
   if (!legacy.is<JsonObjectConst>() || !proposed.is<JsonObject>()) return BarResult::Invalid;
   const auto source = legacy["readerStatusBars"];
   ReaderBar top, bottom;
@@ -174,5 +174,38 @@ inline BarResult stageBars(JsonVariantConst legacy, JsonDocument& proposed) {
   proposed["xtcStatusBarMode"] = xtcMode;
   proposed["readerBarsEnabled"] = true;
   return proposed.overflowed() ? BarResult::Unavailable : BarResult::Imported;
+}
+inline BarResult stageBars(JsonVariantConst legacy, JsonDocument& proposed) {
+  const auto source = legacy["displayStatusBar"];
+  if (source.isUnbound()) return stageReaderBars(legacy, proposed);
+  const auto slots = source.as<JsonArrayConst>();
+  if (slots.size() != 3) return BarResult::Invalid;
+  constexpr const char* keys[] = {"displayBarLeft", "displayBarCenter", "displayBarRight"};
+  uint8_t items[3];
+  for (unsigned i = 0; i < 3; ++i) {
+    if (!slots[i].is<uint8_t>()) return BarResult::Invalid;
+    const auto value = slots[i].as<uint8_t>();
+    // CrossInk stores the date in slot kind 10. The native picker has four consecutive values.
+    if (value > 2 && value != 10) return BarResult::Invalid;
+    items[i] = value == 10 ? 3 : value;
+  }
+  const auto battery = legacy["displayBatteryStyle"], size = legacy["displayStatusBarTextSize"];
+  for (const auto field : {battery, size})
+    if (!field.isUnbound() && (!field.is<uint8_t>() || field.as<uint8_t>() > 2)) return BarResult::Invalid;
+  const auto result = stageReaderBars(legacy, proposed);
+  if (result != BarResult::Missing && result != BarResult::Unchanged && result != BarResult::Imported) return result;
+  bool changed = result == BarResult::Imported;
+  const auto set = [&](const char* key, unsigned value) {
+    if (!proposed[key].is<unsigned>() || proposed[key].as<unsigned>() != value) {
+      proposed[key] = value;
+      changed = true;
+    }
+  };
+  for (unsigned i = 0; i < 3; ++i) set(keys[i], items[i]);
+  set("customDisplayBar", 1);
+  if (!battery.isUnbound()) set("displayBatteryStyle", battery.as<unsigned>());
+  if (!size.isUnbound()) set("displayStatusBarTextSize", size.as<unsigned>());
+  if (proposed.overflowed()) return BarResult::Unavailable;
+  return changed ? BarResult::Imported : BarResult::Unchanged;
 }
 }  // namespace crossinkimport

@@ -144,6 +144,7 @@ struct HomeActivity {
  void onFileTransferOpen(){opened="transfer";}
  void onSettingsOpen(){opened="settings";}
  int getMenuItemCount()const;
+ int homeCoverTop()const{return UITheme::getInstance().getMetrics().homeTopPadding;}
  int homeCoverTileHeight()const;
  MenuPage menuPage()const;
  void loop();

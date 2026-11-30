@@ -1,11 +1,11 @@
 <details class="card" id="reader-bar-editor">
-  <summary>Reader bars</summary>
+  <summary>Status bars</summary>
   <form id="reader-bar-form" hidden>
     <fieldset id="reader-bar-controls"></fieldset>
-    <button type="submit" disabled>Save reader bars</button>
+    <button type="submit" disabled>Save status bars</button>
   </form>
   <p role="status" id="reader-bar-status"></p>
-  <button type="button" id="reader-bar-reload" hidden>Reload reader bars</button>
+  <button type="button" id="reader-bar-reload" hidden>Reload status bars</button>
 </details>
 <script>
 (() => {
@@ -46,7 +46,8 @@
     parent.append(label);
   }
   function changed() {
-    save.disabled = before.enabled === draft.enabled && ['top', 'bottom'].every(side => {
+    save.disabled = JSON.stringify(before.display) === JSON.stringify(draft.display) &&
+      before.enabled === draft.enabled && ['top', 'bottom'].every(side => {
       const a = before[side], b = draft[side];
       return a.slots.every((_, i) => slotValue(a, i) === slotValue(b, i)) &&
         ['progress','thickness','decimals','batteryStyle','separator','centered','hidden'].every(key => a[key] === b[key]);
@@ -128,6 +129,41 @@
       for (const key of ['hidden','centered']) checkbox(group, labels[key], bar, key, preview);
       preview();
     }
+    if (draft.display) {
+      const bar = draft.display;
+      const group = document.createElement('details');
+      const heading = document.createElement('summary');
+      heading.textContent = labels.display;
+      const sample = document.createElement('div');
+      sample.className = 'reader-bar-preview reader-bar-lanes';
+      const preview = () => {
+        sample.replaceChildren();
+        sample.hidden = !bar.enabled;
+        sample.style.fontSize = ['0.85em','1em','1.15em'][bar.textSize];
+        const battery = ['▰ 84%', '▰', '84%'][bar.batteryStyle];
+        const examples = ['', data.clockAvailable ? '9:41' : '', battery, data.datePreview || ''];
+        for (const item of bar.slots) {
+          const span = document.createElement('span');
+          span.textContent = examples[item];
+          sample.append(span);
+        }
+      };
+      group.append(heading, sample);
+      controls.append(group);
+      checkbox(group, labels.displayEnabled, bar, 'enabled', preview);
+      const options = [0,1,2,7].map((id,value) => ({
+        value, label:labels.items[id], disabled:!data.clockAvailable && (id === 1 || id === 7)
+      }));
+      [labels.displayLeft,labels.slots[3],labels.displayRight].forEach((label,i) => {
+        select(group, label, options, bar.slots[i], value => { bar.slots[i] = Number(value); }, preview);
+      });
+      const indexed = names => names.map((label,value) => ({label,value}));
+      select(group, labels.batteryStyleName, indexed(labels.batteryStyle.slice(1)), bar.batteryStyle,
+             value => { bar.batteryStyle = Number(value); }, preview);
+      select(group, labels.textSize, indexed(labels.sizes), bar.textSize,
+             value => { bar.textSize = Number(value); }, preview);
+      preview();
+    }
   }
   async function load() {
     if (busy) return;
@@ -163,7 +199,7 @@
       if (!response.ok) throw new Error((await response.text()) || 'Save failed.');
       before = JSON.parse(JSON.stringify(draft));
       controls.disabled = false;
-      status.textContent = 'Reader bars saved.';
+      status.textContent = 'Status bars saved.';
     } catch (e) {
       status.textContent = e.message + ' Reload the reader bars before editing again.';
       reload.hidden = false;

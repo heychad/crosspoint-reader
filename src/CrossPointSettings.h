@@ -317,6 +317,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerRightEdgeUp = 0;
   uint8_t readerRightEdgeDown = 0;
 
+  uint8_t customDisplayBar = 0;
+  uint8_t displayBarLeft = 0, displayBarCenter = 0, displayBarRight = 2;
+  uint8_t displayBatteryStyle = 0;
+  uint8_t displayStatusBarTextSize = 0;
+
   bool readerBarsEnabled = false;
   uint8_t statusBarTextSize = 0;
   uint8_t tapToHideStatusBar = 0;

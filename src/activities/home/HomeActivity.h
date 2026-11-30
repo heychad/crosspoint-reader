@@ -109,6 +109,7 @@ class HomeActivity final : public Activity {
   };
   MenuPage menuPage() const;
   int getMenuItemCount() const;
+  int homeCoverTop() const;
   int homeCoverTileHeight() const;
   bool storeCoverBuffer();    // Store frame buffer for cover image
   bool restoreCoverBuffer();  // Restore frame buffer from stored cover

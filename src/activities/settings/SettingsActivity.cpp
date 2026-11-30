@@ -74,6 +74,7 @@ bool showOnDevice(const SettingInfo& setting) {
 // End = not a row here: other categories (KOReader Sync, Status Bar, ...)
 // only group the web UI; their rows live on their own sub-screens.
 SettingsSection sectionFor(const SettingInfo& setting) {
+  if (setting.category == StrId::STR_HOME_MENU_BAR) return SettingsSection::HomeMenuBar;
   if (setting.category == StrId::STR_LIBRARY) return SettingsSection::Library;
   if (setting.valuePtr == &CrossPointSettings::libraryUseMetadata ||
       setting.valuePtr == &CrossPointSettings::removeReadBooksFromRecents ||
@@ -117,6 +118,7 @@ void SettingsActivity::rebuildSettings() {
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
+  addAction(SettingsSection::Display, StrId::STR_HOME_MENU_BAR, SettingAction::HomeMenuBar);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
   addAction(SettingsSection::Reader, StrId::STR_IMPORT_CROSSINK_BARS, SettingAction::ImportCrossInkBars);
   addAction(SettingsSection::Reader, StrId::STR_IMPORT_CROSSINK_PREFERENCES, SettingAction::ImportCrossInkPreferences);
@@ -199,6 +201,7 @@ void SettingsActivity::rebuildRowItems() {
 }
 
 const char* SettingsActivity::headerTitle() const {
+  if (section == SettingsSection::HomeMenuBar) return tr(STR_HOME_MENU_BAR);
   return I18N.get(SETTINGS_SECTION_TITLES[static_cast<size_t>(section)]);
 }
 
@@ -602,6 +605,13 @@ void SettingsActivity::toggleSelectedSetting() {
           startActivityForResult(std::move(activity), resultHandler);
         } else {
           LOG_ERR("SETTINGS", "OOM: ReadingStatsActivity");
+        }
+        break;
+      case SettingAction::HomeMenuBar:
+        if (auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::HomeMenuBar)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: Home and menu bar");
         }
         break;
       case SettingAction::ClockSettings:

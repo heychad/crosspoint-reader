@@ -49,7 +49,7 @@ int coverWidth = 0;
 void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                                   const bool backButton) const {
   // Home screen header is custom-rendered in drawRecentBookCover.
-  if (title == nullptr) {
+  if (title == nullptr && !SETTINGS.customDisplayBar) {
     return;
   }
   BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);
