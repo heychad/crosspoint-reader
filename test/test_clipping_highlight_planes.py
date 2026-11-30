@@ -8,15 +8,22 @@ ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "src/activities/reader/EpubReaderActivity.cpp").read_text()
 fill = "const auto fillHighlight =" + source.split("const auto fillHighlight =", 1)[1].split("\n  uint16_t pageWordIndex", 1)[0]
 render = "auto renderGrayscalePass =" + source.split("auto renderGrayscalePass =", 1)[1].split("\n  };", 1)[0] + "\n  };"
+gfx_header = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
+scope = "class ReaderTextScope {" + gfx_header.split("class ReaderTextScope {", 1)[1].split("\n  };", 1)[0] + "\n  };"
 harness = r"""
 #include <cassert>
+#include <cstdint>
 #include <memory>
 struct BoardConfig {
   static inline bool a4 = false;
   static bool isEegoA4() { return a4; }
 };
 enum class Color { LightGray };
+struct { unsigned char textDarkness = 2; } SETTINGS;
 struct GfxRenderer {
+  static constexpr uint8_t NO_READER_TEXT = 255;
+  uint8_t readerTextDarkness = NO_READER_TEXT;
+""" + scope + r"""
   enum RenderMode { BW, GRAYSCALE_LSB, GRAYSCALE_MSB };
   RenderMode mode = BW;
   unsigned dots = 0, ditherRects = 0;
@@ -43,7 +50,8 @@ int main() {
   int order = 0;
   struct Page {
     int& order;
-    void render(GfxRenderer&, int, int, int) { assert(++order == 2); }
+    void render(GfxRenderer& r, int, int, int) { assert(r.readerTextDarkness == expectedDarkness); assert(++order == 2); }
+    uint8_t expectedDarkness = 2;
     void renderImages(GfxRenderer&, int, int, int) { assert(++order == 2); }
   };
   auto page = std::make_unique<Page>(order);
@@ -51,7 +59,7 @@ int main() {
   bool absoluteImageGrayscale = false;
   bool needsTextGrayscale = true;
   auto drawClippingHighlights = [&](Page&, int, int, int) { assert(++order == 1); };
-  auto drawMarkers = [&] { assert(++order == 3); };
+  auto drawMarkers = [&] { assert(renderer.readerTextDarkness == 255); assert(++order == 3); };
   auto renderStatusBar = [&] { assert(++order == 4); };
 """ + render + r"""
   BoardConfig::a4 = true;
@@ -63,6 +71,7 @@ int main() {
   assert(order == 4);
   BoardConfig::a4 = false;
   absoluteImageGrayscale = true;
+  page->expectedDarkness = 255;
   order = 0;
   renderGrayscalePass();
   assert(order == 4);
@@ -72,6 +81,7 @@ int main() {
   renderGrayscalePass();
   assert(order == 2);
   needsTextGrayscale = true;
+  page->expectedDarkness = 2;
   order = 1;
   renderGrayscalePass();
   assert(order == 3);

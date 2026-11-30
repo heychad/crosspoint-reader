@@ -50,6 +50,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     Hyphenation,
     EmbeddedStyle,
     AntiAliasing,
+    TextDarkness,
     Count
   };
 

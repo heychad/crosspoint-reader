@@ -33,6 +33,7 @@ constexpr StrId WORD_SPACING[] = {StrId::STR_SPACING_50_PERCENT,  StrId::STR_SPA
                                   StrId::STR_SPACING_200_PERCENT};
 constexpr StrId CHARACTER_SPACING[] = {StrId::STR_SPACING_MINUS_2, StrId::STR_SPACING_MINUS_1, StrId::STR_SPACING_ZERO,
                                        StrId::STR_SPACING_PLUS_1, StrId::STR_SPACING_PLUS_2};
+constexpr StrId DARKNESS[] = {StrId::STR_NORMAL, StrId::STR_DARK, StrId::STR_DARKER};
 constexpr StrId RULING[] = {StrId::STR_STATE_OFF, StrId::STR_LIGHT, StrId::STR_MEDIUM, StrId::STR_DARK};
 constexpr StrId ALIGNMENT[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                StrId::STR_BOOK_S_STYLE};
@@ -62,6 +63,7 @@ constexpr TextControl TEXT_CONTROLS[] = {
     {MA::CHARACTER_SPACING, StrId::STR_CHARACTER_SPACING, &CrossPointSettings::characterSpacing, CHARACTER_SPACING,
      nullptr, 5},
     {MA::TEXT_AA, StrId::STR_TEXT_AA, &CrossPointSettings::textAntiAliasing},
+    {MA::TEXT_DARKNESS, StrId::STR_TEXT_DARKNESS, &CrossPointSettings::textDarkness, DARKNESS, nullptr, 3},
     {MA::RULED_LINES, StrId::STR_RULED_LINES, &CrossPointSettings::ruledLines, RULING, nullptr, 4},
     {MA::PUBLISHER_PAGES, StrId::STR_PUBLISHER_PAGE_NUMBERS, &CrossPointSettings::publisherPageNumbers},
     {MA::GUIDE_DOTS, StrId::STR_GUIDE_DOTS, &CrossPointSettings::guideReadingEnabled},
@@ -141,6 +143,7 @@ EpubReaderMenuActivity::Tab EpubReaderMenuActivity::tabForAction(MenuAction acti
     case MenuAction::WORD_SPACING:
     case MenuAction::CHARACTER_SPACING:
     case MenuAction::TEXT_AA:
+    case MenuAction::TEXT_DARKNESS:
     case MenuAction::RULED_LINES:
     case MenuAction::PUBLISHER_PAGES:
     case MenuAction::GUIDE_DOTS:

@@ -65,6 +65,8 @@ bool readLegacyLocked(void* raw) {
   static_assert(ReaderPreferences::PUBLISHER_PAGES_BIT == (1U << 23));
   static_assert(ReaderPreferences::RULED_LINES_BIT == (1U << 24));
   context.settings.preferences.ruledLines = preview.ruledLines;
+  static_assert(ReaderPreferences::TEXT_DARKNESS_BIT == (1U << 25));
+  context.settings.preferences.textDarkness = preview.textDarkness;
   context.settings.preferences.publisherPages = preview.publisherPages;
   context.settings.preferences.guideReading = preview.guideReading;
   context.settings.preferences.indexingMethod = preview.indexingMethod;
@@ -217,7 +219,8 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   const bool missingInterval = document["autoTurnSeconds"].isUnbound();
   const bool missingPublisherPages = document["overrides"]["publisherPageNumbers"].isUnbound();
   const bool missingRuling = document["overrides"]["ruledLines"].isUnbound();
-  if (writable && (missingFont || missingInterval || missingPublisherPages || missingRuling)) {
+  const bool missingDarkness = document["overrides"]["textDarkness"].isUnbound();
+  if (writable && (missingFont || missingInterval || missingPublisherPages || missingRuling || missingDarkness)) {
     BookReaderSettings old;
     const auto legacy = readLegacyBook(cachePath, bookPath, old);
     if (legacy == LegacyLoad::Failed) {
@@ -225,6 +228,7 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
       if (missingFont) deferredFields |= ReaderPreferences::DICTIONARY_FONT_BIT;
       deferIntervalImport = missingInterval;
       if (missingPublisherPages) deferredFields |= ReaderPreferences::PUBLISHER_PAGES_BIT;
+      if (missingDarkness) deferredFields |= ReaderPreferences::TEXT_DARKNESS_BIT;
       if (missingRuling) deferredFields |= ReaderPreferences::RULED_LINES_BIT;
     } else if (missingFont && (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT)) {
       memcpy(settings.preferences.dictionaryFont, old.preferences.dictionaryFont,
@@ -239,6 +243,10 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
     if (missingRuling && legacy == LegacyLoad::Loaded && (old.mask & ReaderPreferences::RULED_LINES_BIT)) {
       settings.preferences.ruledLines = old.preferences.ruledLines;
       settings.mask |= ReaderPreferences::RULED_LINES_BIT;
+    }
+    if (missingDarkness && legacy == LegacyLoad::Loaded && (old.mask & ReaderPreferences::TEXT_DARKNESS_BIT)) {
+      settings.preferences.textDarkness = old.preferences.textDarkness;
+      settings.mask |= ReaderPreferences::TEXT_DARKNESS_BIT;
     }
     if (missingInterval && legacy == LegacyLoad::Loaded) settings.autoTurnSeconds = old.autoTurnSeconds;
   }

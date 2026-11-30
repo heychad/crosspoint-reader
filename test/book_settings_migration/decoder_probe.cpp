@@ -29,6 +29,7 @@ int main() {
     if (!result.font[0]) std::cout << '-';
     for (const auto* byte = reinterpret_cast<const unsigned char*>(result.font); *byte; ++byte)
       std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(*byte);
-    std::cout << std::dec << ' ' << static_cast<unsigned>(result.ruledLines) << '\n';
+    std::cout << std::dec << ' ' << static_cast<unsigned>(result.ruledLines) << ' '
+              << static_cast<unsigned>(result.textDarkness) << '\n';
   }
 }

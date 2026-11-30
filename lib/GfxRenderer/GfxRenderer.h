@@ -69,6 +69,8 @@ class GfxRenderer {
   HalDisplay& display;
   RenderMode renderMode;
   mutable bool absoluteGrayPlanes = false;
+  static constexpr uint8_t NO_READER_TEXT = 0xff;
+  uint8_t readerTextDarkness = NO_READER_TEXT;
   bool ditherImagesInBw = false;
   Orientation orientation;
   bool fadingFix;
@@ -430,6 +432,22 @@ class GfxRenderer {
   void copyGrayscaleLsbBuffers() const;
   void copyGrayscaleMsbBuffers() const;
   void displayGrayBuffer() const;
+  // Limit antialiased glyph tones to book content for this grayscale pass.
+  class ReaderTextScope {
+   public:
+    ReaderTextScope(GfxRenderer& renderer, bool antialias, uint8_t level)
+        : renderer(renderer), previous(renderer.readerTextDarkness) {
+      renderer.readerTextDarkness = antialias ? (level <= 2 ? level : 0) : NO_READER_TEXT;
+    }
+    ~ReaderTextScope() { renderer.readerTextDarkness = previous; }
+    ReaderTextScope(const ReaderTextScope&) = delete;
+    ReaderTextScope& operator=(const ReaderTextScope&) = delete;
+
+   private:
+    GfxRenderer& renderer;
+    uint8_t previous;
+  };
+
   // Active input encoding, used when drawing monochrome overlays into planes.
   bool grayPlanesAreAbsolute() const { return absoluteGrayPlanes; }
   // B/W pass: draw 2-bit image pixels as a 2x2 ordered dither instead of

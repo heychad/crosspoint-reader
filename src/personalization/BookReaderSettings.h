@@ -19,7 +19,8 @@ struct ReaderPreferences {
   static constexpr uint32_t GUIDE_READING_BIT = DICTIONARY_FONT_BIT << 1U;
   static constexpr uint32_t PUBLISHER_PAGES_BIT = GUIDE_READING_BIT << 1U;
   static constexpr uint32_t RULED_LINES_BIT = PUBLISHER_PAGES_BIT << 1U;
-  static constexpr uint32_t ALL_FIELDS = (RULED_LINES_BIT << 1U) - 1U;
+  static constexpr uint32_t TEXT_DARKNESS_BIT = RULED_LINES_BIT << 1U;
+  static constexpr uint32_t ALL_FIELDS = (TEXT_DARKNESS_BIT << 1U) - 1U;
   std::array<uint8_t, FIELD_COUNT> values{};
   char font[32]{};
   char dictionary[32]{};
@@ -31,6 +32,7 @@ struct ReaderPreferences {
   uint8_t guideReading = 0;
   uint8_t publisherPages = 0;
   uint8_t ruledLines = 0;
+  uint8_t textDarkness = 0;
   uint8_t paragraphIndentMode = 0;
 
   static ReaderPreferences capture(const CrossPointSettings& settings);

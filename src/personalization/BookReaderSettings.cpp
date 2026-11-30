@@ -60,6 +60,7 @@ ReaderPreferences ReaderPreferences::capture(const CrossPointSettings& settings)
   result.dictionaryFontSize = settings.dictionaryFontPointSize;
   result.indexingMethod = settings.indexingMethod;
   result.ruledLines = settings.ruledLines;
+  result.textDarkness = settings.textDarkness;
   result.publisherPages = settings.publisherPageNumbers;
   result.guideReading = settings.guideReadingEnabled;
   result.verticalMargin = settings.screenMarginVertical;
@@ -79,6 +80,7 @@ void ReaderPreferences::apply(CrossPointSettings& settings, uint32_t mask) const
   }
   if (mask & INDEXING_BIT) settings.indexingMethod = indexingMethod;
   if (mask & RULED_LINES_BIT) settings.ruledLines = ruledLines;
+  if (mask & TEXT_DARKNESS_BIT) settings.textDarkness = textDarkness;
   if (mask & PUBLISHER_PAGES_BIT) settings.publisherPageNumbers = publisherPages;
   if (mask & GUIDE_READING_BIT) settings.guideReadingEnabled = guideReading;
   if (mask & VERTICAL_MARGIN_BIT) settings.screenMarginVertical = verticalMargin;
@@ -97,6 +99,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
   if (indexingMethod != other.indexingMethod) mask |= INDEXING_BIT;
   if (verticalMargin != other.verticalMargin) mask |= VERTICAL_MARGIN_BIT;
   if (ruledLines != other.ruledLines) mask |= RULED_LINES_BIT;
+  if (textDarkness != other.textDarkness) mask |= TEXT_DARKNESS_BIT;
   if (publisherPages != other.publisherPages) mask |= PUBLISHER_PAGES_BIT;
   if (guideReading != other.guideReading) mask |= GUIDE_READING_BIT;
   if (wordHoldAction != other.wordHoldAction) mask |= WORD_HOLD_BIT;
@@ -124,6 +127,12 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask, uint32_t deferre
       object["ruledLines"] = ruledLines;
     else
       object["ruledLines"] = nullptr;
+  }
+  if (!(deferredFields & TEXT_DARKNESS_BIT)) {
+    if (mask & TEXT_DARKNESS_BIT)
+      object["textDarkness"] = textDarkness;
+    else
+      object["textDarkness"] = nullptr;
   }
   object.remove("guideReadingEnabled");
   if (mask & GUIDE_READING_BIT) object["guideReadingEnabled"] = guideReading;
@@ -200,6 +209,12 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     if (!ruling.is<uint8_t>() || ruling.as<uint8_t>() > 3) return false;
     ruledLines = ruling.as<uint8_t>();
     mask |= RULED_LINES_BIT;
+  }
+  const auto darkness = object["textDarkness"];
+  if (!darkness.isNull()) {
+    if (!darkness.is<uint8_t>() || darkness.as<uint8_t>() > 2) return false;
+    textDarkness = darkness.as<uint8_t>();
+    mask |= TEXT_DARKNESS_BIT;
   }
   const auto publisher = object["publisherPageNumbers"];
   if (!publisher.isNull()) {

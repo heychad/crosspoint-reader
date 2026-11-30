@@ -3188,6 +3188,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     const bool redrawWholePage = absoluteImageGrayscale || BoardConfig::isEegoA4();
     if (redrawWholePage) drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
     if (absoluteImageGrayscale || needsTextGrayscale) {
+      const GfxRenderer::ReaderTextScope textInk(renderer, needsTextGrayscale, SETTINGS.textDarkness);
       page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     } else {
       page->renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
@@ -3707,7 +3708,9 @@ void EpubReaderActivity::renderStatusBar() {
 namespace {
 constexpr StrId kTextRowNames[] = {
     StrId::STR_FONT,          StrId::STR_FONT_SIZE,  StrId::STR_LINE_SPACING,           StrId::STR_PARA_ALIGNMENT,
-    StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS, StrId::STR_PUBLISHER_PAGE_NUMBERS, StrId::STR_RULED_LINES};
+    StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS, StrId::STR_PUBLISHER_PAGE_NUMBERS, StrId::STR_RULED_LINES,
+    StrId::STR_TEXT_DARKNESS};
+constexpr StrId kDarknessLevels[] = {StrId::STR_NORMAL, StrId::STR_DARK, StrId::STR_DARKER};
 constexpr StrId kRulingShades[] = {StrId::STR_STATE_OFF, StrId::STR_LIGHT, StrId::STR_MEDIUM, StrId::STR_DARK};
 constexpr StrId kAlignIds[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                StrId::STR_BOOK_S_STYLE};
@@ -3749,6 +3752,8 @@ std::string EpubReaderActivity::textRowValue(int row) const {
     }
     case 3:
       return I18N.get(kAlignIds[SETTINGS.paragraphAlignment % CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT]);
+    case 8:
+      return I18N.get(kDarknessLevels[SETTINGS.textDarkness <= 2 ? SETTINGS.textDarkness : 0]);
     case 7:
       return I18N.get(kRulingShades[SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0]);
     default:
@@ -3814,6 +3819,15 @@ void EpubReaderActivity::showTextRowPopup(const int row) {
       });
       return;
     }
+    case 8:
+      overlayPopup.show(StrId::STR_TEXT_DARKNESS, kDarknessLevels, static_cast<int>(std::size(kDarknessLevels)),
+                        SETTINGS.textDarkness <= 2 ? SETTINGS.textDarkness : 0, [this](int idx) {
+                          SETTINGS.textDarkness = static_cast<uint8_t>(idx);
+                          saveBookReaderSettings();
+                          discardOverlayPage();
+                          requestUpdate();
+                        });
+      break;
     case 7:
       overlayPopup.show(StrId::STR_RULED_LINES, kRulingShades, static_cast<int>(std::size(kRulingShades)),
                         SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0, [this](int idx) {

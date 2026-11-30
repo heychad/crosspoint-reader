@@ -2416,10 +2416,11 @@ TEST_F(BookSettings, LegacyDictionaryFontVersionsUseOriginalBookPathAndOwnedFiel
   }
 }
 
-TEST_F(BookSettings, RuledLinesRetryLegacyImportAndPreserveNativeOffAndInheritance) {
+TEST_F(BookSettings, InkSettingsRetryLegacyImportAndPreserveNativeZeroAndInheritance) {
   auto record = crossInkV10();
   record[0] = 16;
   record[record.size() - 1] = 1;
+  record[record.size() - 2] |= 0x40;  // Bit 22 owns text darkness.
   for (char value : {1, 5, 0, 2, 1, 3}) record.push_back(value);
   const std::string path = std::string(CACHE) + "/reader_settings.bin";
   put(path, record);
@@ -2429,29 +2430,40 @@ TEST_F(BookSettings, RuledLinesRetryLegacyImportAndPreserveNativeOffAndInheritan
   BookReaderSettings book;
   ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
   ASSERT_EQ(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  ASSERT_EQ(book.mask & ReaderPreferences::TEXT_DARKNESS_BIT, 0u);
   book.safeMode = true;
   ASSERT_TRUE(store.save(book));
   ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
   ASSERT_NE(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  ASSERT_NE(book.mask & ReaderPreferences::TEXT_DARKNESS_BIT, 0u);
   EXPECT_EQ(book.preferences.ruledLines, 3);
+  EXPECT_EQ(book.preferences.textDarkness, 2);
   CrossPointSettings global;
   global.ruledLines = 2;
+  global.textDarkness = 1;
   BookReaderSettingsScope scope;
   scope.begin(global, book);
   EXPECT_EQ(global.ruledLines, 3);
+  EXPECT_EQ(global.textDarkness, 2);
   global.ruledLines = 0;
+  global.textDarkness = 0;
   ASSERT_TRUE(store.save(scope.capture(global)));
   JsonDocument document;
   scope.writeGlobal(document.to<JsonObject>());
   EXPECT_EQ(document["ruledLines"].as<int>(), 2);
+  EXPECT_EQ(document["textDarkness"].as<int>(), 1);
   scope.end(global);
   EXPECT_EQ(global.ruledLines, 2);
+  EXPECT_EQ(global.textDarkness, 1);
   ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
   EXPECT_NE(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  EXPECT_NE(book.mask & ReaderPreferences::TEXT_DARKNESS_BIT, 0u);
   EXPECT_EQ(book.preferences.ruledLines, 0);
+  EXPECT_EQ(book.preferences.textDarkness, 0);
   ASSERT_TRUE(store.save({}, true));
   ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
   EXPECT_EQ(book.mask & ReaderPreferences::RULED_LINES_BIT, 0u);
+  EXPECT_EQ(book.mask & ReaderPreferences::TEXT_DARKNESS_BIT, 0u);
   std::string original;
   ASSERT_TRUE(Storage.readFileToString("TEST", path, 256, original));
   EXPECT_EQ(original, record);

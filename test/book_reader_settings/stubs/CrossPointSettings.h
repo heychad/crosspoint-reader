@@ -27,6 +27,7 @@ class CrossPointSettings {
   uint8_t focusReadingEnabled = 0;
   uint8_t publisherPageNumbers = 0;
   uint8_t ruledLines = 0;
+  uint8_t textDarkness = 0;
   uint8_t guideReadingEnabled = 0;
   char sdFontFamilyName[32]{};
   char dictionarySdFontFamilyName[64]{};

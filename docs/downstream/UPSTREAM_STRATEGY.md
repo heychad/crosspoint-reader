@@ -104,8 +104,9 @@ and checks the completed file before retiring the old destination. The
 targeted reviews and FAT/exFAT fault checks passed for test65. Device checks
 remain. The source check flagged five changed settings files.
 RC3 adds the catalog keys `ruledLines`, `textDarkness`, and
-`twoToneTextAA`. Ruled-line shades and their per-book imports are built. Centered rows and
-text darkness remain open. Two-tone antialiasing belongs to RC3's
+`twoToneTextAA`. The fork supports centered ruled rows, ruled-line shades, and antialiased
+EPUB text darkness, including per-book shade and darkness imports. Hardware
+checks for pagination and the three text-darkness levels remain open. Two-tone antialiasing belongs to RC3's
 EEGO display work. The 157-key settings inventory still covers RC2.
 
 The fork adapts [RC3's XTC bit-depth fix](https://github.com/uxjulia/CrossInk/commit/810cf78437995967f16b7895c382b16322b5d7bb).
@@ -258,6 +259,6 @@ checks each version's size and override-mask boundaries.
 CrossInk `v2.0.0-rc3` (`0b939f41ec22`) writes version 16. Versions 14–16
 append text darkness, two-tone antialiasing, and ruled lines in order. The
 reader validates their ranges and reads the compatible owned settings from
-the same record. The preview maps the owned ruled-line shade and lists text
-darkness and two-tone antialiasing as unmapped. Existing native preferences
+the same record. The preview maps owned ruled-line shades and text darkness. It lists
+two-tone antialiasing as unmapped. Existing native preferences
 take precedence, and the CrossInk file stays intact.

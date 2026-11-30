@@ -18,6 +18,7 @@ struct BookSettingsPreview {
   uint8_t wordHoldAction = 0;
   uint8_t publisherPages = 0;
   uint8_t ruledLines = 0;
+  uint8_t textDarkness = 0;
   uint8_t guideReading = 0;
   uint8_t paragraphIndentMode = 0;
   uint8_t version = 0;

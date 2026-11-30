@@ -45,14 +45,15 @@ identifies conflicts.
 An existing native file takes precedence as a whole; the tool does not propose
 a patch or apply a migration. Versions 14–16 add text darkness, two-tone
 antialiasing, and ruled lines. The preview lists these values when the book
-owns them. The reader imports an owned ruled-line shade from versions 16 and
-17. A native Off override wins over the legacy shade. Resetting the book to
+owns them. The reader imports an owned text-darkness level from versions 14–17 and an
+owned ruled-line shade from versions 16–17. Native overrides, including
+Normal text and Off for ruling, take precedence. Resetting the book to
 defaults records inheritance and leaves the legacy file intact. If the card
 read fails, saving another setting preserves the chance to retry on reopen.
 
 ## Resource budget
 
-Each preference snapshot is 82 bytes; the scope is 176 bytes, including its two snapshots, masks, Safe Mode flag, and two underlying values. A complete book setting is 92 bytes. The reader store adds two path strings and a Boolean. No task, framebuffer, or per-page allocation is added. JSON parsing and serialization allocate only during cold settings/file operations. Input and output use checked fixed-size buffers of at most 4097 bytes. JSON nodes coexist with the input buffer during parsing and with the output buffer during save. Exact allocator overhead and runtime stack/heap headroom still require device measurement. The byte verification uses a 64-byte stack buffer. The menu adds one row to the existing reserved list.
+On the X4 Pro, each preference snapshot uses 152 bytes. The scope uses 316 bytes, including its two snapshots and Safe Mode state. A complete book setting uses 160 bytes. The reader store adds two path strings and a Boolean. No task, framebuffer, or per-page allocation is added. JSON parsing and serialization allocate only during cold settings/file operations. Input and output use checked fixed-size buffers of at most 4097 bytes. JSON nodes coexist with the input buffer during parsing and with the output buffer during save. Exact allocator overhead and runtime stack/heap headroom still require device measurement. The byte verification uses a 64-byte stack buffer. The menu adds one row to the existing reserved list.
 
 ## Hardware checks
 

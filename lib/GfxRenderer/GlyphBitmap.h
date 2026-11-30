@@ -98,10 +98,35 @@ __attribute__((always_inline)) inline void writeInk(uint8_t* buffer, int destina
     buffer[destination >> 3] |= mask;
 }
 
-// Keep pixel writes inline when decoding a group of four pixels.
-__attribute__((always_inline)) inline void paint(uint8_t* buffer, int destination, uint8_t ink, uint8_t levels,
-                                                 bool clearBits) {
-  if ((levels & (1u << ink)) != 0) writeInk(buffer, destination, clearBits);
+struct InkMasks {
+  uint8_t write;
+  uint8_t clear;
+};
+
+// Each bit selects one of the four glyph coverages. Compute the masks once
+// per glyph so darkness adds no per-pixel branches or framebuffer passes.
+constexpr InkMasks inkMasks(bool twoBit, Plane plane, bool black, bool absolute, uint8_t darkness) {
+  if (!twoBit || plane == Plane::BW) {
+    const uint8_t write = twoBit ? 0x0e : 0x02;
+    return {write, static_cast<uint8_t>(black ? write : 0)};
+  }
+  const bool msb = plane == Plane::GrayMSB;
+  InkMasks masks{static_cast<uint8_t>(absolute ? 0x0e : msb ? 0x06 : 0x04), 0};
+  if (absolute) masks.clear = msb ? (black ? 0x0c : 0x02) : (black ? 0x0a : 0x04);
+  if (darkness != 1 && darkness != 2) return masks;
+
+  InkMasks mapped{};
+  for (int ink = 1; ink <= 3; ++ink) {
+    const int shade = ink == 1 ? 2 : ink == 2 && darkness == 2 ? 3 : ink;
+    if (masks.write & (1U << shade)) mapped.write |= 1U << ink;
+    if (masks.clear & (1U << shade)) mapped.clear |= 1U << ink;
+  }
+  return mapped;
+}
+
+__attribute__((always_inline)) inline void paint(uint8_t* buffer, int destination, uint8_t ink, InkMasks masks) {
+  const unsigned bit = 1U << ink;
+  if (masks.write & bit) writeInk(buffer, destination, masks.clear & bit);
 }
 
 // Paint a packed glyph into target.
@@ -116,14 +141,8 @@ __attribute__((always_inline)) inline void paint(uint8_t* buffer, int destinatio
 //   every plane.
 // Clipping happens before pixel decoding, so fully hidden glyphs cost nothing.
 inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plane plane, bool state,
-                 const Target& target, Clip clip) {
-  // Bit n of levels set means source value n is painted.
-  uint8_t levels = 0x02;
-  bool clearBits = state;
-  if (twoBit) {
-    levels = plane == Plane::BW ? 0x0e : plane == Plane::GrayMSB ? 0x06 : 0x04;
-    if (plane != Plane::BW) clearBits = false;
-  }
+                 const Target& target, Clip clip, bool absolute = false, uint8_t darkness = 0) {
+  const InkMasks masks = inkMasks(twoBit, plane, state, absolute, darkness);
 
   // Intersect with the glyph bounds, then with the panel width and the
   // buffered row band.
@@ -146,17 +165,17 @@ inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plan
     if (twoBit) {
       // Rows are bit-contiguous, not byte-padded. Align after any clipped prefix.
       while (remaining && (source & 3)) {
-        paint(target.buffer, destination, (bitmap[source >> 2] >> (6 - (source & 3) * 2)) & 3, levels, clearBits);
+        paint(target.buffer, destination, (bitmap[source >> 2] >> (6 - (source & 3) * 2)) & 3, masks);
         ++source;
         destination += stepX;
         --remaining;
       }
       while (remaining >= 4) {
         const uint8_t packed = bitmap[source >> 2];
-        paint(target.buffer, destination, packed >> 6, levels, clearBits);
-        paint(target.buffer, destination + stepX, (packed >> 4) & 3, levels, clearBits);
-        paint(target.buffer, destination + 2 * stepX, (packed >> 2) & 3, levels, clearBits);
-        paint(target.buffer, destination + 3 * stepX, packed & 3, levels, clearBits);
+        paint(target.buffer, destination, packed >> 6, masks);
+        paint(target.buffer, destination + stepX, (packed >> 4) & 3, masks);
+        paint(target.buffer, destination + 2 * stepX, (packed >> 2) & 3, masks);
+        paint(target.buffer, destination + 3 * stepX, packed & 3, masks);
         source += 4;
         destination += 4 * stepX;
         remaining -= 4;
@@ -166,7 +185,7 @@ inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plan
     while (remaining--) {
       const uint8_t ink = twoBit ? ((bitmap[source >> 2] >> (6 - (source & 3) * 2)) & 3)
                                  : ((bitmap[source >> 3] >> (7 - (source & 7))) & 1);
-      paint(target.buffer, destination, ink, levels, clearBits);
+      paint(target.buffer, destination, ink, masks);
       ++source;
       destination += stepX;
     }

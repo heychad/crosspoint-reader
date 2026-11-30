@@ -96,10 +96,11 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   uint8_t imageGrayscale = 1, characterSpacing = 5;
   if (result.version >= 11 && (!in.byte(imageGrayscale) || imageGrayscale > 1)) return false;
   if (result.version >= 12 && (!in.byte(characterSpacing) || characterSpacing > 10)) return false;
-  uint8_t ruledLines = 0;
+  uint8_t ruledLines = 0, textDarkness = 0;
   for (uint8_t version = FIRST_TRAILER_VERSION; version <= std::min(result.version, LAST_TRAILER_VERSION); ++version) {
     uint8_t value;
     if (!in.byte(value) || value > TRAILER_MAX[version - FIRST_TRAILER_VERSION]) return false;
+    if (version == 14) textDarkness = value;
     if (version == 16) ruledLines = value;
   }
   if (result.version >= WORD_HOLD_VERSION) {
@@ -116,6 +117,11 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   if (result.version < 3) mask &= ~(1UL << 3);
   if (result.version < 4) mask &= ~(1UL << 17);
   result.unmappedMask = mask;
+  if (mask & (1UL << 22)) {
+    result.textDarkness = textDarkness;
+    result.nativeMask |= 1UL << 25;
+    result.unmappedMask &= ~(1UL << 22);
+  }
   if (mask & (1UL << 24)) {
     result.ruledLines = ruledLines;
     result.nativeMask |= 1UL << 24;

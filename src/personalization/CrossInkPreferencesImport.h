@@ -31,6 +31,7 @@ inline bool stagePreferences(JsonVariantConst legacy, JsonDocument& proposed, bo
       {"publisherPageNumbers", 0, 1},
       {"guideReadingEnabled", 0, 1},
       {"ruledLines", 0, 3},
+      {"textDarkness", 0, 2},
       {"focusReadingEnabled", 0, 1},
       {"hyphenationEnabled", 0, 1},
       {"extraParagraphSpacing", 0, 1},

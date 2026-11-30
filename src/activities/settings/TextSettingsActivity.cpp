@@ -38,7 +38,8 @@ constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING,
                                         StrId::STR_PUBLISHER_PAGE_NUMBERS,
                                         StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
-                                        StrId::STR_TEXT_AA_NO_PREVIEW};
+                                        StrId::STR_TEXT_AA_NO_PREVIEW,
+                                        StrId::STR_TEXT_DARKNESS};
 constexpr StrId INDENT_STYLE_IDS[] = {StrId::STR_FIXED_SPACES, StrId::STR_BOOK_S_STYLE, StrId::STR_FORCE_INDENT};
 
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
@@ -263,6 +264,9 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
     if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::RuledLines)) {
       constexpr StrId shades[] = {StrId::STR_STATE_OFF, StrId::STR_LIGHT, StrId::STR_MEDIUM, StrId::STR_DARK};
       rowItems_[i].value = I18N.get(shades[SETTINGS.ruledLines <= 3 ? SETTINGS.ruledLines : 0]);
+    } else if (tab_ == Tab::Style && i == static_cast<int>(StyleRow::TextDarkness)) {
+      constexpr StrId levels[] = {StrId::STR_NORMAL, StrId::STR_DARK, StrId::STR_DARKER};
+      rowItems_[i].value = I18N.get(levels[SETTINGS.textDarkness <= 2 ? SETTINGS.textDarkness : 0]);
     } else if (tab_ == Tab::Style) {
       GUI.setCheckboxRow(rowItems_[i], styleRowChecked(i));
     } else if (tab_ == Tab::Layout && i == static_cast<int>(LayoutRow::ParaSpacing)) {
@@ -565,6 +569,9 @@ void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::PublisherPages:
       SETTINGS.publisherPageNumbers = !SETTINGS.publisherPageNumbers;
+      break;
+    case StyleRow::TextDarkness:
+      SETTINGS.textDarkness = (SETTINGS.textDarkness + 1) % 3;
       break;
     case StyleRow::RuledLines:
       SETTINGS.ruledLines = (SETTINGS.ruledLines + 1) % 4;

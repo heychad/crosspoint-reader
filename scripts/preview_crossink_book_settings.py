@@ -32,6 +32,7 @@ COMPATIBLE = {
     'publisherPageNumbers': ('publisherPageNumbers', 0, 1),
     'guideReadingEnabled': ('guideReadingEnabled', 0, 1),
     'ruledLines': ('ruledLines', 0, 3),
+    'textDarkness': ('textDarkness', 0, 2),
     'indexingMethod': ('indexingMethod', 0, 1),
     'wordHoldAction': ('wordHoldAction', 0, 2),
 }

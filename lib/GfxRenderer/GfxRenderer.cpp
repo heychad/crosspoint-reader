@@ -499,6 +499,10 @@ void GfxRenderer::renderCharScaled(const EpdFontFamily& fontFamily, const uint32
   const bool halving = scaleNum * 2 == scaleDen;
   const bool is2Bit = fontData->is2Bit;
 
+  const bool shadeInk = is2Bit && renderMode != BW && readerTextDarkness != NO_READER_TEXT;
+  const auto plane = renderMode == GRAYSCALE_MSB ? glyphBitmap::Plane::GrayMSB : glyphBitmap::Plane::GrayLSB;
+  const auto masks = glyphBitmap::inkMasks(true, plane, pixelState, absoluteGrayPlanes, readerTextDarkness);
+
   // Raw sample value: 1-bit fonts read 0 or 3, 2-bit fonts 0 (white) .. 3 (black).
   const auto sample = [&](const int pos) -> uint8_t {
     if (is2Bit) return (bitmap[pos >> 2] >> ((3 - (pos & 3)) * 2)) & 0x3;
@@ -527,7 +531,12 @@ void GfxRenderer::renderCharScaled(const EpdFontFamily& fontFamily, const uint32
       }
       const bool ink = halving ? (is2Bit ? (maxRaw >= 2 || coverage >= 2) : maxRaw != 0)
                                : samples > 0 && coverage * 2 >= samples * 3;
-      if (ink) glyphBitmap::writeInk(target.buffer, destination, pixelState);
+      if (ink) {
+        if (shadeInk)
+          glyphBitmap::paint(target.buffer, destination, maxRaw, masks);
+        else
+          glyphBitmap::writeInk(target.buffer, destination, pixelState);
+      }
     }
   }
 }
@@ -536,7 +545,6 @@ template <TextRotation rotation = TextRotation::None>
 static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode renderMode,
                            const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
                            const bool pixelState, const EpdFontFamily::Style style) {
-  if (renderer.grayPlanesAreAbsolute()) renderMode = GfxRenderer::BW;
   EpdGlyph solidFallback;
   const EpdGlyph* glyph = fontFamily.getGlyphMetrics(cp, solidFallback, style);
   if (!glyph) {
@@ -617,10 +625,12 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
   glyphBitmap::Clip clip{0, 0, width, height};
   glyphBitmap::clipToRect(frame, clipLeft_, clipTop_, clipRight_, clipBottom_, clip);
 
-  const glyphBitmap::Plane plane = mode == BW              ? glyphBitmap::Plane::BW
+  const bool solid = mode == BW || (absoluteGrayPlanes && readerTextDarkness == NO_READER_TEXT);
+  const glyphBitmap::Plane plane = solid                   ? glyphBitmap::Plane::BW
                                    : mode == GRAYSCALE_MSB ? glyphBitmap::Plane::GrayMSB
                                                            : glyphBitmap::Plane::GrayLSB;
-  glyphBitmap::draw(bitmap, width, height, twoBit, plane, state, glyphTarget(frame), clip);
+  glyphBitmap::draw(bitmap, width, height, twoBit, plane, state, glyphTarget(frame), clip, absoluteGrayPlanes,
+                    readerTextDarkness);
 }
 
 bool GfxRenderer::isPixelBlack(const int x, const int y) const {
