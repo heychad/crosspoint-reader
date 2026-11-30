@@ -22,7 +22,11 @@ int main(int argc,char** argv){
  assert(imported.slots[2]==ReaderBarItem::TimeLeftChapter && target["unrelated"].as<int>()==42);
  assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==crossinkimport::BarResult::Unchanged);
  source["readerStatusBars"]["bottom"]["slots"][0]=6;
- assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==crossinkimport::BarResult::Unsupported);
+ assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==crossinkimport::BarResult::Imported);
+ ReaderBar importedBottom;assert(readReaderBar(target["readerBarsV1"]["bottom"],importedBottom));
+ assert(importedBottom.slots[0]==ReaderBarItem::StablePages);
+ source["readerStatusBars"]["bottom"]["slots"][0]=12;
+ assert(crossinkimport::stageBars(source.as<JsonVariantConst>(),target)==crossinkimport::BarResult::Invalid);
  assert(readReaderBar(target["readerBarsV1"]["top"],imported) && imported.slots[2]==ReaderBarItem::TimeLeftChapter);
  auto bottom=source["readerStatusBars"]["bottom"];
  bottom["slots"][0]=0;

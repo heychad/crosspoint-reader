@@ -6,7 +6,7 @@ import tempfile
 root=Path(__file__).resolve().parents[2]
 source=(root/'src/activities/reader/EpubReaderActivity.cpp').read_text()
 start=source.index('    if (wantsSectionTime && section')
-end=source.index('\n    readerbars::draw(',start)
+end=source.index(';',start)+1
 body=source[start:end]
 code=r'''
 #include <cassert>
