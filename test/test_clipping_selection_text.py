@@ -581,6 +581,29 @@ int main() {
   expect(activity, 0, 1, "one two");
   activity.words[1].startOffset = activity.words[1].endOffset = UINT32_MAX;
   expect(activity, 0, 1, "one two");
+  // In older pages without source coordinates, tracked style runs stay joined
+  // and whitespace remains visible on either side in reading order.
+  for (bool rtl : {false, true}) {
+    auto& a = activity.words[0];
+    auto& b = activity.words[1];
+    a.text = "sty"; b.text = "led";
+    a.pageWordIndex = rtl ? 1 : 0; b.pageWordIndex = rtl ? 0 : 1;
+    a.characterSpacing = b.characterSpacing = 2;
+    a.width = b.width = 20;
+    a.x = rtl ? 24 : 0; b.x = rtl ? 0 : 24;
+    expect(activity, 0, 1, "styled");
+    b.x += rtl ? -1 : 1;
+    expect(activity, 0, 1, "sty led");
+    b.x += rtl ? 1 : -1;
+    b.pageWordIndex = 9;
+    expect(activity, 0, 1, "sty led");
+    b.pageWordIndex = rtl ? 0 : 1;
+    ++b.row;
+    expect(activity, 0, 1, "sty led");
+    a.text = "sty-"; a.discretionaryHyphen = true;
+    expect(activity, 0, 1, "styled");
+    a.discretionaryHyphen = false; --b.row;
+  }
   activity.words[0].text = "discre-";
   activity.words[0].startOffset = 0;
   activity.words[0].endOffset = 6;

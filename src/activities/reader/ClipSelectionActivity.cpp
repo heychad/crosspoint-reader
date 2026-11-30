@@ -395,12 +395,18 @@ bool ClipSelectionActivity::buildSelectedText(const int first, const int last, s
     if (i > 0) {
       const WordBox& previous = words[order[i - 1]];
       const bool sourceKnown = previous.endOffset != UINT32_MAX && current.startOffset != UINT32_MAX;
-      const bool separated = sourceKnown ? current.startOffset > previous.endOffset
-                                         : current.row != previous.row || current.x > previous.x + previous.width + 2;
       if (current.paragraphStart) {
         separator = '\n';
-      } else if (separated) {
-        separator = ' ';
+      } else if (sourceKnown) {
+        if (current.startOffset > previous.endOffset) separator = ' ';
+      } else if (!previous.discretionaryHyphen) {
+        // Some cached words lack source offsets. Account for tracking between
+        // adjacent style fragments and compare the visual gap in either direction.
+        const bool adjacent = std::abs(int(current.pageWordIndex) - int(previous.pageWordIndex)) == 1;
+        const int tolerance = 2 + (adjacent ? std::max<int>(0, current.characterSpacing) : 0);
+        const int gap = std::max(current.x - previous.x - previous.width, previous.x - current.x - current.width);
+        if (current.pageOffset != previous.pageOffset || current.row != previous.row || gap > tolerance)
+          separator = ' ';
       }
     }
     if (!clippingText::append(text, word, separator, CLIPPING_TEXT_MAX, current.discretionaryHyphen)) {
@@ -509,13 +515,7 @@ void ClipSelectionActivity::loop() {
         confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
         return;
       }
-      const int first = std::min(rangeStart, selected);
-      const int last = std::max(rangeStart, selected);
-      const bool onStart = words[first].pageOffset == currentPageOffset &&
-                           selectionGeometry::contains(handleRect(first, true), touchX, touchY);
-      const bool onEnd = words[last].pageOffset == currentPageOffset &&
-                         selectionGeometry::contains(handleRect(last, false), touchX, touchY);
-      if (!onStart && !onEnd && !selectionContains(touchX, touchY)) cancel();
+      if (handleEndpointAt(touchX, touchY) < 0 && !selectionContains(touchX, touchY)) cancel();
     } else {
       const int hit = wordAt(touchX, touchY);
       if (hit < 0) {
@@ -574,13 +574,9 @@ void ClipSelectionActivity::loop() {
     if (rangeStart >= 0) {
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
-      for (int endpoint = 0; endpoint < 2; ++endpoint) {
+      const int endpoint = handleEndpointAt(touchX, touchY);
+      if (endpoint >= 0) {
         const int index = endpoint == 0 ? first : last;
-        if (words[index].pageOffset != currentPageOffset) continue;
-        const Rect handle = handleRect(index, endpoint == 0);
-        if (touchX < handle.x || touchX >= handle.x + handle.width || touchY < handle.y ||
-            touchY >= handle.y + handle.height)
-          continue;
         selected = index;
         rangeStart = endpoint == 0 ? last : first;
         dragOffsetX = words[index].x + words[index].width / 2 - touchX;
@@ -590,7 +586,6 @@ void ClipSelectionActivity::loop() {
         touchDragStartX = touchX;
         touchDragStartY = touchY;
         touchDragPageEndIndex = -1;
-        return;
       }
       return;
     }
@@ -670,6 +665,35 @@ Rect ClipSelectionActivity::handleRect(const int index, const bool start) const 
   const int edge = left ? word.x : word.x + word.width;
   return Rect{std::clamp(edge - (left ? size : 0), safe.x, safe.x + safe.width - size),
               std::clamp(word.y + textOffset() + word.height, safe.y, safe.y + safe.height - size), size, size};
+}
+
+// CrossInk stable uses 72-pixel fingertip targets. Score hits against the
+// visible handles so short words and screen-edge clamping remain draggable.
+int ClipSelectionActivity::handleEndpointAt(const int x, const int y) const {
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  if (!selectionGeometry::contains(safe, x, y)) return -1;
+
+  int winner = -1;
+  int bestDistance = INT_MAX;
+  for (int endpoint = 0; endpoint < 2; ++endpoint) {
+    const int index = endpoint == 0 ? std::min(rangeStart, selected) : std::max(rangeStart, selected);
+    if (words[index].pageOffset != currentPageOffset) continue;
+    const Rect handle = handleRect(index, endpoint == 0);
+    const int width = std::max(72, handle.width);
+    const int height = std::max(72, handle.height);
+    const Rect hit{handle.x - (width - handle.width) / 2, handle.y - (height - handle.height) / 2, width, height};
+    if (!selectionGeometry::contains(hit, x, y)) continue;
+    const int dx = x - std::clamp(x, handle.x, handle.x + handle.width - 1);
+    const int dy = y - std::clamp(y, handle.y, handle.y + handle.height - 1);
+    const int distance = dx * dx + dy * dy;
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      winner = endpoint;
+    }
+  }
+  // The invisible padding must not take a press intended for a visible action.
+  if (winner >= 0 && bestDistance > 0 && actionAt(x, y) >= 0) return -1;
+  return winner;
 }
 
 int ClipSelectionActivity::selectionTop() const {

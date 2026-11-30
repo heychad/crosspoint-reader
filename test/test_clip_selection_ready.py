@@ -36,15 +36,23 @@ struct FontCache{struct Scope{void endScanAndPrewarm(){}};Scope createPrewarmSco
 struct Renderer{FontCache fonts;int getLineHeight(int id){assert(depth==1&&id==2);return 18;}
  void clearScreen(){}auto getClipRect(){return std::array<int,4>{0,0,480,800};}
  void setClipRect(int,int,int,int){}FontCache*getFontCacheManager(){++fontReads;return &fonts;}
+ void getOrientedViewableTRBL(int*t,int*r,int*b,int*l){*t=0;*r=4;*b=0;*l=0;}
  int getScreenWidth(){return 480;}void displayBuffer(){}};
-struct{char dictionaryName[2]{};int getReaderFontId(){assert(depth==1);return 2;}}SETTINGS;
+struct{char dictionaryName[2]{};uint8_t ruledLines=0;int screenMargin=6;float getReaderLineCompression(){return 1.0f;}int getReaderFontId(){assert(depth==1);return 2;}}SETTINGS;
 struct DictionaryRegistry{static bool resolveBasePath(const char*,std::string&){return true;}};
 struct Input{bool hasTouch(){return true;}struct Labels{const char*btn1="",*btn2="",*btn3="",*btn4="";};
  template<class...T>Labels mapLabels(T...){return{};}};
 struct Theme{static Theme&getInstance(){static Theme t;return t;}Rect getScreenSafeArea(Renderer&,bool,bool){return{};}
  void drawButtonHints(Renderer&,const char*,const char*,const char*,const char*){}}GUI;
 using UITheme=Theme;
-struct Page{void render(Renderer&,int id,int,int){assert(depth==1&&id==2);++painted;}};
+struct Page{
+ int ruledPaints=0;
+ void render(Renderer&,int id,int,int){assert(depth==1&&id==2);++painted;}
+ void renderWithRuling(Renderer&,int id,int left,int top,int right,int bottom,float compression,uint8_t shade){
+  assert(depth==1 && id==2 && left==6 && top==12 && right==470 && bottom==800 && compression==1.0f && shade==3);
+  ++ruledPaints;++painted;
+ }
+};
 struct Popup{bool active=false;int paints=0;template<class...T>void show(T...){active=true;}
  bool processRender(Renderer&,Input&){if(active){++paints;return true;}return false;}};
 struct ClipSelectionActivity:Activity{
@@ -76,9 +84,14 @@ int main(){
  {std::lock_guard<std::mutex>l(initMutex);finishInit=true;}changed.notify_all();init.join();queued.join();
  assert(fresh.renderReady&&painted==2&&fontReads==1);
  ClipSelectionActivity failed;failed.extractOk=false;failed.onEnter();paint(failed);assert(failed.cancelled&&painted==2);
- ClipSelectionActivity lookup;lookup.mode=ClipSelectionActivity::Mode::DefinitionLookup;lookup.extractOk=false;
+ ClipSelectionActivity lookup;lookup.mode=ClipSelectionActivity::Mode::DefinitionLookup;lookup.fontId=2;lookup.extractOk=false;
  lookup.onEnter();paint(lookup);assert(lookup.actionPopup.paints==1&&painted==2);
  lookup.actionPopup.active=false;paint(lookup);assert(painted==2);
+ SETTINGS.ruledLines=3;fresh.marginLeft=6;fresh.marginTop=12;paint(fresh);
+ assert(painted==4 && fresh.page.ruledPaints==1);
+ ClipSelectionActivity definition;definition.mode=ClipSelectionActivity::Mode::DefinitionLookup;
+ definition.fontId=2;definition.onEnter();paint(definition);
+ assert(painted==6 && definition.page.ruledPaints==0);
 }
 '''
 with tempfile.TemporaryDirectory() as directory:

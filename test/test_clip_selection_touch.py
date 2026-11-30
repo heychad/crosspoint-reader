@@ -37,6 +37,7 @@ methods = [
     "void ClipSelectionActivity::loop(",
     "bool ClipSelectionActivity::handleButtons(",
     "Rect ClipSelectionActivity::handleRect(",
+    "int ClipSelectionActivity::handleEndpointAt(",
     "int ClipSelectionActivity::textOffset(",
     "int ClipSelectionActivity::textXOffset(",
     "void ClipSelectionActivity::drawSelection(",
@@ -124,7 +125,7 @@ struct ClipSelectionActivity {
  bool selectionContains(int,int)const;int nextPageStartIndexForTouchDrag()const;
  bool isWithinCurrentPageEndDwellSlop(int,int)const;
  void moveVertical(int);void selectIndex(int);void moveToPage(int);void loop();bool handleButtons(uint8_t);
- Rect handleRect(int,bool)const;int textOffset()const;int textXOffset()const;void drawSelection()const;
+ Rect handleRect(int,bool)const;int handleEndpointAt(int,int)const;int textOffset()const;int textXOffset()const;void drawSelection()const;
  void ditherGapBetween(const WordBox&,const WordBox&,int,int)const;
  void populate(int width,int height){
   renderer.width=width;renderer.height=height;
@@ -200,6 +201,35 @@ int main(){
   const auto firstHandle=overlap.handleRect(0,true);
   overlap.frame(firstHandle.x+12,firstHandle.y+12,true,true);
   assert(overlap.touchDragSelecting && overlap.confirmations==0);
+  // A short Hebrew or Latin selection has overlapping targets. Pick the closest
+  // visible endpoint, even when both are within fingertip range.
+  for(bool rtl : {false,true}){
+   ClipSelectionActivity small;small.populate(dimensions.first,dimensions.second);
+   small.rangeStart=0;small.selected=1;
+   small.words[0].isRtl=small.words[1].isRtl=rtl;
+   small.words[0].x=rtl?115:100;small.words[1].x=rtl?100:115;
+   small.words[0].width=small.words[1].width=5;
+   for(int endpoint : {0,1}){
+    const Rect ink=small.handleRect(endpoint,endpoint==0);
+    const int x=ink.x+ink.width/2, y=ink.y-8;
+    assert(small.handleEndpointAt(x,y)==endpoint);
+    small.frame(x,y,true,true);assert(small.touchDragSelecting&&small.selected==endpoint);
+    small.frame(x,y);small.rangeStart=0;small.selected=1;
+    assert(small.handleEndpointAt(x,ink.y-25)==-1);
+   }
+   // The same two points hit both padded rectangles and favor opposite ends.
+   const int y=small.handleRect(0,true).y+12;
+   assert(small.handleEndpointAt(106,y)==(rtl?1:0));
+   assert(small.handleEndpointAt(114,y)==(rtl?0:1));
+   const Rect ink=small.handleRect(0,true);
+   small.forceOverlap=true;
+   small.frame(ink.x+12,ink.y-1,true,true);assert(!small.touchDragSelecting);
+   small.frame(ink.x+12,ink.y-1,false,false,true);assert(small.confirmations==1);
+   small.forceOverlap=false;
+   small.words[0].pageOffset=1;
+   assert(small.handleEndpointAt(ink.x,ink.y)!=0);
+   assert(small.handleEndpointAt(-1,ink.y)==-1);
+  }
   const Rect safe{8,12,dimensions.first-16,dimensions.second-28};
   const auto toolbar=selectionGeometry::actions(safe,20,48,8,200,0,38,18,24,20);
   assert(toolbar.y>=38+24 && toolbar.y+toolbar.height<=safe.y+safe.height);
