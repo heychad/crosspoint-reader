@@ -164,7 +164,7 @@ def main():
     parser.add_argument('--fetch', action='store_true',
                         help='fetch both upstreams without merging or updating submodules')
     parser.add_argument('--crosspoint', default='refs/tags/2.0.0')
-    parser.add_argument('--crossink', default='refs/tags/v2.0.0-rc3')
+    parser.add_argument('--crossink', default='refs/tags/v2.0.0')
     parser.add_argument('--crossink-base', default='refs/tags/v1.6.1',
                         help='released CrossInk baseline; defaults to v1.6.1')
     parser.add_argument('--allow-development-ref', action='store_true',

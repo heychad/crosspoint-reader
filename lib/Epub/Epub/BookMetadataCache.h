@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "TocSpineMemo.h"
+
 class BookMetadataCache {
  public:
   struct BookMetadata {
@@ -79,6 +81,9 @@ class BookMetadataCache {
     int16_t spineIndex;
   };
   std::unique_ptr<std::deque<SpineHrefIndexEntry>> spineHrefIndex;
+
+  TocSpineMemo tocSpineMemo;
+  bool tocReadFailed = false;
 
   static constexpr uint16_t LARGE_SPINE_THRESHOLD = 400;
 

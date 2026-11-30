@@ -184,7 +184,13 @@ def is_within(path, root):
 def apply_patches(project_dir, dependency_dir):
     project = Path(project_dir).resolve()
     dependency = Path(dependency_dir).resolve()
-    local_root = project / ".pio" / "libdeps"
+    workspace = project / ".pio"
+    if workspace.is_symlink():
+        mount = project / ".git" / "x4-build-space" / "mount"
+        if mount.resolve() != mount or not os.path.ismount(mount) or workspace.resolve() != mount / ".pio":
+            raise RuntimeError("Unexpected PlatformIO workspace link")
+        workspace = mount / ".pio"
+    local_root = workspace / "libdeps"
     if not is_within(dependency, local_root):
         raise RuntimeError("SdFat must be inside this project's .pio/libdeps")
     properties = dependency / "library.properties"

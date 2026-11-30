@@ -112,7 +112,7 @@ struct ClipSelectionActivity {
  size_t pageCount()const{return 3;}
  bool isLookup()const{return false;}
  int firstAction()const{return 1;}int actionCount()const{return 2;}
- int actionAt(int,int)const{return -1;}Rect actionRect()const{return{};}
+ bool forceOverlap=false;int actionAt(int,int)const{return forceOverlap?0:-1;}Rect actionRect()const{return{};}
  void cancel(){cancelled=true;}
  void confirmSelection(ClippingResult::Action){++confirmations;}
  void requestUpdate(){++updates;}
@@ -177,6 +177,14 @@ int main(){
   c.frame(0,0,false,false,false,Input::INPUT_BACK);
   c.frame(0,0,false,false,false,Input::INPUT_BACK);assert(c.rangeStart==-1&&!c.cancelled);
   c.frame(0,0,false,false,false,Input::INPUT_BACK);assert(c.cancelled&&c.confirmations==0);
+  ClipSelectionActivity overlap;overlap.populate(dimensions.first,dimensions.second);
+  overlap.rangeStart=0;overlap.selected=1;overlap.forceOverlap=true;
+  const auto firstHandle=overlap.handleRect(0,true);
+  overlap.frame(firstHandle.x+12,firstHandle.y+12,true,true);
+  assert(overlap.touchDragSelecting && overlap.confirmations==0);
+  const Rect safe{8,12,dimensions.first-16,dimensions.second-28};
+  const auto toolbar=selectionGeometry::actions(safe,20,48,8,200,0,38,18,24,20);
+  assert(toolbar.y>=38+24 && toolbar.y+toolbar.height<=safe.y+safe.height);
   // Thousands of held/pressed/released frames exercise coordinates outside the view too.
   ClipSelectionActivity stress;stress.populate(dimensions.first,dimensions.second);
   uint32_t seed=0x12345678;

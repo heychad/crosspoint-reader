@@ -1,6 +1,28 @@
 # Upstream maintenance strategy
 
-Checked November 23, 2026.
+Checked November 30, 2026.
+
+## November 30 release comparison
+
+| Source | Tagged release | How the fork uses it |
+| --- | --- | --- |
+| CrossPoint stable | [2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.0.0), `42d58daa` | Supported base for the X4 Pro and its plugins. |
+| CrossPoint candidate | [2.1.0rc](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc), `d2270389` | 107 upstream commits since the base. Adapt the first-line clipping fix from `4084e3af`. Compare the X4 Pro antialiasing/display and PSRAM rendering changes with the locally patched SDK before changing the pin. |
+| CrossInk stable | [v2.0.0](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0), `2cdd6117` | Current parity target. Its SDK pin is `f7fa9b68`. The CrossPoint RC pins `de19f154`; the fork still uses `5e94fe74` with its local patches. |
+
+CrossInk stable and RC3 share v1.6.1 as their common ancestor. Stable was
+published on a separate line of history. Comparing the two tagged trees
+directly gives 359 changed paths. Use that comparison and the release notes
+to identify behavior. The two commits on the stable line do not measure the
+size of the change. [RC3 to stable source comparison](https://github.com/uxjulia/CrossInk/compare/v2.0.0-rc3..v2.0.0)
+
+The stable settings catalog adds `wordHoldAction` with Lookup, Clip, and Ask.
+The per-book binary format adds a version-17 override and still writes
+version 16 for books that inherit the global choice. The fork’s version-16
+importer and release inventory need a verified update. The first EPUB port
+reuses stable’s exact-path lookup for adjacent contents entries during the
+linear chapter scan. Other improvements to out-of-order entries and metadata
+I/O require separate comparison.
 
 ## Release channels
 
@@ -16,7 +38,7 @@ At its integration checkpoint, compare new releases once and decide whether
 their benefits justify an update. An RC tag identifies a review candidate;
 it does not establish device readiness.
 
-Current pins verified through GitHub Releases:
+November 23 comparison references:
 
 - CrossPoint stable: `2.0.0`, `42d58daaabcf469a2e5e1ba871714fb9dcf51d29`.
 - CrossInk stable reference: `v1.6.1`, `9914146eeae7b46b300f475a16c32426fc02ec1f`.
@@ -117,7 +139,7 @@ stay in place. Offline comparisons use the previous remote-specific refs,
 falling back to local tags only before the first refresh. Review a new tag before changing the
 comparison baseline.
 
-The default snapshot compares RC3 and checks 160 catalog/save keys. The
+The default snapshot compares stable v2.0.0 with v1.6.1 and checks the 160 previously classified RC catalog/save keys for drift. The
 [RC2 inventory](RC2_SETTINGS_INVENTORY.json) covers 157 keys and the
 [RC3 delta](RC3_SETTINGS_DELTA.json) classifies the three additions. Explicit
 RC2 comparisons use the original inventory. RC3 also moves focus and guide

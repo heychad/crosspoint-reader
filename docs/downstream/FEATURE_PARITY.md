@@ -59,9 +59,7 @@ on the card after a fresh backup of 494 readable state files. The
 [next device check](NEXT_DEVICE_QA.md#test71-on-the-x4-pro) covers reading
 position, clip saving, and the first page turn after saving.
 
-The latest Mac package is [test85](CUMULATIVE_CANDIDATE.md#local-test85-package).
-It reduces storage work on page turns and checks interrupted saves and
-chapter-cache rebuilds. All 28 selected feature cores are built. Hardware
+The latest packaged X4 Pro firmware is [test86](CUMULATIVE_CANDIDATE.md#test86-list-spacing). It includes the test85 page-turn changes and fits more rows in Library, File Browser, and Settings. All 28 selected feature cores are built. Hardware
 acceptance remains open. A renamed book restored from the library can
 still return to a different path on the card, while the saved position
 stays under the original reader path.
@@ -101,10 +99,29 @@ and [CrossInk RC3](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0-rc3).
 | G4 Personal automatic update channel | Core built behind `CROSSPOINT_EXPERIMENTAL_PERSONAL_UPDATES`. Fork release/version rules, checked SDK CA/hostname setup, fixed public roots, clock checks, restricted HTTPS redirects, bounded exact-asset metadata, and streamed length/SHA-256/header/chip/board verification are implemented. A verified 404 means no update. All 43 focused checks and both sanitizers pass; default and twelve-flag X4 Pro builds pass. Host pinned-root connections and rejection checks pass. Real firmware TLS, runtime resources, and physical update/failure tests remain; the standard profile keeps updates disabled. See [personal updates](PERSONAL_UPDATES.md). |
 | G5 Optional developer diagnostics | Built for X4 Pro. Device Diagnostics shows RAM and PSRAM and can record bounded EPUB render timing for text, illustrations, and indexing. Recording is off at boot. Display fit and timing need hardware checks. See [device diagnostics](DEVICE_DIAGNOSTICS.md). |
 
-Nearby device-to-device sync is skipped. The features Chad selected for Later
-remain deferred. Page-turn, rendering, and image performance tuning follows the
-selected feature work. [Reading performance](READING_PERFORMANCE.md) records
-the measured reductions in file operations and the pending device timings.
+## Full X4 Pro parity after the first release scope
+
+The 28 rows above track the original release. On November 30 Chad prioritized
+full X4 Pro parity ahead of further personal features. The previously deferred
+items below now belong to the parity backlog. Nearby device-to-device sync
+remains the explicit skip. A checkbox here requires the complete behavior
+on this fork; a source or host check alone covers only its stated scope.
+
+The first development batch includes the top-edge clipping toolbar from
+CrossPoint 2.1.0rc and the adjacent chapter lookup from CrossInk 2.0.0.
+Host checks cover drag ownership and navigation to distinct anchors in a shared
+chapter. Neither change has been checked on the physical reader.
+
+- [ ] **Word selection and dictionaries.** Match the stable word-hold choices globally and per book, including the version-17 settings import. Verify fallback to other installed dictionaries, lookup history (F1), suggestions (F2), independent dictionary font controls (F3), and preparation tools (F4).
+- [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
+- [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
+- [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.
+- [ ] **Stable-release changes outside the original picker.** Audit the remaining X4 Pro behavior in the release notes and tagged source, including plugin session delivery, language and hyphenation packs, illustrations, and interrupted transfers. Verify which behaviors the base already provides.
+- [ ] **Device acceptance.** Verify the cumulative candidate, existing reading state, and plugin access on the X4 Pro. Open physical checks for the original 28 features still count.
+- [x] **Release references verified.** Compared the tagged trees for CrossInk RC3 and stable 2.0.0 and identified CrossPoint 2.1.0rc against the stable base. [Release comparison](UPSTREAM_STRATEGY.md#november-30-release-comparison)
+
+[Reading performance](READING_PERFORMANCE.md) records the measured reductions
+in file operations and the pending device timings.
 
 ## Historical baseline inventory
 

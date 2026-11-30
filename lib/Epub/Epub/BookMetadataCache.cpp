@@ -21,6 +21,7 @@ constexpr char tmpTocBinFile[] = "/toc.bin.tmp";
 // Buffer size for the buildBookBin streams. 3 buffers x 4KB, transient (freed on
 // return); 4KB = 8 SD sectors per transfer, enough to stop the sector-cache thrash.
 constexpr size_t BUILD_IO_BUFFER_SIZE = 4096;
+constexpr size_t MAX_BUILD_HREF_BYTES = 16 * 1024;
 // The render task and the main loop both ask for sizes.
 std::mutex sizeWindowLock;
 
@@ -122,6 +123,8 @@ bool BookMetadataCache::beginTocPass() {
     return false;
   }
 
+  tocSpineMemo.clear();
+  tocReadFailed = false;
   spineHrefIndex.reset();
   if (spineCount >= LARGE_SPINE_THRESHOLD) {
     spineHrefIndex = makeUniqueNoThrow<std::deque<SpineHrefIndexEntry>>();
@@ -166,8 +169,9 @@ bool BookMetadataCache::endTocPass() {
   spineFile.close();
 
   spineHrefIndex.reset();
+  tocSpineMemo.clear();
 
-  return flushed;
+  return flushed && !tocReadFailed;
 }
 
 bool BookMetadataCache::endWrite() {
@@ -443,14 +447,25 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
       LOG_DBG("BMC", "createTocEntry: Could not find spine item for TOC href %s", href.c_str());
     }
   } else {
-    spineFile.seek(0);
-    for (int i = 0; i < spineCount; i++) {
-      auto spineEntry = readSpineEntry(spineFile);
-      if (spineEntry.href == href) {
-        spineIndex = static_cast<int16_t>(i);
-        break;
+    if (tocReadFailed) return;
+    spineIndex = tocSpineMemo.lookup(href, [&]() -> int16_t {
+      if (spineFile.seek(0)) {
+        SpineEntry entry;
+        for (int i = 0; i < spineCount; ++i) {
+          if (!serialization::tryReadString(spineFile, entry.href, MAX_BUILD_HREF_BYTES) ||
+              !serialization::tryReadPod(spineFile, entry.cumulativeSize) ||
+              !serialization::tryReadPod(spineFile, entry.tocIndex)) {
+            tocReadFailed = true;
+            return -1;
+          }
+          if (entry.href == href) return static_cast<int16_t>(i);
+        }
+        return -1;
       }
-    }
+      tocReadFailed = true;
+      return -1;
+    });
+    if (tocReadFailed) return;
     if (spineIndex == -1) {
       LOG_DBG("BMC", "createTocEntry: Could not find spine item for TOC href %s", href.c_str());
     }

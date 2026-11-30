@@ -223,3 +223,74 @@ TEST(BookMetadataCacheSizes, SpineIndexForSizeMatchesLinearScan) {
     }
   }
 }
+
+TEST(BookMetadataCacheToc, AdjacentLinksRetainTheirAnchorsAndSpineIndices) {
+  const auto dir = cacheDir();
+  std::filesystem::create_directories(dir);
+  BookMetadataCache cache(dir);
+  ASSERT_TRUE(cache.beginWrite() && cache.beginContentOpfPass());
+  cache.createSpineEntry(chapterHref(0));
+  cache.createSpineEntry(chapterHref(1));
+  ASSERT_TRUE(cache.endContentOpfPass() && cache.beginTocPass());
+  for (int i = 0; i < 20; ++i) cache.createTocEntry("Section", chapterHref(i == 19 ? 0 : 1), std::to_string(i), 1);
+  ASSERT_TRUE(cache.endTocPass() && cache.endWrite());
+  ASSERT_TRUE(cache.buildBookBin("book.epub", {}));
+  ASSERT_TRUE(cache.load());
+  for (int i = 0; i < 20; ++i) {
+    const auto entry = cache.getTocEntry(i);
+    EXPECT_EQ(entry.spineIndex, i == 19 ? 0 : 1);
+    EXPECT_EQ(entry.anchor, std::to_string(i));
+  }
+  std::filesystem::remove_all(dir);
+}
+
+TEST(BookMetadataCacheToc, IncompleteSpineRecordFailsTheContentsPass) {
+  const auto dir = cacheDir();
+  std::filesystem::create_directories(dir);
+  BookMetadataCache cache(dir);
+  ASSERT_TRUE(cache.beginWrite() && cache.beginContentOpfPass());
+  cache.createSpineEntry(chapterHref(0));
+  ASSERT_TRUE(cache.endContentOpfPass());
+  std::filesystem::resize_file(dir + "/spine.bin.tmp", 1);
+  ASSERT_TRUE(cache.beginTocPass());
+  cache.createTocEntry("Section", chapterHref(0), "", 1);
+  EXPECT_FALSE(cache.endTocPass());
+  std::filesystem::remove_all(dir);
+}
+TEST(TocSpineMemo, AdjacentAnchorsReuseOnlyTheExactSuccessfulSpineLookup) {
+  TocSpineMemo memo;
+  size_t searches = 0;
+  const auto resolve = [&](const std::string_view href) {
+    return memo.lookup(href, [&]() -> int16_t {
+      ++searches;
+      if (href == "OPS/a/ch.xhtml") return 3;
+      if (href == "OPS/b/ch.xhtml") return 9;
+      return -1;
+    });
+  };
+  // The TOC parser retains the separate anchor in each output entry, but
+  // these 18 adjacent entries all resolve the same unfragmented filename.
+  for (int anchor = 0; anchor < 18; ++anchor) EXPECT_EQ(resolve("OPS/a/ch.xhtml"), 3);
+  EXPECT_EQ(searches, 1U);
+
+  EXPECT_EQ(resolve("OPS/z/ch.xhtml"), -1);
+  EXPECT_EQ(resolve("OPS/z/ch.xhtml"), -1);
+  EXPECT_EQ(resolve("OPS/a/ch.xhtml"), 3);
+  EXPECT_EQ(resolve("OPS/b/ch.xhtml"), 9);
+  EXPECT_EQ(resolve("OPS/b/ch.xhtml"), 9);
+  EXPECT_EQ(resolve("OPS/a/ch.xhtml"), 3);
+  EXPECT_EQ(searches, 6U);
+}
+
+TEST(TocSpineMemo, DoesNotTruncateUnknownPathsAndClearsBetweenPasses) {
+  TocSpineMemo memo;
+  const std::string prefix(64, 'p');
+  const std::string longer = prefix + 'a';
+  EXPECT_EQ(memo.lookup(prefix, [] { return 3; }), 3);
+  EXPECT_EQ(memo.lookup(prefix, [] { return 8; }), 3);
+  EXPECT_EQ(memo.lookup(longer, [] { return 9; }), 9);
+  EXPECT_EQ(memo.lookup(longer, [] { return 10; }), 10);
+  EXPECT_EQ(memo.lookup(prefix, [] { return 11; }), 11);
+  memo.clear();
+  EXPECT_EQ(memo.lookup(prefix, [] { return 12; }), 12);
+}
