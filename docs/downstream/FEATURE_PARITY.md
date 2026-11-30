@@ -146,7 +146,8 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **Ruled-line shades.** Text Settings → Style offers Off, Light, Medium, and Dark. The monochrome renderer leaves two pixels around existing ink.
 - [x] **Per-book ruled lines.** The reader menus save the shade for the open EPUB. Import reads the shade from CrossInk v16 and v17 when the book owns it. Native Off and explicit inheritance both take precedence.
 - [x] **Ruled-line preview.** The global and in-book text settings center the sample between rules using the font’s glyph metrics. Changing the shade reuses its measured rows.
-- [ ] **Ruled EPUB pagination.** Apply centered row heights to chapter layout, keep selections and links aligned through cache reloads, and check the resulting pages on the X4 Pro.
+- [x] **Ruled EPUB pagination.** Chapters use measured row heights. Host tests verify page breaks, table cells, link targets, word offsets, and cache reloads. Turning ruling off retains the ordinary page cache format.
+- [ ] **Ruled pages on the X4 Pro.** Enable ruling in an open book, follow a link, save a clipping, and check the passage after sleep and wake.
 - [ ] **Reading layout.** Verify Focus Reading and guide dots together on the X4 Pro, and check optimizer-generated stable numbers (A8) alongside publisher labels. Check text darkness and the stable release’s changes to selections at higher character spacing.
 - [x] **E6 OpenType CFF fonts.** The personal X4 Pro profile enables CrossInk stable’s FreeType CFF driver. The host renderer opens the OpenDyslexic OTF fixture and renders visible and replacement glyphs. Hardware validation is pending.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).

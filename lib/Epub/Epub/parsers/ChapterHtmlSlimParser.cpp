@@ -373,7 +373,9 @@ int ChapterHtmlSlimParser::lastLineGlyphBottom() const {
   if (!currentPage || currentPage->elements.empty()) return 0;
   const PageElement& last = *currentPage->elements.back();
   if (last.getTag() != TAG_PageLine) return 0;
-  const TextBlock& line = *static_cast<const PageLine&>(last).getBlock();
+  const auto& lastLine = static_cast<const PageLine&>(last);
+  if (lastLine.hasRuledRow()) return lastLine.rowBottom();
+  const TextBlock& line = *lastLine.getBlock();
   const int lineFontId = line.blockFontId(fontId);
   return last.yPos + renderer.getLineHeight(lineFontId) + line.extraAscent(renderer, fontId) +
          line.getRubyShift(renderer.getFontAscenderSize(lineFontId));
@@ -1349,18 +1351,14 @@ void ChapterHtmlSlimParser::finishTableRow() {
   for (size_t lineIndex = 0; lineIndex < maxLineCount; ++lineIndex) {
     const uint32_t lineVisibleOffset =
         lineIndex < tableLineVisibleOffsets.size() ? tableLineVisibleOffsets[lineIndex] : visibleTextOffset;
+    std::array<LineGeometry, MAX_GRID_TABLE_COLUMNS> cells{};
     int16_t rowLineHeight = lineHeight;
     int16_t rowContentHeight = lineHeight;
     for (size_t column = 0; column < columnCount; ++column) {
       if (lineIndex < tableCellLines[column].size()) {
-        const TextBlock& line = *tableCellLines[column][lineIndex];
-        const int lineFontId = line.blockFontId(fontId);
-        const int spacedHeight = renderer.getLineHeight(lineFontId, lineCompression);
-        const int height = spacedHeight + line.extraAscent(renderer, fontId) +
-                           line.getRubyShift(renderer.getFontAscenderSize(lineFontId));
-        rowLineHeight = std::max<int16_t>(rowLineHeight, static_cast<int16_t>(height));
-        const int contentHeight = height + std::max(0, renderer.getLineHeight(lineFontId) - spacedHeight);
-        rowContentHeight = std::max<int16_t>(rowContentHeight, static_cast<int16_t>(contentHeight));
+        cells[column] = measureRow(*tableCellLines[column][lineIndex]);
+        rowLineHeight = std::max<int16_t>(rowLineHeight, cells[column].advance);
+        rowContentHeight = std::max<int16_t>(rowContentHeight, cells[column].fitHeight);
       }
     }
 
@@ -1413,7 +1411,7 @@ void ChapterHtmlSlimParser::finishTableRow() {
       line->setBlockStyle(style);
 
       currentPageNextY = static_cast<int16_t>(rowY - maxTopPadding + topPadding[column]);
-      addLineToPage(std::move(line), lineVisibleOffset);
+      addLineToPage(std::move(line), lineVisibleOffset, &cells[column]);
     }
     currentPageNextY = static_cast<int16_t>(rowY + rowLineHeight);
     lastRowOverhang = rowContentHeight - rowLineHeight;
@@ -1989,7 +1987,8 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   size_t carry = self->keepWithNextCarry();
                   if (carry > 0) {
                     const auto& elements = self->currentPage->elements;
-                    const int carriedHeight = self->currentPageNextY - elements[elements.size() - carry]->yPos;
+                    const int carriedHeight = self->currentPageNextY -
+                                              static_cast<const PageLine&>(*elements[elements.size() - carry]).rowTop();
                     if (carriedHeight + clearMarginTop + displayHeight > self->viewportHeight) carry = 0;
                   }
                   self->breakPageCarryingLines(carry, 0, self->visibleTextOffset);
@@ -3273,7 +3272,7 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
     carriedOffsets[carry - 1 - i] = recentLineOffsets[recentLineCount - 1 - i];
   }
   if (carry > 0) {
-    carriedTop = carried[0]->yPos;
+    carriedTop = static_cast<const PageLine&>(*carried[0]).rowTop();
     uint8_t retained = 0;
     for (uint8_t i = 0; i < currentPage->publisherPageMarkerCount; ++i) {
       const auto& marker = currentPage->publisherPageMarkers[i];
@@ -3332,26 +3331,39 @@ void ChapterHtmlSlimParser::breakPageCarryingLines(const size_t carry, const siz
   paragraphLinesOnPage = static_cast<uint8_t>(paragraphLines);
 }
 
-void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const uint32_t visibleOffset) {
-  if (stopRequested) return;
-  const int lineFontId = line->blockFontId(fontId);
-  const int rubyShift = line->getRubyShift(renderer.getFontAscenderSize(lineFontId));
-  const int spacedHeight = renderer.getLineHeight(lineFontId, lineCompression);
-  // Taller inline words push the shared baseline down.
-  const int baseLineHeight = spacedHeight + line->extraAscent(renderer, fontId);
-  const int lineHeight = baseLineHeight + rubyShift;
-  // Spacing can be shorter than the font's own line height; fit and frame the full glyphs.
-  const int contentHeight = lineHeight + std::max(0, renderer.getLineHeight(lineFontId) - spacedHeight);
+ChapterHtmlSlimParser::LineGeometry ChapterHtmlSlimParser::measureRow(const TextBlock& line) const {
+  const int id = line.blockFontId(fontId);
+  const int ruby = line.getRubyShift(renderer.getFontAscenderSize(id));
+  const int spaced = renderer.getLineHeight(id, lineCompression);
+  const int base = spaced + line.extraAscent(renderer, fontId);
+  const int advance = base + ruby;
+  if (ruledRows) {
+    const auto row = line.ruledLayout(renderer, fontId, advance);
+    return {base, ruby, row.height, row.height, row.offset};
+  }
+  return {base, ruby, advance, advance + std::max(0, renderer.getLineHeight(id) - spaced), 0};
+}
 
+void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const uint32_t visibleOffset,
+                                          const LineGeometry* measured) {
+  if (stopRequested) return;
+  const auto row = measured ? *measured : measureRow(*line);
   if (!currentPage && !createPage()) return;
 
-  if (currentPageNextY + contentHeight > viewportHeight) {
+  if (currentPageNextY + row.fitHeight > viewportHeight) {
     if (currentPage->elements.empty()) {
       // Spacing alone cannot fill a page and push readable text off it.
       currentPageNextY = 0;
     } else {
       size_t paragraphLines = 0;
-      const size_t carry = linesToCarry(paragraphLines);
+      size_t carry = linesToCarry(paragraphLines);
+      if (ruledRows && carry) {
+        const auto& first = static_cast<const PageLine&>(*currentPage->elements[currentPage->elements.size() - carry]);
+        if (currentPageNextY - first.rowTop() + row.fitHeight > viewportHeight) {
+          carry = 0;
+          paragraphLines = 0;
+        }
+      }
       breakPageCarryingLines(carry, paragraphLines, visibleOffset);
       if (stopRequested) return;
     }
@@ -3378,21 +3390,27 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
 
   // Apply horizontal left inset (margin + padding) as x position offset
   const int16_t xOffset = line->getBlockStyle().leftInset();
+  const int textTop = currentPageNextY + row.textOffset;
   for (const auto& link : line->takeLinkSpans()) {
-    if (!currentPage->addLink(link.href, static_cast<int16_t>(xOffset + link.x),
-                              static_cast<int16_t>(currentPageNextY + rubyShift - link.topLift), link.width,
-                              static_cast<int16_t>(baseLineHeight + link.topLift))) {
+    int hitTop = textTop + row.rubyShift - link.topLift;
+    int hitBottom = textTop + row.rubyShift + row.baseHeight;
+    if (ruledRows) {
+      hitTop = std::max<int>(currentPageNextY, hitTop);
+      hitBottom = std::min(currentPageNextY + row.advance, hitBottom);
+    }
+    if (!currentPage->addLink(link.href, xOffset + link.x, hitTop, link.width, hitBottom - hitTop)) {
       LOG_DBG("EHP", "Dropped page link: %.48s", link.href);
     }
   }
-  auto pageLine = makeUniqueNoThrow<PageLine>(std::move(line), xOffset, currentPageNextY);
+  auto pageLine = makeUniqueNoThrow<PageLine>(std::move(line), xOffset, textTop);
   if (!pageLine) {
     LOG_ERR("EHP", "OOM: PageLine");
     return;
   }
+  if (ruledRows) pageLine->setRuledRow(row.advance, row.textOffset);
   currentPage->elements.push_back(std::move(pageLine));
-  noteContent(currentPageNextY, currentPageNextY + contentHeight);
-  currentPageNextY += lineHeight;
+  noteContent(currentPageNextY, currentPageNextY + row.fitHeight);
+  currentPageNextY += row.advance;
   if (layoutParagraph && paragraphLinesOnPage < UINT8_MAX) paragraphLinesOnPage++;
   if (recentLineCount == MAX_CARRIED_LINES) {
     memmove(recentLineOffsets, recentLineOffsets + 1, sizeof(recentLineOffsets[0]) * (MAX_CARRIED_LINES - 1));

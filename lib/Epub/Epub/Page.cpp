@@ -7,6 +7,9 @@
 #include <Utf8.h>
 
 namespace {
+// Both cache tags decode to a regular PageLine so reader navigation sees one text element type.
+constexpr uint8_t RULED_LINE_TAG = 6;
+static_assert(RULED_LINE_TAG > TAG_PageBorderBox);
 
 template <typename Predicate>
 void renderFilteredPageElements(const std::vector<std::unique_ptr<PageElement>>& elements, GfxRenderer& renderer,
@@ -73,15 +76,22 @@ bool PageLine::serialize(HalFile& file) {
   if (!serialization::tryWritePod(file, xPos)) return false;
   if (!serialization::tryWritePod(file, yPos)) return false;
 
+  if (hasRuledRow() &&
+      (!serialization::tryWritePod(file, ruledHeight) || !serialization::tryWritePod(file, textOffset)))
+    return false;
+
   // serialize TextBlock pointed to by PageLine
   return block->serialize(file);
 }
 
-std::unique_ptr<PageLine> PageLine::deserialize(HalFile& file) {
+std::unique_ptr<PageLine> PageLine::deserialize(HalFile& file, bool ruled) {
   int16_t xPos;
   int16_t yPos;
   if (!serialization::tryReadPod(file, xPos) || !serialization::tryReadPod(file, yPos)) return nullptr;
 
+  int16_t height = 0, offset = 0;
+  if (ruled && (!serialization::tryReadPod(file, height) || height <= 0 || !serialization::tryReadPod(file, offset)))
+    return nullptr;
   auto tb = TextBlock::deserialize(file);
   if (!tb) {
     LOG_ERR("PGE", "Deserialization failed: null TextBlock");
@@ -93,6 +103,7 @@ std::unique_ptr<PageLine> PageLine::deserialize(HalFile& file) {
     LOG_ERR("PGE", "Deserialization failed: could not allocate PageLine");
     return nullptr;
   }
+  line->setRuledRow(height, offset);
   return line;
 }
 
@@ -303,7 +314,13 @@ void Page::renderWithRuling(GfxRenderer& renderer, int fontId, int left, int top
   });
   for (const auto& element : elements) {
     if (element->getTag() != TAG_PageLine) continue;
-    const auto* block = static_cast<const PageLine&>(*element).getBlock();
+    const auto& line = static_cast<const PageLine&>(*element);
+    if (line.hasRuledRow()) {
+      const int y = top + line.rowBottom() - 1;
+      if (y < bottom) renderer.drawRuledLine(left, right, y, shade);
+      continue;
+    }
+    const auto* block = line.getBlock();
     if (!block || !block->wordCount()) continue;
     const int lineFont = block->blockFontId(fontId);
     const int height = renderer.getLineHeight(lineFont, lineCompression) + block->extraAscent(renderer, fontId) +
@@ -346,8 +363,9 @@ bool Page::serialize(HalFile& file) const {
   if (!serialization::tryWritePod(file, count)) return false;
 
   for (const auto& el : elements) {
-    // Use getTag() method to determine type
-    if (!serialization::tryWritePod(file, static_cast<uint8_t>(el->getTag()))) return false;
+    uint8_t tag = el->getTag();
+    if (tag == TAG_PageLine && static_cast<const PageLine&>(*el).hasRuledRow()) tag = RULED_LINE_TAG;
+    if (!serialization::tryWritePod(file, tag)) return false;
 
     if (!el->serialize(file)) {
       return false;
@@ -420,8 +438,8 @@ std::unique_ptr<Page> Page::deserialize(HalFile& file) {
     uint8_t tag;
     if (!serialization::tryReadPod(file, tag)) return nullptr;
 
-    if (tag == TAG_PageLine) {
-      auto pl = PageLine::deserialize(file);
+    if (tag == TAG_PageLine || tag == RULED_LINE_TAG) {
+      auto pl = PageLine::deserialize(file, tag == RULED_LINE_TAG);
       if (!pl) {
         return nullptr;
       }

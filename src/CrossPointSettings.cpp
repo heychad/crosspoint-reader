@@ -646,6 +646,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;
   spec.focusReadingEnabled = focusReadingEnabled != 0;
+  spec.ruledRows = ruledLines > 0 && ruledLines <= 3;
   spec.guideReadingEnabled = guideReadingEnabled != 0;
   spec.renderMode = normalizeEpubRenderMode(epubRenderMode);
   return spec;

@@ -66,13 +66,17 @@ struct Section {
 int main() {
   ReaderRenderSpec original; original.viewportWidth=480;original.viewportHeight=800;
   auto signature=readerRenderSpecSignature(original);
+  for (bool ruled : {false,true})
   for (bool guide : {false,true}) {
   for(auto indent : {ParagraphIndentMode::FixedSpaces,ParagraphIndentMode::Book,ParagraphIndentMode::Force}) {
   for (auto mode : {EpubRenderMode::Default, EpubRenderMode::Balanced, EpubRenderMode::Light}) {
-    ReaderRenderSpec spec=original;spec.guideReadingEnabled=guide;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
+    ReaderRenderSpec spec=original;spec.ruledRows=ruled;spec.guideReadingEnabled=guide;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
     assert(written.file.bytes.size()==HEADER_SIZE);Storage.saved=written.file.bytes;
     Storage.saved[0]=SECTION_FILE_VERSION;
     Section match;assert(match.loadSectionFile(spec));assert(match.pageCount==2);assert(!match.cleared);
+    ReaderRenderSpec otherRuling=spec;otherRuling.ruledRows=!ruled;
+    assert(readerRenderSpecSignature(spec)!=readerRenderSpecSignature(otherRuling));
+    Section rulingMismatch;assert(!rulingMismatch.loadSectionFile(otherRuling));assert(!rulingMismatch.cleared);
     ReaderRenderSpec otherGuide=spec;otherGuide.guideReadingEnabled=!guide;
     assert(readerRenderSpecSignature(spec)!=readerRenderSpecSignature(otherGuide));
     Section guideMismatch;assert(!guideMismatch.loadSectionFile(otherGuide));assert(!guideMismatch.cleared);
@@ -92,6 +96,7 @@ int main() {
     Storage.saved.resize(visible+2*4+8);
     memcpy(Storage.saved.data()+visible+2*4,&consumed,4);memcpy(Storage.saved.data()+visible+2*4+4,&total,4);
     Section partial;assert(partial.loadSectionFile(spec));assert(partial.partial_);
+    Section partialMismatch;assert(!partialMismatch.loadSectionFile(otherRuling));assert(!partialMismatch.cleared);
     assert(partial.partialPageCount_==2 && partial.partialBytesConsumed_==200 && partial.partialTotalBytes_==400);
     for (const size_t offset : {size_t(HEADER_SIZE-22),size_t(HEADER_SIZE-20),size_t(visible+8),size_t(visible+12)}) {
       Section fault;

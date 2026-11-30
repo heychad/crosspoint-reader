@@ -29,7 +29,7 @@ class PublisherPages : public testing::Test {
     return path.string();
   }
   ParsedPages parse(const std::string& body, int width = 160, int height = 80,
-                    EpubRenderMode mode = EpubRenderMode::Default) {
+                    EpubRenderMode mode = EpubRenderMode::Default, bool ruled = false) {
     const std::string path = filePath();
     std::ofstream(path) << "<html><body>" << body << "</body></html>";
     ParsedPages result;
@@ -52,6 +52,7 @@ class PublisherPages : public testing::Test {
                                  "",
                                  ""};
     parser.setRenderMode(mode);
+    parser.setRuledRows(ruled);
     EXPECT_TRUE(parser.parseAndBuildPages());
     return result;
   }
@@ -80,6 +81,133 @@ class PublisherPages : public testing::Test {
   }
 };
 }  // namespace
+
+TEST_F(PublisherPages, RuledParagraphsKeepWordOffsetsAndLinkTargetsThroughCacheReload) {
+  std::string body;
+  for (int i = 0; i < 9; ++i) {
+    body += "<p style='margin:0'>first <a href='#target'>linked</a> third fourth fifth sixth seventh.</p>";
+  }
+  const int height = 64;
+  const auto plain = parse(body, 100, height);
+  auto ruled = parse(body, 100, height, EpubRenderMode::Default, true);
+  ASSERT_GT(ruled.pages.size(), plain.pages.size());
+  EXPECT_EQ(words(plain), words(ruled));
+  auto offsets = [](const ParsedPages& pages) {
+    std::vector<std::pair<uint32_t, uint32_t>> result;
+    for (const auto& page : pages.pages) {
+      for (const auto& element : page->elements) {
+        if (element->getTag() != TAG_PageLine) continue;
+        const auto& block = *static_cast<const PageLine&>(*element).getBlock();
+        for (uint16_t i = 0; i < block.wordCount(); ++i) {
+          const auto range = block.wordSourceRange(i);
+          result.emplace_back(range.start, range.end);
+        }
+      }
+    }
+    return result;
+  };
+  const auto expected = offsets(plain);
+  EXPECT_FALSE(expected.empty());
+  EXPECT_EQ(offsets(ruled), expected);
+  int linkedWords = 0;
+  for (auto& page : ruled.pages) {
+    const std::string path = filePath();
+    {
+      HalFile output;
+      ASSERT_TRUE(output.open(path.c_str(), "wb"));
+      ASSERT_TRUE(page->serialize(output));
+    }
+    HalFile input;
+    ASSERT_TRUE(input.open(path.c_str(), "rb"));
+    auto cached = Page::deserialize(input);
+    ASSERT_NE(cached, nullptr);
+    ASSERT_EQ(cached->elements.size(), page->elements.size());
+    ASSERT_EQ(cached->links.size(), page->links.size());
+    int previousBottom = 0;
+    for (size_t j = 0; j < page->elements.size(); ++j) {
+      ASSERT_EQ(page->elements[j]->getTag(), TAG_PageLine);
+      ASSERT_EQ(cached->elements[j]->getTag(), TAG_PageLine);
+      const auto& original = static_cast<const PageLine&>(*page->elements[j]);
+      const auto& line = static_cast<const PageLine&>(*cached->elements[j]);
+      EXPECT_TRUE(line.hasRuledRow());
+      EXPECT_EQ(line.yPos, original.yPos);
+      EXPECT_EQ(line.rowTop(), original.rowTop());
+      EXPECT_EQ(line.rowBottom(), original.rowBottom());
+      EXPECT_GE(line.rowTop(), previousBottom);
+      EXPECT_LE(line.rowBottom(), height);
+      previousBottom = line.rowBottom();
+      const auto& block = *line.getBlock();
+      for (uint16_t i = 0; i < block.wordCount(); ++i) {
+        if (std::string(block.wordText(i)) != "linked") continue;
+        const int x = line.xPos + block.wordXpos(i);
+        const int y = (line.rowTop() + line.rowBottom()) / 2;
+        EXPECT_TRUE(std::any_of(cached->links.begin(), cached->links.end(), [&](const PageLink& hit) {
+          return std::string(hit.href) == "#target" && x >= hit.x && x < hit.x + hit.width && y >= hit.y &&
+                 y < hit.y + hit.height && hit.y >= line.rowTop() && hit.y + hit.height <= line.rowBottom();
+        }));
+        ++linkedWords;
+      }
+    }
+    page = std::move(cached);
+  }
+  EXPECT_EQ(linkedWords, 9);
+  EXPECT_EQ(offsets(ruled), expected);
+  EXPECT_EQ(words(ruled), words(plain));
+}
+
+TEST_F(PublisherPages, RuledTableKeepsCellsTogetherAcrossPages) {
+  const std::string body =
+      "<table><tr><td>one</td><td>two</td></tr>"
+      "<tr><td>three</td><td>four</td></tr>"
+      "<tr><td>five</td><td>six</td></tr></table>";
+  const auto parsed = parse(body, 240, 50, EpubRenderMode::Default, true);
+  ASSERT_GE(parsed.pages.size(), 2u);
+  int rows = 0;
+  for (const auto& page : parsed.pages) {
+    const PageLine* first = nullptr;
+    for (const auto& element : page->elements) {
+      if (element->getTag() != TAG_PageLine) continue;
+      const auto& cell = static_cast<const PageLine&>(*element);
+      ASSERT_TRUE(cell.hasRuledRow());
+      EXPECT_LE(cell.rowBottom(), 50);
+      if (!first) {
+        first = &cell;
+      } else {
+        EXPECT_EQ(first->rowTop(), cell.rowTop());
+        EXPECT_LT(first->xPos, cell.xPos);
+        first = nullptr;
+        ++rows;
+      }
+    }
+    EXPECT_EQ(first, nullptr);
+  }
+  EXPECT_EQ(rows, 3);
+}
+
+TEST_F(PublisherPages, InvalidRuledRowHeightAndTruncatedOffsetRejectCachedPage) {
+  auto parsed = parse("<p>word</p>", 100, 64, EpubRenderMode::Default, true);
+  ASSERT_EQ(parsed.pages.size(), 1u);
+  const std::string path = filePath();
+  for (bool truncate : {false, true}) {
+    {
+      HalFile out;
+      ASSERT_TRUE(out.open(path.c_str(), "wb"));
+      ASSERT_TRUE(parsed.pages.front()->serialize(out));
+    }
+    constexpr size_t heightAt = sizeof(uint16_t) + sizeof(uint8_t) + 2 * sizeof(int16_t);
+    if (truncate) {
+      std::filesystem::resize_file(path, heightAt + sizeof(int16_t) + 1);
+    } else {
+      std::fstream bytes(path, std::ios::in | std::ios::out | std::ios::binary);
+      ASSERT_TRUE(bytes.seekp(heightAt));
+      const char zero[2] = {};
+      ASSERT_TRUE(bytes.write(zero, sizeof(zero)));
+    }
+    HalFile in;
+    ASSERT_TRUE(in.open(path.c_str(), "rb"));
+    EXPECT_EQ(Page::deserialize(in), nullptr);
+  }
+}
 
 TEST_F(PublisherPages, LightModeSkipsDecorationAndKeepsTheWordJoined) {
   const std::string body = "<p>inter<span epub:type='pagebreak' title='9'>hidden</span>national</p>";

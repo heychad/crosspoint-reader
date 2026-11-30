@@ -38,15 +38,24 @@ class PageElement {
 // a line from a block element
 class PageLine final : public PageElement {
   std::unique_ptr<TextBlock> block;
+  int16_t ruledHeight = 0;
+  int16_t textOffset = 0;
 
  public:
   PageLine(std::unique_ptr<TextBlock> block, const int16_t xPos, const int16_t yPos)
       : PageElement(xPos, yPos), block(std::move(block)) {}
+  void setRuledRow(int16_t height, int16_t offset) {
+    ruledHeight = height;
+    textOffset = offset;
+  }
+  bool hasRuledRow() const { return ruledHeight != 0; }
+  int rowTop() const { return yPos - textOffset; }
+  int rowBottom() const { return rowTop() + ruledHeight; }
   const TextBlock* getBlock() const { return block.get(); }
   void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) override;
   bool serialize(HalFile& file) override;
   PageElementTag getTag() const override { return TAG_PageLine; }
-  static std::unique_ptr<PageLine> deserialize(HalFile& file);
+  static std::unique_ptr<PageLine> deserialize(HalFile& file, bool ruled = false);
 };
 
 // New PageImage class

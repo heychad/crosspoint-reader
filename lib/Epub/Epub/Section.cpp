@@ -259,8 +259,7 @@ bool Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
          serialization::tryWritePod(file, spec.embeddedStyle) &&
          serialization::tryWritePod(file, spec.imageRendering) &&
          serialization::tryWritePod(file, spec.focusReadingEnabled) &&
-         serialization::tryWritePod(file, static_cast<uint8_t>(spec.guideReadingEnabled)) &&
-         serialization::tryWritePod(file, spec.characterSpacing) &&
+         serialization::tryWritePod(file, spec.rowFlags()) && serialization::tryWritePod(file, spec.characterSpacing) &&
          serialization::tryWritePod(file, spec.wordSpacingPercent) &&
          serialization::tryWritePod(file, static_cast<uint8_t>(spec.renderMode)) &&
          serialization::tryWritePod(file, pageCount) && serialization::tryWritePod(file, uint32_t{0}) &&
@@ -299,7 +298,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     bool fileEmbeddedStyle;
     uint8_t fileImageRendering;
     bool fileFocusReadingEnabled;
-    uint8_t fileGuideReadingEnabled;
+    uint8_t fileRowFlags;
     int8_t fileCharacterSpacing;
     uint8_t fileWordSpacingPercent;
     uint8_t fileRenderMode;
@@ -315,7 +314,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileEmbeddedStyle);
     serialization::readPod(file, fileImageRendering);
     serialization::readPod(file, fileFocusReadingEnabled);
-    if (!serialization::tryReadPod(file, fileGuideReadingEnabled)) {
+    if (!serialization::tryReadPod(file, fileRowFlags)) {
       file.close();
       return false;
     }
@@ -330,9 +329,8 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
         spec.viewportWidth != fileViewportWidth || spec.viewportHeight != fileViewportHeight ||
         spec.hyphenationEnabled != fileHyphenationEnabled || spec.embeddedStyle != fileEmbeddedStyle ||
         spec.imageRendering != fileImageRendering || spec.focusReadingEnabled != fileFocusReadingEnabled ||
-        static_cast<uint8_t>(spec.guideReadingEnabled) != fileGuideReadingEnabled ||
-        spec.characterSpacing != fileCharacterSpacing || spec.wordSpacingPercent != fileWordSpacingPercent ||
-        static_cast<uint8_t>(spec.renderMode) != fileRenderMode) {
+        spec.rowFlags() != fileRowFlags || spec.characterSpacing != fileCharacterSpacing ||
+        spec.wordSpacingPercent != fileWordSpacingPercent || static_cast<uint8_t>(spec.renderMode) != fileRenderMode) {
       file.close();
       LOG_ERR("SCT", "Deserialization failed: Parameters do not match");
       return false;
@@ -626,6 +624,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
   ctx->parser->setParagraphIndentMode(spec.paragraphIndentMode);
   ctx->parser->setRenderMode(spec.renderMode);
+  ctx->parser->setRuledRows(spec.ruledRows);
   Hyphenator::setPreferredLanguage(epub->getLanguage());
   build_ = std::move(ctx);
 

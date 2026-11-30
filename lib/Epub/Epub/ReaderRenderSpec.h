@@ -30,6 +30,9 @@ struct ReaderRenderSpec {
   bool focusReadingEnabled = false;
   EpubRenderMode renderMode = EpubRenderMode::Default;
   bool guideReadingEnabled = false;
+  bool ruledRows = false;
+  // The guide-dot byte in v86 section headers also carries the ruled-row flag.
+  uint8_t rowFlags() const { return (guideReadingEnabled ? 1 : 0) | (ruledRows ? 2 : 0); }
 };
 
 // Stable signature for clipping anchors. Page-local word ordinals are valid
@@ -60,5 +63,6 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   if (spec.renderMode != EpubRenderMode::Default) mix(static_cast<uint8_t>(spec.renderMode));
   // Preserve existing clipping anchors when guide dots are off.
   if (spec.guideReadingEnabled) mix(0x47444F54U);
+  if (spec.ruledRows) mix(0x52554C45U);
   return signature == 0 ? 1 : signature;
 }

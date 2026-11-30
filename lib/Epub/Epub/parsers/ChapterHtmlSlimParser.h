@@ -68,6 +68,7 @@ class ChapterHtmlSlimParser {
   bool hyphenationEnabled;
   bool focusReadingEnabled;
   bool guideReadingEnabled = false;
+  bool ruledRows = false;
   EpubRenderMode renderMode = EpubRenderMode::Default;
   CssStyle resolveElementStyle(std::string_view tag, std::string_view classes, std::string_view id,
                                bool firstLetter = false) const;
@@ -352,6 +353,7 @@ class ChapterHtmlSlimParser {
   }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
   void setParagraphIndentMode(const ParagraphIndentMode mode) { paragraphIndentMode = mode; }
+  void setRuledRows(bool enabled) { ruledRows = enabled; }
   void setRenderMode(EpubRenderMode mode) { renderMode = mode; }
 
   // One-shot parse: builds every page before returning (begin + step* + finish).
@@ -376,7 +378,11 @@ class ChapterHtmlSlimParser {
   // Safe from completePageFn; cleanup waits until the active callback returns.
   void requestStop();
 
-  void addLineToPage(std::unique_ptr<TextBlock> line, uint32_t visibleOffset);
+  struct LineGeometry {
+    int baseHeight, rubyShift, advance, fitHeight, textOffset;
+  };
+  LineGeometry measureRow(const TextBlock& line) const;
+  void addLineToPage(std::unique_ptr<TextBlock> line, uint32_t visibleOffset, const LineGeometry* measured = nullptr);
   const std::deque<std::pair<std::string, uint16_t>>& getAnchors() const { return anchorData; }
 
   // Byte progress of the in-flight parse, used to estimate a still-building section's total page
