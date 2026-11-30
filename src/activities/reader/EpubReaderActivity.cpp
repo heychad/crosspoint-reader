@@ -581,12 +581,16 @@ ChapterPosition EpubReaderActivity::chapterPosition() const {
   return {nextPageNumber, cachedChapterTotalPageCount};
 }
 
-int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
+float EpubReaderActivity::bookFractionFor(const ChapterPosition& position) const {
   if (!epub || epub->getBookSize() == 0 || !position.hasTotal()) return 0;
   // The page index can run past the chapter's estimated total while it is still
   // building, so the fraction is clamped before the cast.
   const float fraction = epub->calculateProgress(currentSpineIndex, position.chapterFraction());
-  return static_cast<int>(std::clamp(fraction, 0.0f, 1.0f) * 100.0f + 0.5f);
+  return std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
+}
+
+int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
+  return static_cast<int>(bookFractionFor(position) * 100.0f + 0.5f);
 }
 
 void EpubReaderActivity::openReaderMenu() {
@@ -1498,39 +1502,26 @@ void EpubReaderActivity::jumpToStablePage(uint32_t page) {
   requestUpdate();
 }
 
-void EpubReaderActivity::jumpToPercent(int percent) {
-  if (!epub) return;
-  const size_t bookSize = epub->getBookSize();
-  if (bookSize == 0) return;
-
-  percent = clampPercent(percent);
-
-  size_t targetSize =
-      (bookSize / 100) * static_cast<size_t>(percent) + (bookSize % 100) * static_cast<size_t>(percent) / 100;
-  if (percent >= 100) targetSize = bookSize - 1;
-
-  const int spineCount = epub->getSpineItemsCount();
-  if (spineCount == 0) return;
-
-  int targetSpineIndex = spineCount - 1;
-  size_t prevCumulative = 0;
-
-  const int found = epub->getSpineIndexForSize(targetSize);
-  if (found >= 0) {
-    targetSpineIndex = found;
-    prevCumulative = (found > 0) ? epub->getCumulativeSpineItemSize(found - 1) : 0;
-  }
-
-  const size_t cumulative = epub->getCumulativeSpineItemSize(targetSpineIndex);
-  const size_t spineSize = (cumulative > prevCumulative) ? (cumulative - prevCumulative) : 0;
-  pendingSpineProgress =
-      (spineSize == 0) ? 0.0f : static_cast<float>(targetSize - prevCumulative) / static_cast<float>(spineSize);
-  pendingSpineProgress = std::clamp(pendingSpineProgress, 0.0f, 1.0f);
-
+void EpubReaderActivity::jumpToPercent(int basisPoints) {
   {
     RenderLock lock;
+    if (!epub) return;
+    const size_t bookSize = epub->getBookSize();
+    if (!bookSize) return;
+    const uint32_t value = std::clamp(basisPoints, 0, 10000);
+    const size_t targetSize =
+        value == 10000 ? bookSize - 1 : (bookSize / 10000) * value + (bookSize % 10000) * value / 10000;
+    const int spine = epub->getSpineIndexForSize(targetSize);
+    if (spine < 0) return;
+    const size_t before = spine ? epub->getCumulativeSpineItemSize(spine - 1) : 0;
+    const size_t through = epub->getCumulativeSpineItemSize(spine);
+    if (targetSize < before || targetSize > through || through < before) return;
     clearDeferredReposition();
-    currentSpineIndex = targetSpineIndex;
+    pendingPageJump.reset();
+    pendingAnchor.clear();
+    pendingManualTurn = 0;
+    currentSpineIndex = spine;
+    pendingSpineProgress = through == before ? 0.0f : static_cast<float>(targetSize - before) / (through - before);
     nextPageNumber = 0;
     pendingPercentJump = true;
     section.reset();
@@ -1908,16 +1899,23 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       break;
     }
     case EpubReaderMenuActivity::MenuAction::GO_TO_PERCENT: {
-      const int initialPercent = bookPercentFor(chapterPosition());
-      startActivityForResult(
-          std::make_unique<EpubReaderPercentSelectionActivity>(renderer, mappedInput, initialPercent),
-          [this](const ActivityResult& result) {
-            if (result.isCancelled) {
-              openReaderMenu();
-            } else {
-              jumpToPercent(std::get<PercentResult>(result.data).percent);
-            }
-          });
+      PercentResult initial;
+      {
+        RenderLock lock;
+        initial.basisPoints = static_cast<int>(bookFractionFor(chapterPosition()) * 10000.0f + 0.5f);
+      }
+      auto picker = makeUniqueNoThrow<EpubReaderPercentSelectionActivity>(renderer, mappedInput, initial);
+      if (!picker) {
+        requestUpdate();
+        break;
+      }
+      startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+        if (result.isCancelled) {
+          openReaderMenu();
+        } else {
+          jumpToPercent(std::get<PercentResult>(result.data).basisPoints);
+        }
+      });
       break;
     }
     case EpubReaderMenuActivity::MenuAction::WORD_HOLD_ACTION: {

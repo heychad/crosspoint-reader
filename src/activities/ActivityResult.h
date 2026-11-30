@@ -30,7 +30,7 @@ struct ChapterResult {
 };
 
 struct PercentResult {
-  int percent = 0;
+  int basisPoints = 0;
 };
 
 struct IntervalResult {

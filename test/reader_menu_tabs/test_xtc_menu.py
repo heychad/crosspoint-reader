@@ -52,7 +52,7 @@ enum class StrId {__IDS__};
 struct Language{StrId get(StrId value){return value;}}I18N;
 namespace statsbackup {enum class BookResetScope{Statistics,ReadingPace};enum class BookRestoreResult{Restored,Unavailable,Busy,BackupFailed,WriteUncertain,RecoveryRequired};}
 #define tr(key) StrId::key
-struct MenuResult {int action=-1;};struct PercentResult{int percent;};struct PageResult{uint32_t page;};
+struct MenuResult {int action=-1;};struct PercentResult{int basisPoints;};struct PageResult{uint32_t page;};
 struct ActivityResult {bool isCancelled=false;std::variant<std::monostate,MenuResult,PercentResult,PageResult>data;};
 struct RenderLock {};
 struct Input {enum class Button{Back,Confirm};bool back=false,confirm=false;bool hasTouch(){return true;}
@@ -140,7 +140,7 @@ int main(){
  ReaderUtils::touch=false;
  reader.complete({true,{}});assert(reader.currentPage==23);
  reader.complete({false,MenuResult{int(A::Percent)}});assert(reader.lastKind==3);
- reader.complete({false,PercentResult{100}});assert(reader.currentPage==99);
+ reader.complete({false,PercentResult{10000}});assert(reader.currentPage==99);
  reader.openReaderMenu();reader.complete({false,MenuResult{int(A::Percent)}});
  reader.complete({true,{}});assert(reader.lastKind==1&&reader.currentPage==99);
  reader.xtc->chapters=true;reader.complete({false,MenuResult{int(A::Chapters)}});assert(reader.lastKind==2);
@@ -168,8 +168,8 @@ int main(){
  assert(reader.updates==beforeFailure+1&&reader.xtc->clears==3);failKind=0;
  for(uint32_t pages:{1u,2u,3u,101u,UINT32_MAX}){
   uint32_t previous=0;
-  for(int p=0;p<=100;++p){auto page=xtcPageForPercent(p,pages);assert(page<pages&&page>=previous);previous=page;}
-  assert(xtcPageForPercent(-1,pages)==0&&xtcPageForPercent(INT_MAX,pages)==pages-1);
+  for(int p=0;p<=100;++p){auto page=xtcPageForBasisPoints(100*p,pages);assert(page<pages&&page>=previous);previous=page;}
+  assert(xtcPageForBasisPoints(-1,pages)==0&&xtcPageForBasisPoints(INT_MAX,pages)==pages-1);
  }
 #if defined(CROSSPOINT_EXPERIMENTAL_COMPLETION)
  M completionMenu(r,in,"Book",true,true,true,false);assert(completionMenu.count==11+extraReset);
@@ -211,7 +211,7 @@ int main(){
  reader.complete({false,{}});assert(reader.readingStats.lastScope==statsbackup::BookResetScope::ReadingPace);
  assert(reader.currentPage==savedResetPage);
 #endif
- assert(xtcPageForPercent(100,0)==0&&xtcPageForPercent(50,100)==49);
+ assert(xtcPageForBasisPoints(100,0)==0&&xtcPageForBasisPoints(5000,100)==49 && xtcPageForBasisPoints(3925,10000)==3924);
 }
 '''
 code = code.replace("__IDS__", ",".join(ids)).replace("__ACTIONS__", actions)

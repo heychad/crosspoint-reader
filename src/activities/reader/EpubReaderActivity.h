@@ -240,13 +240,14 @@ class EpubReaderActivity final : public ReaderActivity {
   void clearDeferredReposition();
   void rememberCurrentContentOffset();
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
-  void jumpToPercent(int percent);
+  void jumpToPercent(int basisPoints);
   void jumpToStablePage(uint32_t page);
   void onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction action);
   int currentTocIndex() const;
   // Live section position, or the values cached before a child screen
   // released the section.
   ChapterPosition chapterPosition() const;
+  float bookFractionFor(const ChapterPosition& position) const;
   int bookPercentFor(const ChapterPosition& position) const;
   void openReaderMenu() override;
   void confirmCacheReset();

@@ -5,6 +5,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 
 #include "StablePageSelectionModel.h"
@@ -30,8 +31,10 @@ constexpr int kLargeStep = 10;
 
 EpubReaderPercentSelectionActivity::EpubReaderPercentSelectionActivity(GfxRenderer& renderer,
                                                                        MappedInputManager& mappedInput,
-                                                                       const int initialPercent)
-    : Activity("EpubReaderPercentSelection", renderer, mappedInput), UiAppHost(renderer), percent(initialPercent) {}
+                                                                       const PercentResult initial)
+    : Activity("EpubReaderPercentSelection", renderer, mappedInput),
+      UiAppHost(renderer),
+      percent(initial.basisPoints) {}
 
 EpubReaderPercentSelectionActivity::EpubReaderPercentSelectionActivity(GfxRenderer& renderer,
                                                                        MappedInputManager& mappedInput,
@@ -46,7 +49,7 @@ EpubReaderPercentSelectionActivity::EpubReaderPercentSelectionActivity(GfxRender
 void EpubReaderPercentSelectionActivity::onEnter() {
   Activity::onEnter();
   resetUi();
-  if (mode == Mode::StablePage && mappedInput.hasTouch()) {
+  if (mappedInput.hasTouch()) {
     app.on(ACTION_PAGE_KEY, &EpubReaderPercentSelectionActivity::onPageKey, this);
     app.on(
         ACTION_CANCEL,
@@ -76,19 +79,12 @@ void EpubReaderPercentSelectionActivity::adjustPercent(const int delta) {
   }
   // Wrap using a 100-value ring (0% and 100% are the same wrap point), but keep 100 as the
   // natural landing value when reached without crossing the boundary (e.g. 90 + 10 = 100).
-  const int raw = percent + delta;
-  if (raw > 0 && raw % 100 == 0) {
-    percent = 100;
+  const int raw = percent.basisPoints() + delta * 100;
+  if (raw > 0 && raw % 10000 == 0) {
+    percent.set(10000);
   } else {
-    percent = ((raw % 100) + 100) % 100;
+    percent.set(((raw % 10000) + 10000) % 10000);
   }
-  requestUpdate();
-}
-
-void EpubReaderPercentSelectionActivity::setPercent(const int value) {
-  const int clamped = std::clamp(value, 0, 100);
-  if (clamped == percent) return;
-  percent = clamped;
   requestUpdate();
 }
 
@@ -100,11 +96,16 @@ void EpubReaderPercentSelectionActivity::onSliderEvent(const fui::ActionEvent& e
     self->requestUpdate();
     return;
   }
-  self->setPercent((static_cast<int>(event.dragPermille) * 100 + 500) / 1000);
+  self->percent.set(static_cast<int>(event.dragPermille) * 10);
+  self->requestUpdate();
 }
 
 void EpubReaderPercentSelectionActivity::onPageKey(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<EpubReaderPercentSelectionActivity*>(user);
+  if (self->mode == Mode::Percent) {
+    if (self->percent.edit(event.value)) self->requestUpdate();
+    return;
+  }
   if (event.value == -1) {
     self->enteredPage /= 10;
   } else {
@@ -137,7 +138,7 @@ void EpubReaderPercentSelectionActivity::confirm() {
   if (mode == Mode::StablePage)
     setResult(PageResult{selectedPage()});
   else
-    setResult(PercentResult{percent});
+    setResult(PercentResult{percent.basisPoints()});
   finish();
 }
 
@@ -158,15 +159,6 @@ void EpubReaderPercentSelectionActivity::loop() {
     if (!route.snap.touchHeld) draggingSlider = false;
     return;
   }
-  // Tap released outside the dialog (inside-taps are absorbed by the chrome
-  // guard): cancel. Swipe-end releases arrive with -1,-1 coords and fall
-  // through — same rule as OptionPopup.
-  if (!(mode == Mode::StablePage && mappedInput.hasTouch()) && route.routed && route.snap.touchReleased &&
-      route.snap.touchX >= 0) {
-    cancel();
-    return;
-  }
-
   // Back cancels, confirm selects, arrows adjust the percent.
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     cancel();
@@ -207,25 +199,49 @@ void EpubReaderPercentSelectionActivity::percentScreen(UiScreen& screen, void* u
 
 void EpubReaderPercentSelectionActivity::buildPageKeypad(UiScreen& screen) {
   // Digit layout adapted from CrossInk's stable-page touch drawer (MIT).
-  static constexpr fui::KeyGridKey keys[] = {
-      {.label = "1", .value = 1}, {.label = "2", .value = 2},
-      {.label = "3", .value = 3}, {.label = "4", .value = 4},
-      {.label = "5", .value = 5}, {.label = "6", .value = 6},
-      {.label = "7", .value = 7}, {.label = "8", .value = 8},
-      {.label = "9", .value = 9}, {.kind = fui::KeyKind::Disabled, .enabled = false},
-      {.label = "0", .value = 0}, {.kind = fui::KeyKind::Delete, .value = -1}};
+  static constexpr auto digitKeys = [](bool fractional) {
+    return std::array<fui::KeyGridKey, 12>{{{.label = "1", .value = 1},
+                                            {.label = "2", .value = 2},
+                                            {.label = "3", .value = 3},
+                                            {.label = "4", .value = 4},
+                                            {.label = "5", .value = 5},
+                                            {.label = "6", .value = 6},
+                                            {.label = "7", .value = 7},
+                                            {.label = "8", .value = 8},
+                                            {.label = "9", .value = 9},
+                                            {.label = fractional ? "." : nullptr, .value = -2, .enabled = fractional},
+                                            {.label = "0", .value = 0},
+                                            {.kind = fui::KeyKind::Delete, .value = -1}}};
+  };
+  static constexpr auto pageKeys = digitKeys(false), percentKeys = digitKeys(true);
   const auto& theme = screen.theme();
-  screen.header(tr(STR_GO_TO_STABLE_PAGE));
+  const bool stable = mode == Mode::StablePage;
+  screen.header(stable ? tr(STR_GO_TO_STABLE_PAGE) : tr(STR_GO_TO_PERCENT));
   addDialogCancelOk(screen, ACTION_CANCEL, ACTION_OK);
   char readout[32];
-  snprintf(readout, sizeof(readout), "%lu / %lu", static_cast<unsigned long>(selectedPage()),
-           static_cast<unsigned long>(pageCount));
-  auto readoutStyle = theme.titleText;
-  readoutStyle.align = fui::TextAlign::Center;
-  screen.target().text(screen.takeTop(theme.rowHeight, theme.spaceMd), readout, readoutStyle);
+  if (stable) {
+    snprintf(readout, sizeof(readout), "%lu / %lu", static_cast<unsigned long>(selectedPage()),
+             static_cast<unsigned long>(pageCount));
+    auto style = theme.titleText;
+    style.align = fui::TextAlign::Center;
+    screen.target().text(screen.takeTop(theme.rowHeight, theme.spaceMd), readout, style);
+  } else {
+    percent.format(readout, sizeof(readout));
+    // The SDK row carries a style table. Keep it off the render-task stack.
+    static fui::SliderRowProps slider;
+    slider.value = readout;
+    slider.sliderValue = percent.basisPoints();
+    slider.max = 10000;
+    slider.sliderAction = ACTION_SLIDER;
+    slider.decrement = ACTION_STEP;
+    slider.increment = ACTION_STEP;
+    slider.valueText = theme.titleText;
+    screen.sliderRow(slider, theme.rowHeight);
+    slider.value = nullptr;
+  }
   auto area = screen.body().inset({0, theme.spaceLg, theme.spaceMd, theme.spaceLg});
   fui::KeyGridProps grid;
-  grid.keys = keys;
+  grid.keys = stable ? pageKeys.data() : percentKeys.data();
   grid.rows = 4;
   grid.cols = 3;
   grid.action = ACTION_PAGE_KEY;
@@ -240,7 +256,7 @@ void EpubReaderPercentSelectionActivity::buildPageKeypad(UiScreen& screen) {
 }
 
 void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
-  if (mode == Mode::StablePage && mappedInput.hasTouch()) {
+  if (mappedInput.hasTouch()) {
     buildPageKeypad(screen);
     return;
   }
@@ -250,7 +266,7 @@ void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
     snprintf(readout, sizeof(readout), "%lu/%lu", static_cast<unsigned long>(page),
              static_cast<unsigned long>(pageCount));
   else
-    snprintf(readout, sizeof(readout), "%d%%", percent);
+    percent.format(readout, sizeof(readout));
   char maximum[16];
   snprintf(maximum, sizeof(maximum), "%lu", static_cast<unsigned long>(pageCount));
   char hint1[64];
@@ -261,8 +277,8 @@ void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
   UiSliderDialogSpec spec;
   spec.title = stable ? tr(STR_GO_TO_STABLE_PAGE) : tr(STR_GO_TO_PERCENT);
   spec.readout = readout;
-  spec.value = stable ? stablePageToPermille(page, pageCount) : percent;
-  spec.max = stable ? 1000 : 100;
+  spec.value = stable ? stablePageToPermille(page, pageCount) : percent.basisPoints() / 10;
+  spec.max = 1000;
   spec.minLabel = stable ? "1" : "0%";
   spec.maxLabel = stable ? maximum : "100%";
   spec.sliderAction = ACTION_SLIDER;
@@ -275,7 +291,7 @@ void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
 }
 
 void EpubReaderPercentSelectionActivity::render(RenderLock&&) {
-  if (mode == Mode::StablePage && mappedInput.hasTouch()) {
+  if (mappedInput.hasTouch()) {
     renderer.clearScreen();
     renderUi();
     renderer.displayBuffer();

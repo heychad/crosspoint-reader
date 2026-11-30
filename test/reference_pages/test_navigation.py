@@ -25,25 +25,39 @@ code=r'''
 #include <vector>
 #include "activities/ActivityResult.h"
 #include "StablePageSelectionModel.h"
+#include "ReaderPercentEntry.h"
+#include <cmath>
 #include "Epub/ReferencePageMap.h"
 namespace fui { struct ActionEvent {int dragPermille=-1;int value=0;}; }
 constexpr int kSmallStep=1;
 struct EpubReaderPercentSelectionActivity {
  enum class Mode {Percent,StablePage};
- Mode mode=Mode::Percent;int percent=0;uint32_t page=0,pageCount=0,enteredPage=0;uint32_t selectedPage() const{return enteredPage?enteredPage:page;}int updates=0;bool done=false;
+ Mode mode=Mode::Percent;ReaderPercentEntry percent;uint32_t page=0,pageCount=0,enteredPage=0;uint32_t selectedPage() const{return enteredPage?enteredPage:page;}int updates=0;bool done=false;
  ActivityResult result;
  void requestUpdate(){++updates;}
  void setResult(ActivityResult&& value){result=std::move(value);}
  void finish(){done=true;}
- void adjustPercent(int);void setPercent(int);void confirm();
+ void adjustPercent(int);void confirm();
  static void onSliderEvent(const fui::ActionEvent&,void*);
  static void onPageKey(const fui::ActionEvent&,void*);
  static void onStepEvent(const fui::ActionEvent&,void*);
 };
-struct RenderLock {};
+struct RenderLock {
+ static inline bool held=false;
+ RenderLock(){assert(!held);held=true;}
+ ~RenderLock(){held=false;}
+};
 struct Epub { std::optional<ReferencePageMap::Target> value;
+ std::vector<size_t> totals{3900,5000,10000};
+ size_t getBookSize() const {assert(RenderLock::held);return totals.empty()?0:totals.back();}
+ size_t getCumulativeSpineItemSize(int spine) const {assert(RenderLock::held);return totals.at(spine);}
+ int getSpineIndexForSize(size_t bytes) const {assert(RenderLock::held);return std::lower_bound(totals.begin(),totals.end(),bytes)-totals.begin();}
  const Epub& getReferencePages() const {return *this;}
  auto target(uint32_t)const{return value;}
+};
+struct Pages {
+ int currentPage=0,pageCount=0;
+ std::optional<int> getPageForParagraphIndex(uint16_t)const{return {};}
 };
 struct EpubReaderActivity {
  std::unique_ptr<Epub> epub=std::make_unique<Epub>();
@@ -52,21 +66,22 @@ struct EpubReaderActivity {
  std::optional<uint16_t> pendingPageJump=3,pendingParagraphJump=4;
  std::string pendingAnchor="old";
  int pendingManualTurn=1,currentSpineIndex=0,nextPageNumber=2,cachedChapterTotalPageCount=8;
- bool pendingPercentJump=false;std::unique_ptr<int> section=std::make_unique<int>(1);int updates=0;
+ bool pendingPercentJump=false;std::unique_ptr<Pages> section=std::make_unique<Pages>();int updates=0;
  void requestUpdate(){++updates;}
- void clearDeferredReposition();void jumpToStablePage(uint32_t);
+ float pendingSpineProgress=0;void jumpToPercent(int);void finishPercentJump();void clearDeferredReposition();void jumpToStablePage(uint32_t);
 };
 '''
 for signature in ['void EpubReaderPercentSelectionActivity::adjustPercent(',
-                  'void EpubReaderPercentSelectionActivity::setPercent(',
                   'void EpubReaderPercentSelectionActivity::onSliderEvent(',
                   'void EpubReaderPercentSelectionActivity::onPageKey(',
                   'void EpubReaderPercentSelectionActivity::onStepEvent(',
                   'void EpubReaderPercentSelectionActivity::confirm(']:
     code+='\n'+method(picker,signature)
 for signature in ['void EpubReaderActivity::clearDeferredReposition(',
-                  'void EpubReaderActivity::jumpToStablePage(']:
+                  'void EpubReaderActivity::jumpToStablePage(',
+                  'void EpubReaderActivity::jumpToPercent(']:
     code+='\n'+method(reader,signature)
+code += '\nvoid EpubReaderActivity::finishPercentJump(){' + method(reader,'if (pendingPercentJump && section->pageCount > 0)') + '}'
 final_start = section.index('bool Section::finalizeBuild()')
 final_end = section.index('  const bool committed', final_start)
 resolve_start = section.index('  if (build_->referenceTarget)', final_start)
@@ -96,10 +111,34 @@ code += r'''
 code += method(section, 'bool Section::createSectionFile(')
 code+=r'''
 int main(){
- EpubReaderPercentSelectionActivity percent;percent.percent=98;percent.adjustPercent(10);assert(percent.percent==8);
- percent.adjustPercent(-10);assert(percent.percent==98);
- percent.onSliderEvent({1000,0},&percent);assert(percent.percent==100);
- percent.confirm();assert(std::get<PercentResult>(percent.result.data).percent==100);
+ EpubReaderPercentSelectionActivity percent;
+ percent.percent.set(9800);percent.adjustPercent(10);assert(percent.percent.basisPoints()==800);
+ percent.adjustPercent(-10);assert(percent.percent.basisPoints()==9800);
+ percent.onSliderEvent({1000,0},&percent);assert(percent.percent.basisPoints()==10000);
+ auto percentKey=[&](int key){percent.onPageKey({-1,key},&percent);};
+ auto displayed=[&](){char buffer[16];percent.percent.format(buffer,sizeof(buffer));return std::string(buffer);};
+ percentKey(-2);assert(displayed()=="100%");
+ percentKey(3);percentKey(9);percentKey(-2);percentKey(-2);assert(displayed()=="39.%");
+ percentKey(2);percentKey(5);percentKey(9);assert(displayed()=="39.25%");
+ percent.confirm();assert(std::get<PercentResult>(percent.result.data).basisPoints==3925);
+ for(int i=0;i<5;++i)percentKey(-1);assert(displayed()=="100%");
+ percentKey(0);percentKey(1);percentKey(0);percentKey(0);percentKey(-2);percentKey(0);percentKey(1);
+ assert(displayed()=="100.0%");percentKey(0);assert(displayed()=="100.00%");
+ percent.percent.set(3925);percent.adjustPercent(-1);assert(displayed()=="38.25%");
+ EpubReaderActivity jumping;
+ jumping.jumpToPercent(3925);
+ assert(jumping.currentSpineIndex==1 && std::abs(jumping.pendingSpineProgress-25.f/1100)<0.000001f);
+ assert(jumping.pendingPercentJump && jumping.updates==1 && !jumping.section && !jumping.pendingPageJump);
+ jumping.section=std::make_unique<Pages>();jumping.section->pageCount=1100;jumping.finishPercentJump();
+ assert(jumping.section->currentPage==25 && jumping.nextPageNumber==25 && !jumping.pendingPercentJump);
+ jumping.jumpToPercent(3900);assert(jumping.currentSpineIndex==0 && jumping.pendingSpineProgress==1);
+ jumping.section=std::make_unique<Pages>();jumping.section->pageCount=3900;jumping.finishPercentJump();
+ assert(jumping.section->currentPage==3899);
+ jumping.jumpToPercent(0);assert(jumping.currentSpineIndex==0 && jumping.pendingSpineProgress==0);
+ jumping.jumpToPercent(10000);assert(jumping.currentSpineIndex==2 && jumping.pendingSpineProgress==4999.f/5000);
+ jumping.epub->totals={UINT32_MAX-1000000,UINT32_MAX};jumping.jumpToPercent(9999);
+ assert(jumping.currentSpineIndex==1 && std::abs(jumping.pendingSpineProgress-0.570503f)<0.000002f);
+ jumping.epub->totals.clear();jumping.jumpToPercent(0);assert(jumping.updates==5 && jumping.currentSpineIndex==1);
  EpubReaderPercentSelectionActivity stable;stable.mode=decltype(stable.mode)::StablePage;stable.page=1;stable.pageCount=6000;
  stable.adjustPercent(-10);assert(stable.page==1);
  stable.onSliderEvent({500,0},&stable);assert(stable.page==3001);

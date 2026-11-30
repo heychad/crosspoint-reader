@@ -61,7 +61,11 @@ void XtcReaderActivity::openChapterSelection(bool returnToMenu) {
 }
 
 void XtcReaderActivity::openPercentSelection() {
-  auto picker = makeUniqueNoThrow<EpubReaderPercentSelectionActivity>(renderer, mappedInput, getProgressPercent());
+  if (!xtc || !xtc->getPageCount()) return;
+  const uint64_t count = xtc->getPageCount();
+  const uint64_t position = std::min<uint64_t>(static_cast<uint64_t>(currentPage) + 1, count);
+  const PercentResult initial{static_cast<int>((position * 10000 + count / 2) / count)};
+  auto picker = makeUniqueNoThrow<EpubReaderPercentSelectionActivity>(renderer, mappedInput, initial);
   if (!picker) {
     LOG_ERR("XTR", "OOM: percent picker");
     openReaderMenu();
@@ -71,7 +75,7 @@ void XtcReaderActivity::openPercentSelection() {
     const auto* percent = std::get_if<PercentResult>(&result.data);
     if (!result.isCancelled && percent && xtc) {
       RenderLock lock;
-      currentPage = xtcPageForPercent(percent->percent, xtc->getPageCount());
+      currentPage = xtcPageForBasisPoints(percent->basisPoints, xtc->getPageCount());
       requestUpdate();
     } else
       openReaderMenu();
