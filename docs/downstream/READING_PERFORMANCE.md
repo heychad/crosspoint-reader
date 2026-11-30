@@ -12,6 +12,8 @@ physical reader. Keep reading positions and protected-book support intact.
 
 The X4 Pro build with the prepared-illustration reader reports 6,004,038 of 6,553,600 app-slot bytes. Its linked Noto Sans glyph bitmaps occupy 560,641 bytes and Ubuntu occupies 156,844 bytes. A lean build could keep a fallback font and load selected reading fonts from the SD card. Compare cold book-open time as well as firmware size when testing that change.
 
+An English-only experiment could keep the current fonts. Non-English menu string data occupies 376,802 bytes, and non-English hyphenation tries occupy another 324,515 bytes in this build. These are linked asset sizes. Actual savings depend on what the smaller build can omit. Menu language and book hyphenation can be selected independently.
+
 First compare the same text, illustrated, and chapter-boundary pages using [Device Diagnostics](DEVICE_DIAGNOSTICS.md). A phone recording can capture the interval from touch to stable text that the internal timer misses. If drawing consumes most of the delay, compare one Rust rendering routine with its C++ equivalent, using the same pages, fonts, and refresh settings. Record flash usage, peak RAM, and visible page-turn latency for both.
 
 [InkPaper](https://github.com/OueslatiGhaith/inkpaper) is an experimental Rust reader for this exact board with a host simulator. A standalone personal reader would also need a way to preserve CrossPoint positions, bookmarks, clippings, statistics, and the Wi-Fi library sync protocol. A rewrite remains outside the parity milestone.
