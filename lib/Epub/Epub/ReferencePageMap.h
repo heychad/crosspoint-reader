@@ -27,15 +27,22 @@ class ReferencePageMap {
   uint32_t pageCount() const { return valid ? pages : 0; }
   std::optional<Target> target(uint32_t page) const;
   std::optional<Position> targetPercent(uint8_t percent) const;
+  std::optional<Position> locationTarget(int basisPoints) const;
+  std::optional<float> locationProgress(int spine, float chapterFraction) const;
 
  private:
   friend class ReferencePageParser;
-  struct Range {
-    uint32_t wordStart = 0;
-    uint32_t wordCount = 0;
-    uint32_t characterStart = 0;
-    uint32_t characterCount = 0;
+  struct Units {
+    uint32_t start = 0;
+    uint32_t count = 0;
   };
+  struct Range {
+    Units units;
+    uint32_t startLocation = 0;
+    uint32_t endLocation = 0;
+  };
+  static_assert(sizeof(Range) == 16);
+  uint32_t totalLocations = 0;
   std::unique_ptr<Range[]> ranges;
   size_t spineCount = 0;
   uint32_t totalUnits = 0;

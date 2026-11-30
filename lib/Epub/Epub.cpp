@@ -1326,6 +1326,27 @@ float Epub::calculateProgress(const int currentSpineIndex, const float currentSp
   return totalProgress / static_cast<float>(bookSize);
 }
 
+float Epub::readerProgress(int spine, float chapterFraction) const {
+  if (auto progress = getReferencePages().locationProgress(spine, chapterFraction)) return *progress;
+  return calculateProgress(spine, chapterFraction);
+}
+
+std::optional<ReferencePageMap::Position> Epub::readerPercentTarget(int basisPoints) const {
+  if (auto target = getReferencePages().locationTarget(basisPoints)) return target;
+  const size_t bookSize = getBookSize();
+  if (!bookSize) return std::nullopt;
+  const uint32_t value = std::clamp(basisPoints, 0, 10000);
+  const size_t targetSize =
+      value == 10000 ? bookSize - 1 : (bookSize / 10000) * value + (bookSize % 10000) * value / 10000;
+  const int spine = getSpineIndexForSize(targetSize);
+  if (spine < 0) return std::nullopt;
+  const size_t before = spine ? getCumulativeSpineItemSize(spine - 1) : 0;
+  const size_t through = getCumulativeSpineItemSize(spine);
+  if (targetSize < before || targetSize > through) return std::nullopt;
+  return ReferencePageMap::Position{
+      spine, through == before ? 0.0f : static_cast<float>(targetSize - before) / (through - before)};
+}
+
 int Epub::resolveHrefToSpineIndex(const std::string& href, const int sourceSpineIndex) const {
   if (!bookMetadataCache || !bookMetadataCache->isLoaded()) return -1;
 

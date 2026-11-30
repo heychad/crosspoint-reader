@@ -164,6 +164,13 @@ int main(){
    assert(h.epub->getReferencePages().resolve(0,fraction,page,total) && page==5 && total==10);
  }
  assert(h.epub->reads==1);
+ EpubReaderActivity weighted;
+ weighted.epub->manifest=R"({"format":"x-locations","version":1,"totalLocations":100,"totalCharacters":1000,"charactersPerReferencePage":100,"spine":[{"characterCount":995,"startLocation":1,"endLocation":50},{"characterStart":995,"characterCount":5,"startLocation":51,"endLocation":100}]})";
+ weighted.epub->loadReferencePages();weighted.initializeCompletionPrompt();
+ weighted.completionPrompt.observe(0,0,false);weighted.completionPrompt.observe(0,1,false);
+ assert(!weighted.completionPrompt.queueOnChapterExit(0,true));
+ weighted.completionPrompt.observe(1,0.8f,false);weighted.completionPrompt.observe(1,1,false);
+ assert(weighted.completionPrompt.queueOnChapterExit(1,true));
  h.epub->manifest="{invalid";
  h.epub->loadReferencePages();
  assert(!h.epub->getReferencePages().resolve(0,0.5f,page,total) && !page && !total);

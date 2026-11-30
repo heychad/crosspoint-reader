@@ -33,7 +33,9 @@ class ReferencePageParser final : public Print {
     WordStart,
     WordCount,
     CharacterStart,
-    CharacterCount
+    CharacterCount,
+    StartLocation,
+    EndLocation
   };
   enum class Container : uint8_t { Object, Array };
   static void onKey(void* context, const char* value, size_t length);
@@ -48,6 +50,7 @@ class ReferencePageParser final : public Print {
   void start(Container container);
   void end(Container container);
   void scalar();
+  void rejectField();
   void commitRange();
 
   ReferencePageMap& destination;
@@ -55,6 +58,9 @@ class ReferencePageParser final : public Print {
   std::array<Container, StreamingJsonParser::MAX_NESTING> containers{};
   std::bitset<ReferencePageMap::MAX_SPINE_ENTRIES> seenEntries;
   ReferencePageMap::Range range;
+  ReferencePageMap::Units characterRange;
+  // The header can follow the spine array, so keep character candidates until finish().
+  std::unique_ptr<ReferencePageMap::Units[]> characterRanges;
   size_t bytesRead = 0;
   size_t depth = 0;
   size_t ordinal = 0;
@@ -71,6 +77,7 @@ class ReferencePageParser final : public Print {
   bool formatValid = false;
   bool spineOpen = false;
   bool entryOpen = false;
+  bool invalidLocation = false;
   bool rootClosed = false;
   bool failed = false;
 };

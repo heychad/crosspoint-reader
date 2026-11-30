@@ -10,7 +10,7 @@
 void ReferencePageMap::clear() {
   ranges.reset();
   spineCount = 0;
-  totalUnits = unitsPerPage = pages = 0;
+  totalLocations = totalUnits = unitsPerPage = pages = 0;
   characters = valid = false;
 }
 
@@ -28,17 +28,48 @@ std::optional<ReferencePageMap::Position> ReferencePageMap::targetPercent(const 
   const auto target = targetUnit(static_cast<uint32_t>(std::min<double>(units, totalUnits - 1)));
   if (!target) return std::nullopt;
   const auto& range = ranges[target->spineIndex];
-  const uint32_t start = characters ? range.characterStart : range.wordStart;
+  const uint32_t start = range.units.start;
   const auto fraction = static_cast<float>(std::clamp((units - start) / target->unitCount, 0.0, 1.0));
   return Position{target->spineIndex, fraction};
+}
+
+std::optional<float> ReferencePageMap::locationProgress(int spine, float chapterFraction) const {
+  if (!totalLocations || spine < 0 || static_cast<size_t>(spine) >= spineCount || !std::isfinite(chapterFraction))
+    return std::nullopt;
+  const auto& range = ranges[spine];
+  if (!range.startLocation) return std::nullopt;
+  const uint32_t before = range.startLocation - 1;
+  return static_cast<float>(
+      (before + std::clamp(static_cast<double>(chapterFraction), 0.0, 1.0) * (range.endLocation - before)) /
+      totalLocations);
+}
+
+std::optional<ReferencePageMap::Position> ReferencePageMap::locationTarget(int basisPoints) const {
+  if (!totalLocations) return std::nullopt;
+  if (basisPoints <= 0) return Position{0, 0.0f};
+  if (basisPoints >= 10000) {
+    for (size_t i = spineCount; i > 0; --i) {
+      if (ranges[i - 1].startLocation) return Position{static_cast<int>(i - 1), 1.0f};
+    }
+    return std::nullopt;
+  }
+  const double completed = static_cast<double>(totalLocations) * basisPoints / 10000.0;
+  for (size_t i = 0; i < spineCount; ++i) {
+    const auto& range = ranges[i];
+    if (!range.startLocation || completed > range.endLocation) continue;
+    const uint32_t before = range.startLocation - 1;
+    const float fraction = static_cast<float>(std::max(0.0, completed - before) / (range.endLocation - before));
+    return Position{static_cast<int>(i), fraction};
+  }
+  return std::nullopt;
 }
 
 std::optional<ReferencePageMap::Target> ReferencePageMap::targetUnit(const uint32_t unit) const {
   std::optional<Target> last;
   for (size_t i = 0; i < spineCount; ++i) {
     const auto& range = ranges[i];
-    const uint32_t start = characters ? range.characterStart : range.wordStart;
-    const uint32_t count = characters ? range.characterCount : range.wordCount;
+    const uint32_t start = range.units.start;
+    const uint32_t count = range.units.count;
     if (count == 0) continue;
     if (unit < start) return Target{static_cast<int>(i), 0, count, characters};
     if (unit - start < count) return Target{static_cast<int>(i), unit - start, count, characters};
@@ -53,8 +84,8 @@ bool ReferencePageMap::resolve(const int spineIndex, const float spineProgress, 
   if (!valid || spineIndex < 0 || static_cast<size_t>(spineIndex) >= spineCount || !std::isfinite(spineProgress))
     return false;
   const auto& range = ranges[spineIndex];
-  const uint32_t start = characters ? range.characterStart : range.wordStart;
-  const uint32_t count = characters ? range.characterCount : range.wordCount;
+  const uint32_t start = range.units.start;
+  const uint32_t count = range.units.count;
   if (count == 0) return false;
   const double progress = std::clamp(static_cast<double>(spineProgress), 0.0, 1.0);
   const uint64_t unit = start + static_cast<uint64_t>(progress * count);
@@ -108,7 +139,9 @@ void ReferencePageParser::onKey(void* context, const char* value, const size_t l
                                                "wordStart",
                                                "wordCount",
                                                "characterStart",
-                                               "characterCount"};
+                                               "characterCount",
+                                               "startLocation",
+                                               "endLocation"};
   const size_t first = self.depth == 1 ? 1 : self.entryOpen && self.depth == 3 ? 10 : 0;
   const size_t last = first == 1 ? 10 : first == 10 ? std::size(names) : 0;
   for (size_t i = first; i < last; ++i) {
@@ -116,14 +149,23 @@ void ReferencePageParser::onKey(void* context, const char* value, const size_t l
     self.key = static_cast<Key>(i);
     auto& seen = self.depth == 1 ? self.rootKeys : self.entryKeys;
     const uint32_t bit = 1U << i;
-    if (seen & bit) self.failed = true;
+    if (seen & bit) self.rejectField();
     seen |= bit;
     break;
   }
 }
 
+void ReferencePageParser::rejectField() {
+  // Older optimizers may still supply usable reference pages beside a bad optional location.
+  if (key == Key::StartLocation || key == Key::EndLocation)
+    invalidLocation = true;
+  else
+    failed = true;
+}
+
 void ReferencePageParser::scalar() {
-  if (depth == 0 || (spineOpen && depth == 2) || key != Key::None) failed = true;
+  if (depth == 0 || (spineOpen && depth == 2)) failed = true;
+  if (key != Key::None) rejectField();
   key = Key::None;
 }
 
@@ -146,7 +188,8 @@ void ReferencePageParser::onNumber(void* context, const char* value, const size_
   uint32_t number = 0;
   for (size_t i = 0; i < length; ++i) {
     if (value[i] < '0' || value[i] > '9' || number > (UINT32_MAX - (value[i] - '0')) / 10) {
-      self.failed = true;
+      self.rejectField();
+      self.key = Key::None;
       return;
     }
     number = number * 10 + value[i] - '0';
@@ -177,16 +220,22 @@ void ReferencePageParser::onNumber(void* context, const char* value, const size_
       self.index = number;
       break;
     case Key::WordStart:
-      self.range.wordStart = number;
+      self.range.units.start = number;
       break;
     case Key::WordCount:
-      self.range.wordCount = number;
+      self.range.units.count = number;
       break;
     case Key::CharacterStart:
-      self.range.characterStart = number;
+      self.characterRange.start = number;
       break;
     case Key::CharacterCount:
-      self.range.characterCount = number;
+      self.characterRange.count = number;
+      break;
+    case Key::StartLocation:
+      self.range.startLocation = number;
+      break;
+    case Key::EndLocation:
+      self.range.endLocation = number;
       break;
     case Key::None:
     case Key::Format:
@@ -220,14 +269,16 @@ void ReferencePageParser::start(const Container container) {
   if (key == Key::Spine && container == Container::Array) {
     spineOpen = true;
   } else if (key != Key::None) {
-    failed = true;
+    rejectField();
   }
   if (spineOpen && depth == 2) {
     if (container != Container::Object || ordinal >= destination.spineCount) {
       failed = true;
     } else {
       entryOpen = true;
+      invalidLocation = false;
       range = {};
+      characterRange = {};
       entryKeys = 0;
       index = static_cast<uint32_t>(ordinal);
     }
@@ -241,6 +292,15 @@ void ReferencePageParser::commitRange() {
     failed = true;
     return;
   }
+  if (characterRange.count || characterRange.start) {
+    if (!characterRanges) characterRanges = makeUniqueNoThrow<ReferencePageMap::Units[]>(destination.spineCount);
+    if (!characterRanges) {
+      failed = true;
+      return;
+    }
+    characterRanges[index] = characterRange;
+  }
+  if (invalidLocation) range.startLocation = range.endLocation = 0;
   destination.ranges[index] = range;
   seenEntries.set(index);
   ++ordinal;
@@ -265,34 +325,39 @@ bool ReferencePageParser::finish() {
   result.characters = totalCharacters > 0 && charactersPerPage > 0;
   result.totalUnits = result.characters ? totalCharacters : totalWords;
   result.unitsPerPage = result.characters ? charactersPerPage : wordsPerPage;
-  if (!ready() || !rootClosed || depth != 0 || !formatValid || version != 1 || totalLocations == 0 || ordinal == 0 ||
-      result.totalUnits == 0 || result.unitsPerPage == 0) {
+  if (!ready() || !rootClosed || depth != 0 || !formatValid || version != 1 || totalLocations == 0 || ordinal == 0) {
     result.clear();
     return false;
   }
   const uint32_t computedPages =
-      static_cast<uint32_t>((static_cast<uint64_t>(result.totalUnits) + result.unitsPerPage - 1) / result.unitsPerPage);
-  if (result.pages != 0 && result.pages != computedPages) {
-    result.clear();
-    return false;
-  }
+      result.unitsPerPage ? static_cast<uint32_t>((static_cast<uint64_t>(result.totalUnits) + result.unitsPerPage - 1) /
+                                                  result.unitsPerPage)
+                          : 0;
+  bool pagesValid = computedPages && (!result.pages || result.pages == computedPages);
   uint32_t previousEnd = 0;
   for (size_t i = 0; i < result.spineCount; ++i) {
-    const auto& item = result.ranges[i];
-    const uint32_t start = result.characters ? item.characterStart : item.wordStart;
-    const uint32_t count = result.characters ? item.characterCount : item.wordCount;
-    if (count == 0) continue;
-    if (start < previousEnd || start >= result.totalUnits || count > result.totalUnits - start) {
-      result.clear();
-      return false;
+    auto& item = result.ranges[i];
+    if (!item.startLocation || item.endLocation < item.startLocation || item.endLocation > totalLocations) {
+      item.startLocation = item.endLocation = 0;
+    } else {
+      result.totalLocations = totalLocations;
     }
-    previousEnd = start + count;
+    if (result.characters) item.units = characterRanges ? characterRanges[i] : ReferencePageMap::Units{};
+    const auto& units = item.units;
+    if (!units.count) continue;
+    if (units.start < previousEnd || units.start >= result.totalUnits ||
+        units.count > result.totalUnits - units.start) {
+      pagesValid = false;
+    } else {
+      previousEnd = units.start + units.count;
+    }
   }
-  if (previousEnd == 0) {
+  characterRanges.reset();
+  result.valid = pagesValid && previousEnd != 0;
+  result.pages = result.valid ? computedPages : 0;
+  if (!result.valid && !result.totalLocations) {
     result.clear();
     return false;
   }
-  result.pages = computedPages;
-  result.valid = true;
   return true;
 }

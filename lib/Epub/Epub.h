@@ -107,6 +107,9 @@ class Epub {
 
   size_t getBookSize() const;
   float calculateProgress(int currentSpineIndex, float currentSpineRead) const;
+  // Display and navigation can use optimizer locations. Interchange and saved bookmark percentages remain byte-based.
+  float readerProgress(int spine, float chapterFraction) const;
+  std::optional<ReferencePageMap::Position> readerPercentTarget(int basisPoints) const;
   CssParser* getCssParser() const { return cssParser.get(); }
   int resolveHrefToSpineIndex(const std::string& href, int sourceSpineIndex = -1) const;
 };

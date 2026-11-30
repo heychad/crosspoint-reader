@@ -213,3 +213,103 @@ TEST(ReferencePageMap, PercentTargetsHandleGapsAndSubunitPositions) {
   ASSERT_TRUE(parse(map, tiny, 1));
   EXPECT_FLOAT_EQ(map.targetPercent(99)->fraction, 0.99f);
 }
+
+TEST(ReferencePageMap, LocationRangesRoundTripEveryTwoDecimalPercentage) {
+  ReferencePageMap map;
+  ASSERT_TRUE(parse(
+      map,
+      document(
+          R"({"index":2,"startLocation":13,"endLocation":20,"wordStart":100,"wordCount":100},{"index":0,"startLocation":1,"endLocation":12,"wordCount":100})"),
+      4));
+  for (int value = 0; value <= 10000; ++value) {
+    const auto target = map.locationTarget(value);
+    ASSERT_TRUE(target);
+    EXPECT_EQ(target->spineIndex, value <= 6000 ? 0 : 2);
+    const auto progress = map.locationProgress(target->spineIndex, target->fraction);
+    ASSERT_TRUE(progress);
+    EXPECT_EQ(std::lround(*progress * 10000), value);
+  }
+  EXPECT_EQ(map.locationTarget(6000)->fraction, 1);
+  EXPECT_EQ(map.locationTarget(10000)->spineIndex, 2);
+  EXPECT_FALSE(map.locationProgress(1, .5f));
+  EXPECT_FALSE(map.locationProgress(-1, .5f));
+  EXPECT_FALSE(map.locationProgress(4, 0));
+  EXPECT_FALSE(map.locationProgress(0, std::numeric_limits<float>::quiet_NaN()));
+  EXPECT_EQ(map.pageCount(), 4u);
+}
+
+TEST(ReferencePageMap, SkipsInvalidLocationEntriesAndKeepsIndependentReferencePages) {
+  ReferencePageMap map;
+  ASSERT_TRUE(parse(
+      map,
+      document(
+          R"({"wordCount":100,"startLocation":0,"endLocation":2},{"wordStart":100,"wordCount":100,"startLocation":5,"endLocation":10},{"startLocation":14,"endLocation":13},{"startLocation":18,"endLocation":21})"),
+      4));
+  EXPECT_EQ(map.pageCount(), 4u);
+  EXPECT_FALSE(map.locationProgress(0, 0));
+  EXPECT_FALSE(map.locationProgress(2, 0));
+  EXPECT_FALSE(map.locationProgress(3, 0));
+  EXPECT_EQ(map.locationTarget(0)->spineIndex, 0);
+  EXPECT_EQ(map.locationTarget(100)->spineIndex, 1);
+  EXPECT_EQ(map.locationTarget(100)->fraction, 0);
+  EXPECT_FALSE(map.locationTarget(9000));
+  EXPECT_EQ(map.locationTarget(10000)->spineIndex, 1);
+  ASSERT_TRUE(parse(map, document(ranges)));
+  EXPECT_FALSE(map.locationTarget(0));
+  EXPECT_FALSE(map.locationProgress(0, .5f));
+}
+
+TEST(ReferencePageMap, LocationOnlyManifestWithLargeTotalsDoesNotInventPages) {
+  ReferencePageMap map;
+  ASSERT_TRUE(parse(
+      map,
+      R"({"spine":[{"startLocation":1,"endLocation":4294967295}],"format":"x-locations","version":1,"totalLocations":4294967295})",
+      1, 1));
+  EXPECT_EQ(map.pageCount(), 0u);
+  EXPECT_FALSE(map.target(1));
+  EXPECT_FLOAT_EQ(map.locationTarget(9999)->fraction, .9999f);
+  EXPECT_FLOAT_EQ(*map.locationProgress(0, 1.0f), 1.0f);
+  map.clear();
+  EXPECT_FALSE(map.locationTarget(10000));
+}
+
+TEST(ReferencePageMap, ReleasingTemporaryCharacterRangesPreservesBothKindsOfNavigation) {
+  ReferencePageMap map;
+  ASSERT_TRUE(parse(
+      map,
+      R"({"spine":[{"index":1,"characterStart":400,"characterCount":600,"wordStart":5,"wordCount":4,"startLocation":20,"endLocation":80},{"index":0,"characterCount":400,"wordCount":5,"startLocation":1,"endLocation":19}],"format":"x-locations","version":1,"totalWords":9,"wordsPerReferencePage":3,"totalCharacters":1000,"charactersPerReferencePage":100,"totalLocations":80})"));
+  EXPECT_EQ(map.pageCount(), 10u);
+  EXPECT_EQ(map.target(5)->spineIndex, 1);
+  EXPECT_TRUE(map.target(5)->characters);
+  EXPECT_EQ(map.locationTarget(2375)->spineIndex, 0);
+  EXPECT_EQ(map.locationTarget(2376)->spineIndex, 1);
+}
+
+TEST(ReferencePageMap, MalformedOptionalLocationsKeepLegacyPagesAndOtherChapters) {
+  for (const char* bad :
+       {"null", "-1", "4294967296", "false", "\"20\"", "[]", "{\"index\":0}", "1,\"startLocation\":2"}) {
+    ReferencePageMap map;
+    const auto spine =
+        std::string("{\"wordCount\":100,\"startLocation\":") + bad +
+        ",\"endLocation\":10},{\"wordStart\":100,\"wordCount\":100,\"startLocation\":11,\"endLocation\":20}";
+    ASSERT_TRUE(parse(map, document(spine))) << bad;
+    EXPECT_EQ(map.pageCount(), 4u);
+    EXPECT_FALSE(map.locationProgress(0, .5f));
+    EXPECT_FLOAT_EQ(*map.locationProgress(1, .5f), .75f);
+  }
+}
+
+TEST(ReferencePageMap, CharacterScratchAllocationFailureDoesNotPublishAPartialMap) {
+  ReferencePageMap map;
+  ASSERT_TRUE(parse(map, document(ranges)));
+  ReferencePageParser parser(map, 2);
+  ASSERT_TRUE(parser.ready());
+  const auto manifest = document(R"({"wordCount":100,"characterCount":50,"startLocation":1,"endLocation":20})");
+  failReferenceAllocation = true;
+  const auto consumed = parser.write(reinterpret_cast<const uint8_t*>(manifest.data()), manifest.size());
+  failReferenceAllocation = false;
+  EXPECT_EQ(consumed, 0u);
+  EXPECT_FALSE(parser.finish());
+  EXPECT_EQ(map.pageCount(), 0u);
+  EXPECT_FALSE(map.locationTarget(10000));
+}

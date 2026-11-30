@@ -14,7 +14,10 @@
 void EpubReaderActivity::initializeCompletionPrompt() {
   completionPrompt.configure(-1, 1.0f);
   if (!epub) return;
-  if (const auto position = epub->getReferencePages().targetPercent(99)) {
+  const auto& map = epub->getReferencePages();
+  auto position = map.locationTarget(9900);
+  if (!position) position = map.targetPercent(99);
+  if (position) {
     completionPrompt.configure(position->spineIndex, position->fraction);
     return;
   }

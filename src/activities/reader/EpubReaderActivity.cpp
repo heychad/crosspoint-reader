@@ -585,7 +585,7 @@ float EpubReaderActivity::bookFractionFor(const ChapterPosition& position) const
   if (!epub || epub->getBookSize() == 0 || !position.hasTotal()) return 0;
   // The page index can run past the chapter's estimated total while it is still
   // building, so the fraction is clamped before the cast.
-  const float fraction = epub->calculateProgress(currentSpineIndex, position.chapterFraction());
+  const float fraction = epub->readerProgress(currentSpineIndex, position.chapterFraction());
   return std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
 }
 
@@ -1506,22 +1506,14 @@ void EpubReaderActivity::jumpToPercent(int basisPoints) {
   {
     RenderLock lock;
     if (!epub) return;
-    const size_t bookSize = epub->getBookSize();
-    if (!bookSize) return;
-    const uint32_t value = std::clamp(basisPoints, 0, 10000);
-    const size_t targetSize =
-        value == 10000 ? bookSize - 1 : (bookSize / 10000) * value + (bookSize % 10000) * value / 10000;
-    const int spine = epub->getSpineIndexForSize(targetSize);
-    if (spine < 0) return;
-    const size_t before = spine ? epub->getCumulativeSpineItemSize(spine - 1) : 0;
-    const size_t through = epub->getCumulativeSpineItemSize(spine);
-    if (targetSize < before || targetSize > through || through < before) return;
+    const auto target = epub->readerPercentTarget(basisPoints);
+    if (!target) return;
     clearDeferredReposition();
     pendingPageJump.reset();
     pendingAnchor.clear();
     pendingManualTurn = 0;
-    currentSpineIndex = spine;
-    pendingSpineProgress = through == before ? 0.0f : static_cast<float>(targetSize - before) / (through - before);
+    currentSpineIndex = target->spineIndex;
+    pendingSpineProgress = target->fraction;
     nextPageNumber = 0;
     pendingPercentJump = true;
     section.reset();
@@ -3576,7 +3568,7 @@ void EpubReaderActivity::renderStatusBar() {
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float sectionChapterProg = (pageCount > 0) ? (static_cast<float>(currentPage) / pageCount) : 0;
-  const float bookProgress = epub ? (epub->calculateProgress(currentSpineIndex, sectionChapterProg) * 100) : 0;
+  const float bookProgress = epub ? (epub->readerProgress(currentSpineIndex, sectionChapterProg) * 100) : 0;
 
   if (SETTINGS.readerBarsEnabled) {
     const bool needsChapter = SETTINGS.readerTopBar.contains(ReaderBarItem::ChapterTitle) ||
@@ -4006,7 +3998,7 @@ void EpubReaderActivity::renderOverlay() {
     const int pageCount = section->estimatedTotalPages();
     const float chapterProgress =
         pageCount > 0 ? static_cast<float>(section->currentPage + 1) / static_cast<float>(pageCount) : 0.0f;
-    const float bookProgress = epub->calculateProgress(currentSpineIndex, chapterProgress);
+    const float bookProgress = epub->readerProgress(currentSpineIndex, chapterProgress);
     pageInfo = std::to_string(section->currentPage + 1) + "/" + std::to_string(pageCount) + "   " +
                std::to_string(clampPercent(static_cast<int>(bookProgress * 100.0f + 0.5f))) + "%";
     model.chapterTitle = chapterTitle.c_str();
@@ -4795,7 +4787,10 @@ ScreenshotInfo EpubReaderActivity::getScreenshotInfo() const {
     info.currentPage = position.displayPage();
     info.totalPages = position.totalPages;
     if (epub && epub->getBookSize() > 0 && position.hasTotal()) {
-      info.progressPercent = bookPercentFor(position);
+      // Plugins and persisted session statistics use the original byte-weighted percentage.
+      const float fraction = epub->calculateProgress(currentSpineIndex, position.chapterFraction());
+      info.progressPercent =
+          std::isfinite(fraction) ? static_cast<int>(std::clamp(fraction, 0.0f, 1.0f) * 100 + 0.5f) : 0;
       // 100 only on the last page of a fully laid-out chapter: rounding must not
       // report a long book finished early. Without the section that is unknown.
       const bool lastPage = section && currentSpineIndex == epub->getSpineItemsCount() - 1 && !section->isBuilding() &&
