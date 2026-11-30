@@ -28,6 +28,15 @@ every queued line carries a unique `id` (a per-boot nonce plus a counter, so it
 never repeats across queued events or reboots) — dedupe on `{event.id}`
 server-side if it matters.
 
+On the X4 Pro, a partial drain saves the original queue in `/.crosspoint/`
+before rewriting the undelivered tail. The recovery filename uses the queue
+path’s CRC32 and the extension `.EQD`. An empty `.EQM` file marks a verified
+copy. Recovery checks the full plugin path and the queue checksum before
+restoring it. A restart can replay a delivered event. An append that happens
+during network delivery keeps the full queue for the next drain. If a torn
+exFAT directory entry prevents a reliable lookup, the reader leaves the
+pending bytes on the card and stops processing that queue.
+
 Event subscriptions need a plugin folder name of at most 23 bytes, with the
 full folder path (root included) within 63 bytes; a plugin past either limit
 is logged and not subscribed.

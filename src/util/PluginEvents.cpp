@@ -14,6 +14,7 @@
 
 #include "PluginHttp.h"
 #include "PluginLocations.h"
+#include "PluginOutbox.h"
 #include "components/UITheme.h"
 #include "network/ProtectedPaths.h"
 
@@ -25,12 +26,7 @@ static_assert(sizeof(EVENT_NAMES) / sizeof(EVENT_NAMES[0]) == static_cast<size_t
               "event name table out of sync");
 
 constexpr const char* OUTBOX_NAME = "/events.jsonl";
-// Drop-oldest wholesale: a plugin that is never drained must not grow a file
-// forever, and by the time 4KB of events piled up the old ones describe stale
-// state anyway.
-constexpr size_t MAX_OUTBOX_BYTES = 4 * 1024;
 constexpr size_t MAX_MANIFEST_SIZE = 8 * 1024;
-constexpr size_t MAX_EVENT_LINE = 512;
 // Event handler responses are acknowledgements, not content.
 constexpr size_t MAX_EVENT_RESPONSE = 8 * 1024;
 
@@ -155,7 +151,7 @@ bool wantsConnectAny() {
   for (const auto& sub : subscribers) {
     if (sub.name[0] == '\0' || sub.connectMask == 0) continue;
     std::string raw;
-    if (!Storage.readFileToString("PEVT", outboxPath(sub), MAX_OUTBOX_BYTES + MAX_EVENT_LINE, raw)) continue;
+    if (!pluginoutbox::read(outboxPath(sub), raw)) continue;
     for (size_t i = 0; i < static_cast<size_t>(Event::COUNT); i++) {
       if (!(sub.connectMask & eventBit(static_cast<Event>(i)))) continue;
       char eventField[48];
@@ -191,7 +187,7 @@ void emit(const Event e, const Var* vars, const size_t varCount) {
   line.reserve(160);
   serializeJson(doc, line);
   line += '\n';
-  if (line.size() > MAX_EVENT_LINE) {
+  if (line.size() > pluginoutbox::MAX_LINE) {
     LOG_ERR("PEVT", "event line too large (%u); dropped", static_cast<unsigned>(line.size()));
     return;
   }
@@ -219,28 +215,7 @@ void emit(const Event e, const Var* vars, const size_t varCount) {
       }
       if (!matched) continue;
     }
-    const std::string path = outboxPath(sub);
-    HalFile file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
-    if (!file || !file.isOpen()) {
-      LOG_ERR("PEVT", "%s: outbox open failed", sub.name);
-      continue;
-    }
-    if (file.fileSize() > MAX_OUTBOX_BYTES) {
-      // Drop-oldest wholesale (see MAX_OUTBOX_BYTES).
-      file.close();  // explicit: remove follows on the same path
-      Storage.remove(path.c_str());
-      file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
-      if (!file || !file.isOpen()) continue;
-      LOG_DBG("PEVT", "%s: outbox over cap, dropped", sub.name);
-    }
-    const uint64_t before = file.fileSize64();
-    if (file.write(reinterpret_cast<const uint8_t*>(line.data()), line.size()) != line.size()) {
-      // A torn line would glue the next event onto it and the drain would drop
-      // both as corrupt: cut back to the last complete line, losing only this one.
-      LOG_ERR("PEVT", "%s: short outbox append; event dropped", sub.name);
-      file.truncate(before);
-    }
-    file.flush();
+    if (!pluginoutbox::append(outboxPath(sub), line)) LOG_ERR("PEVT", "%s: outbox append failed", sub.name);
   }
 }
 
@@ -453,10 +428,9 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
     if (budget == 0) break;
     if (sub.name[0] == '\0') continue;
     const std::string path = outboxPath(sub);
-    if (!Storage.exists(path.c_str())) continue;
 
     std::string raw;
-    if (!Storage.readFileToString("PEVT", path, MAX_OUTBOX_BYTES + MAX_EVENT_LINE, raw)) continue;
+    if (!pluginoutbox::read(path, raw)) continue;
 
     DrainManifest mf;
     // Unreadable or malformed right now (SD fault, a half-written manifest):
@@ -465,7 +439,7 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
     if (mf.handlers.empty()) {
       // Subscribed but no runnable handlers (JS-only consumer, or manifest
       // edited away): the queue would never advance, so clear it.
-      Storage.remove(path.c_str());
+      if (!pluginoutbox::acknowledge(path, raw, raw.size())) LOG_ERR("PEVT", "%s: outbox clear failed", sub.name);
       continue;
     }
     std::string token;
@@ -493,16 +467,7 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
       pos = nl + 1;
     }
 
-    if (pos >= raw.size() && !stalled) {
-      Storage.remove(path.c_str());
-    } else if (pos > 0) {
-      // Rewrite the unprocessed tail so delivered events are not replayed.
-      // writeFile keeps the old outbox if the rewrite fails: replaying delivered
-      // events beats losing undelivered ones.
-      if (!Storage.writeFile(path.c_str(), String(raw.c_str() + pos))) {
-        LOG_ERR("PEVT", "%s: outbox rewrite failed", sub.name);
-      }
-    }
+    if (pos && !pluginoutbox::acknowledge(path, raw, pos)) LOG_ERR("PEVT", "%s: outbox retained for retry", sub.name);
     LOG_DBG("PEVT", "%s: drained (stalled=%d)", sub.name, stalled);
   }
 }

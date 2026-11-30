@@ -67,6 +67,7 @@ class HalStorage {
   }
   void attach(FsVolume& volume) { volume_ = &volume; }
   PathStatus lookupPath(const char* path);
+  bool readFileToString(const char* module, const std::string& path, size_t cap, std::string& out);
   bool exists(const char* path) { return lookupPath(path) == PathStatus::Present; }
   class StorageLock {};
   bool lookupNumberedChildren(const char* path, const char* prefix, uint64_t& present);
