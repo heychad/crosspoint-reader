@@ -421,6 +421,12 @@ If the book uses an SD font, its definitions can use that family at a different
 size. **Use reading size** follows the book’s point size.
 
 The definition viewer applies the same font to styled entries, plain text,
-and word selection. Closing the viewer reloads the book font. If the selected
-dictionary font cannot load, the viewer uses the reading font. Choosing a
-dictionary font for one book and importing old per-book choices are pending.
+and word selection. Closing the viewer reloads the book font. In the EPUB menu’s **Settings** tab, choose **Dictionary font** or
+**Dictionary font size** to override the global choice for that book. Choose
+**Use global setting** in the family list to clear both overrides. When a book’s
+family is missing, the viewer tries the global choice, then the reading font.
+
+The reader imports an explicitly selected family from CrossInk book settings
+version 5 onward and its point size from version 7 onward. An explicit native
+choice or reset wins. If an old file is unreadable alongside valid native
+settings, the other native settings remain editable and import retries on reopen.

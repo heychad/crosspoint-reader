@@ -4,6 +4,7 @@
 
 #include <cstring>
 
+#include "CrossInkFontName.h"
 #include "ReaderWordHold.h"
 
 namespace {
@@ -52,6 +53,10 @@ ReaderPreferences ReaderPreferences::capture(const CrossPointSettings& settings)
   static_assert(sizeof(result.dictionary) == sizeof(settings.dictionaryName));
   memcpy(result.dictionary, settings.dictionaryName, sizeof(result.dictionary));
   result.dictionary[sizeof(result.dictionary) - 1] = '\0';
+  static_assert(sizeof(result.dictionaryFont) == sizeof(settings.dictionarySdFontFamilyName));
+  memcpy(result.dictionaryFont, settings.dictionarySdFontFamilyName, sizeof(result.dictionaryFont));
+  result.dictionaryFont[sizeof(result.dictionaryFont) - 1] = 0;
+  result.dictionaryFontSize = settings.dictionaryFontPointSize;
   result.indexingMethod = settings.indexingMethod;
   result.verticalMargin = settings.screenMarginVertical;
   result.wordHoldAction = settings.wordHoldAction;
@@ -64,6 +69,10 @@ void ReaderPreferences::apply(CrossPointSettings& settings, uint32_t mask) const
     if (mask & (1U << i)) settings.*FIELDS[i].member = values[i];
   if (mask & FONT_BIT) memcpy(settings.sdFontFamilyName, font, sizeof(font));
   if (mask & DICTIONARY_BIT) memcpy(settings.dictionaryName, dictionary, sizeof(dictionary));
+  if (mask & DICTIONARY_FONT_BIT) {
+    memcpy(settings.dictionarySdFontFamilyName, dictionaryFont, sizeof(dictionaryFont));
+    settings.dictionaryFontPointSize = dictionaryFontSize;
+  }
   if (mask & INDEXING_BIT) settings.indexingMethod = indexingMethod;
   if (mask & VERTICAL_MARGIN_BIT) settings.screenMarginVertical = verticalMargin;
   if (mask & WORD_HOLD_BIT) settings.wordHoldAction = wordHoldAction;
@@ -76,6 +85,8 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
     if (values[i] != other.values[i]) mask |= 1U << i;
   if (strcmp(font, other.font) != 0) mask |= FONT_BIT;
   if (strcmp(dictionary, other.dictionary) != 0) mask |= DICTIONARY_BIT;
+  if (strcmp(dictionaryFont, other.dictionaryFont) || dictionaryFontSize != other.dictionaryFontSize)
+    mask |= DICTIONARY_FONT_BIT;
   if (indexingMethod != other.indexingMethod) mask |= INDEXING_BIT;
   if (verticalMargin != other.verticalMargin) mask |= VERTICAL_MARGIN_BIT;
   if (wordHoldAction != other.wordHoldAction) mask |= WORD_HOLD_BIT;
@@ -83,7 +94,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
   return mask;
 }
 
-void ReaderPreferences::write(JsonObject object, uint32_t mask) const {
+void ReaderPreferences::write(JsonObject object, uint32_t mask, bool writeDictionaryFont) const {
   object.remove("screenMargin");
   for (size_t i = 0; i < FIELDS.size(); ++i) {
     object.remove(FIELDS[i].key);
@@ -101,6 +112,13 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask) const {
   if (mask & INDEXING_BIT) object["indexingMethod"] = indexingMethod;
   object.remove("sdFontFamilyName");
   if (mask & FONT_BIT) object["sdFontFamilyName"] = font;
+  if (writeDictionaryFont && (mask & DICTIONARY_FONT_BIT)) {
+    object["dictionaryFont"] = dictionaryFont;
+    object["dictionaryFontSize"] = dictionaryFontSize;
+  } else if (writeDictionaryFont) {
+    object["dictionaryFont"] = nullptr;  // A reset suppresses legacy re-import.
+    object.remove("dictionaryFontSize");
+  }
   if (mask & DICTIONARY_BIT)
     object["dictionaryName"] = dictionary;
   else
@@ -175,6 +193,19 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     indexingMethod = indexing.as<uint8_t>();
     mask |= INDEXING_BIT;
   }
+  const auto chosenFont = object["dictionaryFont"];
+  const auto chosenSize = object["dictionaryFontSize"];
+  if (!chosenFont.isNull()) {
+    if (!chosenFont.is<const char*>() || !chosenSize.is<uint8_t>()) return false;
+    const auto text = chosenFont.as<JsonString>();
+    if (text.size() != strlen(text.c_str()) ||
+        (text.size() && !crossink::compatibleFontName(text.c_str(), text.size(), sizeof(dictionaryFont))))
+      return false;
+    strcpy(dictionaryFont, text.c_str());
+    dictionaryFontSize = chosenSize.as<uint8_t>();
+    mask |= DICTIONARY_FONT_BIT;
+  } else if (!chosenSize.isNull())
+    return false;
   const auto selectedDictionary = object["dictionaryName"];
   if (!selectedDictionary.isNull()) {
     if (!selectedDictionary.is<const char*>()) return false;
@@ -195,6 +226,23 @@ bool BookReaderSettingsScope::setWordHold(CrossPointSettings& settings, uint8_t 
   } else {
     settings.wordHoldAction = action;
     overrideMask |= ReaderPreferences::WORD_HOLD_BIT;
+  }
+  lastEffective = ReaderPreferences::capture(settings);
+  return true;
+}
+
+bool BookReaderSettingsScope::setDictionaryFont(CrossPointSettings& settings, const char* name, uint8_t size) {
+  if (!enabled ||
+      (name && !crossink::compatibleFontName(name, strlen(name), sizeof(settings.dictionarySdFontFamilyName))))
+    return false;
+  capture(settings);
+  if (name) {
+    if (name != settings.dictionarySdFontFamilyName) strcpy(settings.dictionarySdFontFamilyName, name);
+    settings.dictionaryFontPointSize = size;
+    overrideMask |= ReaderPreferences::DICTIONARY_FONT_BIT;
+  } else {
+    defaults.apply(settings, ReaderPreferences::DICTIONARY_FONT_BIT);
+    overrideMask &= ~ReaderPreferences::DICTIONARY_FONT_BIT;
   }
   lastEffective = ReaderPreferences::capture(settings);
   return true;

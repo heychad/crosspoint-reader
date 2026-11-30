@@ -588,6 +588,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   BookReaderSettings captureBookReaderSettings();
   void resetBookReaderSettings();
   bool setBookWordHold(uint8_t action);
+  bool setBookDictionaryFont(const char* name, uint8_t size) {
+    return bookReaderSettings.setDictionaryFont(*this, name, size);
+  }
+  const ReaderPreferences* bookDictionaryFontDefaults() const { return bookReaderSettings.dictionaryFontDefaults(); }
   bool setBookDictionary(const char* name);
   void endBookReaderSettings();
 

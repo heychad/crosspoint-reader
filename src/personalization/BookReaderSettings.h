@@ -15,10 +15,13 @@ struct ReaderPreferences {
   static constexpr uint32_t VERTICAL_MARGIN_BIT = INDEXING_BIT << 1U;
   static constexpr uint32_t INDENT_MODE_BIT = VERTICAL_MARGIN_BIT << 1U;
   static constexpr uint32_t WORD_HOLD_BIT = INDENT_MODE_BIT << 1U;
-  static constexpr uint32_t ALL_FIELDS = (WORD_HOLD_BIT << 1U) - 1U;
+  static constexpr uint32_t DICTIONARY_FONT_BIT = WORD_HOLD_BIT << 1U;
+  static constexpr uint32_t ALL_FIELDS = (DICTIONARY_FONT_BIT << 1U) - 1U;
   std::array<uint8_t, FIELD_COUNT> values{};
   char font[32]{};
   char dictionary[32]{};
+  char dictionaryFont[64]{};
+  uint8_t dictionaryFontSize = 0;
   uint8_t indexingMethod = 0;
   uint8_t verticalMargin = 5;
   uint8_t wordHoldAction = 0;
@@ -27,7 +30,7 @@ struct ReaderPreferences {
   static ReaderPreferences capture(const CrossPointSettings& settings);
   void apply(CrossPointSettings& settings, uint32_t mask = ALL_FIELDS) const;
   uint32_t difference(const ReaderPreferences& other) const;
-  void write(JsonObject object, uint32_t mask) const;
+  void write(JsonObject object, uint32_t mask, bool writeDictionaryFont = true) const;
   bool read(JsonObjectConst object, uint32_t& mask);
 };
 
@@ -47,6 +50,10 @@ class BookReaderSettingsScope {
   void reset(CrossPointSettings& settings);
   // Null inherits the global choice; an empty string explicitly disables lookup.
   bool setWordHold(CrossPointSettings& settings, uint8_t action);
+  bool setDictionaryFont(CrossPointSettings& settings, const char* name, uint8_t size);
+  const ReaderPreferences* dictionaryFontDefaults() const {
+    return enabled && (overrideMask & ReaderPreferences::DICTIONARY_FONT_BIT) ? &defaults : nullptr;
+  }
   bool setDictionary(CrossPointSettings& settings, const char* name);
   void end(CrossPointSettings& settings);
   void beforeGlobalLoad(CrossPointSettings& settings);

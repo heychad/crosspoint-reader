@@ -88,13 +88,19 @@ struct BookDictionaryResult {
   std::string name;
 };
 
+struct BookDictionaryFontResult {
+  std::string family;  // Empty restores global preferences.
+  uint8_t size = 0;
+};
+
 struct FilePathResult {
   std::string path;
 };
 
-using ResultVariant = std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult,
-                                   IntervalResult, PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult,
-                                   FootnoteResult, FilePathResult, BookDictionaryResult, WordResult>;
+using ResultVariant =
+    std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
+                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult,
+                 BookDictionaryResult, WordResult, BookDictionaryFontResult>;
 
 struct ActivityResult {
   bool isCancelled = false;

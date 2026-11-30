@@ -11,6 +11,8 @@ struct BookSettingsPreview {
   uint32_t unmappedMask = 0;
   uint8_t values[15]{};
   char font[32]{};
+  char dictionaryFont[64]{};
+  uint8_t dictionaryFontSize = 0;
   uint8_t indexingMethod = 0;
   uint8_t verticalMargin = 5;
   uint8_t wordHoldAction = 0;

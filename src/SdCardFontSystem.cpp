@@ -139,6 +139,16 @@ int SdCardFontSystem::activateDictionaryFont(GfxRenderer& renderer) {
   if (*name && loadSelectedFamily(renderer, name, size, false)) {
     if (const int id = resolveFontId(name, size)) return id;
   }
+  // A card can temporarily lack the family's file saved for this book.
+  const auto* defaults = SETTINGS.bookDictionaryFontDefaults();
+  if (defaults) {
+    const char* global = defaults->dictionaryFont[0] ? defaults->dictionaryFont : SETTINGS.sdFontFamilyName;
+    const auto globalSize = defaults->dictionaryFontSize ? defaults->dictionaryFontSize : SETTINGS.fontPointSize;
+    if (*global && (strcmp(name, global) || size != globalSize) &&
+        loadSelectedFamily(renderer, global, globalSize, false)) {
+      if (const int id = resolveFontId(global, globalSize)) return id;
+    }
+  }
   restoreBookFont(renderer);
   return SETTINGS.getReaderFontId();
 }

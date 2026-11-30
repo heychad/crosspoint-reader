@@ -2172,3 +2172,137 @@ TEST_F(BookSettings, CrossInkDisplayAndCommonMarginImportPreservesSourceAndNativ
   EXPECT_EQ(source, legacy);
   EXPECT_EQ(backup, original);
 }
+
+TEST(BookDictionaryFont, PinsEqualDefaultsAndRestoresBothFields) {
+  CrossPointSettings settings;
+  strcpy(settings.dictionarySdFontFamilyName, "Global");
+  settings.dictionaryFontPointSize = 16;
+  BookReaderSettingsScope scope;
+  scope.begin(settings, {});
+  ASSERT_TRUE(scope.setDictionaryFont(settings, "Global", 16));
+  EXPECT_TRUE(scope.capture(settings).mask & ReaderPreferences::DICTIONARY_FONT_BIT);
+  scope.beforeGlobalLoad(settings);
+  strcpy(settings.dictionarySdFontFamilyName, "New default");
+  settings.dictionaryFontPointSize = 20;
+  scope.afterGlobalLoad(settings);
+  EXPECT_STREQ(settings.dictionarySdFontFamilyName, "Global");
+  EXPECT_EQ(settings.dictionaryFontPointSize, 16u);
+  JsonDocument doc;
+  scope.writeGlobal(doc.to<JsonObject>());
+  EXPECT_STREQ(doc["dictionaryFont"].as<const char*>(), "New default");
+  EXPECT_EQ(doc["dictionaryFontSize"].as<unsigned>(), 20u);
+  ASSERT_TRUE(scope.setDictionaryFont(settings, "Book face", 0));
+  ASSERT_FALSE(scope.setDictionaryFont(settings, "../outside", 16));
+  EXPECT_STREQ(settings.dictionarySdFontFamilyName, "Book face");
+  EXPECT_EQ(settings.dictionaryFontPointSize, 0u);
+  scope.end(settings);
+  EXPECT_STREQ(settings.dictionarySdFontFamilyName, "New default");
+  scope.begin(settings, {});
+  ASSERT_TRUE(scope.setDictionaryFont(settings, "Different", 19));
+  ASSERT_TRUE(scope.setDictionaryFont(settings, nullptr, 0));
+  EXPECT_EQ(scope.capture(settings).mask, 0u);
+  EXPECT_STREQ(settings.dictionarySdFontFamilyName, "New default");
+  EXPECT_EQ(settings.dictionaryFontPointSize, 20u);
+}
+
+TEST_F(BookSettings, CrossInkDictionaryFontImportsWithOrWithoutOlderNativeSettingsAndResetWins) {
+  const std::string name = std::string(55, 'x') + "読書";
+  auto original = crossInkV10();
+  original[1] = 8;  // Dictionary font owned independently of reader layout.
+  original.replace(24 + 64, name.size(), name);
+  original[24 + 128] = 19;
+  const std::string legacy = std::string(CACHE) + "/reader_settings.bin";
+  put(legacy, original);
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, ReaderPreferences::DICTIONARY_FONT_BIT);
+  EXPECT_STREQ(book.preferences.dictionaryFont, name.c_str());
+  EXPECT_EQ(book.preferences.dictionaryFontSize, 19u);
+  ASSERT_TRUE(store.save(book));
+  EXPECT_FALSE(Storage.exists(PATH));
+  put(PATH, R"({"version":1,"overrides":{"fontSize":16,"future":42}})");
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, ReaderPreferences::DICTIONARY_FONT_BIT | 1U);
+  EXPECT_STREQ(book.preferences.dictionaryFont, name.c_str());
+  book.mask &= ~ReaderPreferences::DICTIONARY_FONT_BIT;
+  ASSERT_TRUE(store.save(book));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, 1U);
+  JsonDocument doc;
+  ASSERT_TRUE(PersistableStoreBase::readDocFromFile(PATH, doc, 4096));
+  EXPECT_FALSE(doc["overrides"]["dictionaryFont"].isUnbound());
+  EXPECT_TRUE(doc["overrides"]["dictionaryFont"].isNull());
+  EXPECT_EQ(doc["overrides"]["future"].as<unsigned>(), 42u);
+  std::string bytes;
+  ASSERT_TRUE(Storage.readFileToString("TEST", legacy, 256, bytes));
+  EXPECT_EQ(bytes, original);
+}
+
+TEST_F(BookSettings, NativeDictionaryFontWinsAndMalformedPairsArePreserved) {
+  put(std::string(CACHE) + "/reader_settings.bin", "unreadable");
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  put(PATH, R"({"version":1,"overrides":{"dictionaryFont":"Native","dictionaryFontSize":18}})");
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, ReaderPreferences::DICTIONARY_FONT_BIT);
+  EXPECT_STREQ(book.preferences.dictionaryFont, "Native");
+  for (const char* value : {R"({"dictionaryFont":"Native"})", R"({"dictionaryFontSize":255})",
+                            R"({"dictionaryFont":"../font","dictionaryFontSize":16})",
+                            R"({"dictionaryFont":"a\u0000b","dictionaryFontSize":16})",
+                            R"({"dictionaryFont":"Native","dictionaryFontSize":256})"}) {
+    put(PATH, std::string("{\"version\":1,\"overrides\":") + value + "}");
+    EXPECT_FALSE(store.load(CACHE, "/book.epub", book));
+    EXPECT_FALSE(store.save({}));
+  }
+  put(PATH, R"({"version":1,"overrides":{"fontSize":17}})");
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, 1u);
+  EXPECT_EQ(book.preferences.values[0], 17u);
+  book.preferences.values[0] = 19;
+  ASSERT_TRUE(store.save(book));
+  JsonDocument doc;
+  ASSERT_TRUE(PersistableStoreBase::readDocFromFile(PATH, doc, 4096));
+  EXPECT_TRUE(doc["overrides"]["dictionaryFont"].isUnbound());
+  EXPECT_EQ(doc["overrides"]["fontSize"].as<int>(), 19);
+  auto repaired = crossInkV10();
+  repaired[1] = 8;
+  repaired.replace(24 + 64, 6, "Legacy");
+  put(std::string(CACHE) + "/reader_settings.bin", repaired);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_STREQ(book.preferences.dictionaryFont, "Legacy");
+  put(std::string(CACHE) + "/reader_settings.bin", "unreadable");
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  ASSERT_TRUE(store.save({}, true));
+  put(std::string(CACHE) + "/reader_settings.bin", repaired);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, 0u);
+}
+
+TEST_F(BookSettings, LegacyDictionaryFontVersionsUseOriginalBookPathAndOwnedFields) {
+  const std::string bookPath = "/book.epub";
+  const auto oldCache = "/.crosspoint/epub_" + std::to_string(ZipFile::fnvHash64(bookPath.data(), bookPath.size()));
+  put(PATH, R"({"version":1,"overrides":{"fontSize":17}})");
+  for (uint8_t version : {4, 5, 6, 7}) {
+    SCOPED_TRACE(static_cast<int>(version));
+    std::string record(24 + 64, '\0');  // Pre-v8 scalar fields and reader family.
+    record[0] = static_cast<char>(version);
+    record[1] = 8;
+    if (version >= 5) {
+      record.append(64, '\0');
+      record.replace(24 + 64, 3, "Old");
+    }
+    if (version >= 7) record.push_back(18);
+    put(oldCache + "/reader_settings.bin", record);
+    BookReaderPreferences store;
+    BookReaderSettings book;
+    ASSERT_TRUE(store.load(CACHE, bookPath, book));
+    EXPECT_EQ(book.mask, version >= 5 ? 1U | ReaderPreferences::DICTIONARY_FONT_BIT : 1U);
+    EXPECT_STREQ(book.preferences.dictionaryFont, version >= 5 ? "Old" : "");
+    EXPECT_EQ(book.preferences.dictionaryFontSize, version >= 7 ? 18 : 0);
+    record[1] = 0;
+    put(oldCache + "/reader_settings.bin", record);
+    ASSERT_TRUE(store.load(CACHE, bookPath, book));
+    EXPECT_EQ(book.mask, 1U);
+  }
+}

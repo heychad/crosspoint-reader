@@ -24,6 +24,9 @@ struct Settings {
   uint8_t fontPointSize = 23;
   char dictionarySdFontFamilyName[64]{};
   uint8_t dictionaryFontPointSize = 0;
+  struct Defaults { char dictionaryFont[64]{}; uint8_t dictionaryFontSize = 0; } defaults;
+  bool pinned = false;
+  const Defaults* bookDictionaryFontDefaults() const { return pinned ? &defaults : nullptr; }
   int getReaderFontId() const { return 7; }
   bool active = true;
   bool bookReaderSettingsActive() const { return active; }
@@ -104,6 +107,10 @@ int main() {
   if (fonts.manager_.name != "Book" || SETTINGS.fontPointSize != 23) return 7;
   std::strcpy(SETTINGS.dictionarySdFontFamilyName, "missing");
   if (fonts.activateDictionaryFont(renderer) != 7 || fonts.manager_.name != "Book") return 8;
+  SETTINGS.pinned = true; std::strcpy(SETTINGS.defaults.dictionaryFont, "Global");
+  if (fonts.activateDictionaryFont(renderer) != 12 || fonts.manager_.name != "Global") return 13;
+  if (std::strcmp(SETTINGS.dictionarySdFontFamilyName, "missing") || SETTINGS.fontPointSize != 23) return 14;
+  SETTINGS.pinned = false;
   SETTINGS.dictionarySdFontFamilyName[0] = 0;
   fonts.registry_.family.vector = true; fonts.vectorLoads = true;
   if (fonts.activateDictionaryFont(renderer) != 26 || fonts.vectorSize != 15) return 9;

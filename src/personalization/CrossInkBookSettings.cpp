@@ -30,12 +30,12 @@ struct Cursor {
     pos += count;
     return true;
   }
-  bool name(char* font = nullptr) {
+  bool name(char* font, size_t capacity) {
     if (64 > length - pos) return false;
     const auto* end = static_cast<const uint8_t*>(std::memchr(bytes + pos, 0, 64));
     if (!end || !utf8::isValid(bytes + pos, static_cast<size_t>(end - (bytes + pos)))) return false;
     const size_t size = static_cast<size_t>(end - (bytes + pos));
-    if (font && compatibleFontName(reinterpret_cast<const char*>(bytes + pos), size))
+    if (font && compatibleFontName(reinterpret_cast<const char*>(bytes + pos), size, capacity))
       std::memcpy(font, bytes + pos, size + 1);
     pos += 64;
     return true;
@@ -77,7 +77,9 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
     if (!in.byte(old[i])) return false;
   if (!in.byte(ignored)) return false;  // snapshot render mode
   if (result.version >= 4 && !in.byte(old[17])) return false;
-  if (!in.name(result.font) || (result.version >= 5 && !in.name()) || (result.version >= 7 && !in.skip(1)))
+  if (!in.name(result.font, sizeof(result.font)) ||
+      (result.version >= 5 && !in.name(result.dictionaryFont, sizeof(result.dictionaryFont))) ||
+      (result.version >= 7 && !in.byte(result.dictionaryFontSize)))
     return false;
   uint32_t mask = ALL_OLD_BITS;
   if (result.version >= 10) {
@@ -178,6 +180,10 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   map(13, 7, 1);
   map(15, 13, 1);
   result.extraFlags = flags & ~1;
+  if ((flags & 8) && result.dictionaryFont[0]) {
+    result.nativeMask |= 1UL << 21;
+    result.extraFlags &= ~8;
+  }
   if ((flags & 4) && renderMode <= 2) {
     set(result, 14, renderMode);
     result.extraFlags &= ~4;

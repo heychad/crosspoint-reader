@@ -55,6 +55,10 @@ bool readLegacyLocked(void* raw) {
   if (!(preview.nativeMask & ReaderPreferences::FONT_BIT)) context.settings.mask &= ~1U;
   static_assert(sizeof(preview.font) == sizeof(context.settings.preferences.font));
   memcpy(context.settings.preferences.font, preview.font, sizeof(preview.font));
+  static_assert(ReaderPreferences::DICTIONARY_FONT_BIT == (1U << 21));
+  static_assert(sizeof(preview.dictionaryFont) == sizeof(context.settings.preferences.dictionaryFont));
+  memcpy(context.settings.preferences.dictionaryFont, preview.dictionaryFont, sizeof(preview.dictionaryFont));
+  context.settings.preferences.dictionaryFontSize = preview.dictionaryFontSize;
   context.settings.preferences.indexingMethod = preview.indexingMethod;
   static_assert(ReaderPreferences::VERTICAL_MARGIN_BIT == (1U << 18));
   context.settings.preferences.verticalMargin = preview.verticalMargin;
@@ -71,6 +75,14 @@ LegacyLoad readLegacy(const std::string& path, BookReaderSettings& settings) {
   LegacyContext context{path, settings};
   if (!Storage.withStorageLock(readLegacyLocked, &context)) return LegacyLoad::Failed;
   return context.result;
+}
+
+LegacyLoad readLegacyBook(const std::string& cachePath, const std::string& bookPath, BookReaderSettings& settings) {
+  auto result = readLegacy(cachePath + LEGACY_FILE_NAME, settings);
+  if (result != LegacyLoad::Missing) return result;
+  const std::string oldCache =
+      "/.crosspoint/epub_" + std::to_string(ZipFile::fnvHash64(bookPath.data(), bookPath.size()));
+  return oldCache == cachePath ? result : readLegacy(oldCache + LEGACY_FILE_NAME, settings);
 }
 
 bool existingDocument(const std::string& path, std::string& found) {
@@ -154,6 +166,7 @@ bool readPreferences(const std::string& path, JsonDocument& document, BookReader
 bool BookReaderPreferences::load(const std::string& cachePath, const std::string& bookPath,
                                  BookReaderSettings& settings) {
   settings = {};
+  deferFontImport = false;
   legacyLoaded = false;
   legacySettings = {};
   destination = readingstats::bookDirectory(cachePath) + FILE_NAME;
@@ -168,12 +181,7 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   }
   if (!writable) return false;
   if (source.empty()) {
-    auto legacy = readLegacy(cachePath + LEGACY_FILE_NAME, settings);
-    if (legacy == LegacyLoad::Missing) {
-      const std::string oldCache =
-          "/.crosspoint/epub_" + std::to_string(ZipFile::fnvHash64(bookPath.data(), bookPath.size()));
-      if (oldCache != cachePath) legacy = readLegacy(oldCache + LEGACY_FILE_NAME, settings);
-    }
+    const auto legacy = readLegacyBook(cachePath, bookPath, settings);
     writable = legacy != LegacyLoad::Failed;
     legacyLoaded = legacy == LegacyLoad::Loaded;
     bool dictionaryFound = false;
@@ -191,6 +199,19 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
     legacyLoaded = dictionaryFound;
     if (legacyLoaded) legacySettings = settings;
   }
+  if (writable && document["overrides"]["dictionaryFont"].isUnbound()) {
+    BookReaderSettings old;
+    const auto legacy = readLegacyBook(cachePath, bookPath, old);
+    if (legacy == LegacyLoad::Failed) {
+      // Retry this optional import on reopen. Other native preferences can still be saved.
+      deferFontImport = true;
+    } else if (old.mask & ReaderPreferences::DICTIONARY_FONT_BIT) {
+      memcpy(settings.preferences.dictionaryFont, old.preferences.dictionaryFont,
+             sizeof(old.preferences.dictionaryFont));
+      settings.preferences.dictionaryFontSize = old.preferences.dictionaryFontSize;
+      settings.mask |= ReaderPreferences::DICTIONARY_FONT_BIT;
+    }
+  }
   if (!writable) {
     settings = {};
     LOG_ERR("PREFS", "Keeping unreadable or unsupported book preferences at %s", source.c_str());
@@ -198,7 +219,7 @@ bool BookReaderPreferences::load(const std::string& cachePath, const std::string
   return writable;
 }
 
-bool BookReaderPreferences::save(const BookReaderSettings& settings) {
+bool BookReaderPreferences::save(const BookReaderSettings& settings, bool resetAll) {
   if (!writable || destination.empty()) return false;
   JsonDocument document;
   std::string current;
@@ -227,7 +248,8 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings) {
   document["safeMode"] = settings.safeMode;
   auto overrides = document["overrides"].is<JsonObject>() ? document["overrides"].as<JsonObject>()
                                                           : document["overrides"].to<JsonObject>();
-  settings.preferences.write(overrides, settings.mask);
+  const bool writeFont = resetAll || !deferFontImport || (settings.mask & ReaderPreferences::DICTIONARY_FONT_BIT);
+  settings.preferences.write(overrides, settings.mask, writeFont);
   const auto directory = destination.substr(0, destination.find_last_of('/'));
   if (!Storage.mkdir(directory.c_str()) && !Storage.exists(directory.c_str())) return false;
   if (!PersistableStoreBase::writeDocToFileAtomic(destination.c_str(), document, MAX_DOCUMENT_BYTES)) {
@@ -235,6 +257,7 @@ bool BookReaderPreferences::save(const BookReaderSettings& settings) {
     return false;
   }
   source = destination;
+  if (writeFont) deferFontImport = false;
   legacyLoaded = false;
   return true;
 }

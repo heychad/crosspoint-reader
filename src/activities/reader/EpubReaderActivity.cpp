@@ -28,6 +28,7 @@
 #include <limits>
 
 #include "../../util/BookmarkFile.h"
+#include "BookDictionaryFontSelectActivity.h"
 #include "BookDictionarySelectActivity.h"
 #include "BookmarkEntry.h"
 #include "ChapterBuildGate.h"
@@ -451,7 +452,7 @@ bool EpubReaderActivity::restorePageForSleep(SleepPageTarget target) {
 
 void EpubReaderActivity::resetBookReaderSettings() {
   // Persist first so a failed SD write leaves the visible book settings intact.
-  if (!bookPreferences.save({})) {
+  if (!bookPreferences.save({}, true)) {
     pendingBookSettingsSaveError.store(true);
     requestUpdate();
     return;
@@ -1898,6 +1899,31 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
         LOG_ERR("LH", "Cannot allocate history activity");
         openReaderMenu();
       }
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::DICTIONARY_FONT:
+    case EpubReaderMenuActivity::MenuAction::DICTIONARY_FONT_SIZE: {
+      auto picker = makeUniqueNoThrow<BookDictionaryFontSelectActivity>(
+          renderer, mappedInput, action == EpubReaderMenuActivity::MenuAction::DICTIONARY_FONT_SIZE);
+      if (!picker) {
+        openReaderMenu();
+        break;
+      }
+      startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+        if (!result.isCancelled) {
+          if (const auto* selected = std::get_if<BookDictionaryFontResult>(&result.data)) {
+            RenderLock lock;
+            if (SETTINGS.setBookDictionaryFont(selected->family.empty() ? nullptr : selected->family.c_str(),
+                                               selected->size)) {
+              bookPreferences.dictionaryFontEdited();
+              saveBookReaderSettingsLocked();
+            } else {
+              pendingBookSettingsSaveError.store(true);
+            }
+          }
+        }
+        openReaderMenu();
+      });
       break;
     }
     case EpubReaderMenuActivity::MenuAction::BOOK_DICTIONARY:

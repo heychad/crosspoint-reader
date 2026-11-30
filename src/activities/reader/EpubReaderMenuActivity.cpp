@@ -178,6 +178,8 @@ EpubReaderMenuActivity::Tab EpubReaderMenuActivity::tabForAction(MenuAction acti
     case MenuAction::READING_STATISTICS:
     case MenuAction::INDEXING_METHOD:
     case MenuAction::WORD_HOLD_ACTION:
+    case MenuAction::DICTIONARY_FONT:
+    case MenuAction::DICTIONARY_FONT_SIZE:
     case MenuAction::BOOK_DICTIONARY:
     case MenuAction::TRACK_BOOK_STATS:
     case MenuAction::RESET_BOOK_STATS:
@@ -292,6 +294,8 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::WORD_HOLD_ACTION, StrId::STR_WORD_HOLD_ACTION});
   items.push_back({MenuAction::LOOKUP_HISTORY, StrId::STR_LOOKUP_HISTORY});
   items.push_back({MenuAction::BOOK_DICTIONARY, StrId::STR_DICTIONARY});
+  items.push_back({MenuAction::DICTIONARY_FONT, StrId::STR_DICTIONARY_FONT});
+  items.push_back({MenuAction::DICTIONARY_FONT_SIZE, StrId::STR_DICTIONARY_FONT_SIZE});
   items.push_back({MenuAction::INDEXING_METHOD, StrId::STR_INDEXING_METHOD});
 #if defined(CROSSPOINT_EXPERIMENTAL_STATS_RESTORE)
   items.push_back({MenuAction::RESET_BOOK_STATS, StrId::STR_BOOK_STATS_RESET});
