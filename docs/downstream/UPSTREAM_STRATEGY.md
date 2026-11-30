@@ -38,6 +38,27 @@ tagged release unless Chad picks an exception.
 | Watch | An X4 Pro owner reported slow or inconsistent clipping selection on stock 2.0.0. Compare the reported interaction with the fork during the next clipping check. [Issue 4660](https://github.com/crosspoint-reader/crosspoint-reader/issues/4660) |
 | Research only | InkPaper is an experimental Rust reader for this exact board with a desktop simulator. A useful comparison would measure the same EPUB and typography on both readers. [InkPaper](https://github.com/OueslatiGhaith/inkpaper) |
 
+### What would justify a lean Rust reader?
+
+InkPaper already lists EPUB pagination, images, saved progress, frontlight, and
+USB transfer for the X4 Pro. Compatibility with Chad’s clips, bookmarks, stats,
+plugins, and Wi-Fi library sync still needs separate verification.
+[InkPaper feature list](https://github.com/OueslatiGhaith/inkpaper/blob/main/TODO.md)
+
+Compare three builds on the same X4 Pro: the full fork, a C++ build with the
+selected daily-reading features, and an InkPaper build with comparable settings.
+Use the same EPUB, passages, font, size, orientation, antialiasing, and SD card.
+Record flashed image bytes, free internal RAM while reading, and the median and
+slowest tap-to-settled-page times over 20 text turns. Time a chapter boundary
+and an illustrated page separately. A phone video can capture visible refreshes
+and ghosting that a simulator misses. Keep the comparison on a spare card.
+
+A Rust migration is worth considering if it improves the reading experience
+beyond the lean C++ build and can reopen a copied book at its saved passage,
+including links from an existing bookmark and clipping. CrossPoint fixes would
+then need to be evaluated and translated across languages. This comparison
+remains a research idea.
+
 ## Release channels
 
 Chad selected stable releases and tagged release candidates on November 11,
