@@ -33,7 +33,7 @@ tagged release unless Chad picks an exception.
 | Pick | What matters on Chad’s reader |
 | --- | --- |
 | Recommend next | CrossInk stable’s word-hold choices and dictionary fallback directly affect the clipping and lookup workflow. [Release notes](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0) |
-| Compare on hardware | CrossPoint’s 2.1.0rc X4 Pro display changes address text residue. Compare tap-to-settled-text time and ghosting on the same pages with matching antialiasing settings. [Release notes](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc) |
+| Compare on hardware | CrossPoint 2.1.0rc applies antialiasing as the X4 Pro text page draws, removing the later text pass. Images retain grayscale. Compare tap-to-settled-text time and ghosting on the same pages with matching antialiasing settings. [Release notes](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc) |
 | Watch | The proposal to prepare upcoming EPUB text pages in PSRAM targets repeated forward page turns. Track its review and eventual release. [PR 4645](https://github.com/crosspoint-reader/crosspoint-reader/pull/4645) |
 | Watch | An X4 Pro owner reported slow or inconsistent clipping selection on stock 2.0.0. Compare the reported interaction with the fork during the next clipping check. [Issue 4660](https://github.com/crosspoint-reader/crosspoint-reader/issues/4660) |
 | Research only | InkPaper is an experimental Rust reader for this exact board with a desktop simulator. A useful comparison would measure the same EPUB and typography on both readers. [InkPaper](https://github.com/OueslatiGhaith/inkpaper) |
