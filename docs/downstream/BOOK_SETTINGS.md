@@ -40,8 +40,7 @@ values remain in the original settings file. See
 
 `scripts/preview_crossink_book_settings.py` inspects a local copy of a CrossInk
 record without writing settings. It reports directly comparable values as
-candidates and lists remaining settings for review. It reads versions 1–16,
-including CrossInk RC3. An optional local `--current` native preferences copy
+candidates and lists remaining settings for review. It reads versions 1–17, including CrossInk 2.0.0 stable. An optional local `--current` native preferences copy
 identifies conflicts.
 An existing native file takes precedence as a whole; the tool does not propose
 a patch or apply a migration. Versions 14–16 add text darkness, two-tone
@@ -335,3 +334,21 @@ After an interrupted native save, add `--inspect-staged` to inspect
 `progress.bin.tmp`. The preview labels a decodable native record
 `uncommitted`. It can be left over from an earlier save. Only the primary
 and backup determine the selected position and exit status.
+
+## Hold a word
+
+Reader settings offer Look Up, Clip, or Ask Every Time. An existing native settings file
+without this preference keeps the action menu. A fresh profile defaults to Look Up.
+In the book menu’s Settings tab, **Hold a word** can pin any of the three choices to
+that book or restore **Use global setting**. A pinned choice survives a later change
+to the global default, even when the two originally matched.
+
+Lift your finger on one word to use the chosen action. Drag to select a passage and
+choose the action after releasing. When lookup is unavailable, the selection offers
+Clip and Bookmark. Version-17 CrossInk records store the choice separately from
+layout overrides. The Mac preview and the reader import that field even for a book
+with the global layout.
+
+The personal X4 Pro development build produced a 5,864,112-byte image and used
+113,764 bytes of static RAM. Test87 was 1,328 bytes smaller with the same static
+RAM usage. Runtime heap and touch response still need an on-device check.

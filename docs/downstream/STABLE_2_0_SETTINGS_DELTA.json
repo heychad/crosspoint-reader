@@ -10,14 +10,16 @@
   },
   "groups": [
     {
-      "handling": "open",
+      "handling": "mapped",
       "keys": [
         "wordHoldAction"
       ],
-      "behavior": "CrossInk stable supports Lookup, Clip, and Ask after a word hold. A book can override the global choice. The fork currently opens its selection toolbar.",
+      "behavior": "Global Lookup, Clip, and Ask choices and explicit per-book overrides apply on release of a stationary EPUB word hold. Dragging leaves the action menu open. Older native saves keep Ask. CrossInk version-17 book records and the global JSON choice import into native settings.",
       "evidence": [
-        "docs/downstream/FEATURE_PARITY.md",
-        "docs/downstream/UPSTREAM_STRATEGY.md"
+        "src/activities/reader/ClipSelectionActivity.cpp",
+        "src/personalization/CrossInkBookSettings.cpp",
+        "test/test_clip_selection_touch.py",
+        "test/book_reader_settings/BookReaderSettingsTest.cpp"
       ]
     }
   ]

@@ -1858,6 +1858,35 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
           });
       break;
     }
+    case EpubReaderMenuActivity::MenuAction::WORD_HOLD_ACTION: {
+      static constexpr StrId choices[] = {StrId::STR_LOOKUP, StrId::STR_CLIP, StrId::STR_ASK_EVERY_TIME,
+                                          StrId::STR_USE_GLOBAL_SETTING};
+      int current;
+      {
+        RenderLock lock;
+        const auto book = SETTINGS.captureBookReaderSettings();
+        current = (book.mask & ReaderPreferences::WORD_HOLD_BIT) ? book.preferences.wordHoldAction
+                                                                 : static_cast<int>(wordhold::UseGlobal);
+      }
+      auto picker = makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, StrId::STR_WORD_HOLD_ACTION,
+                                                             choices, current);
+      if (!picker) {
+        openReaderMenu();
+        break;
+      }
+      startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+        const auto* selected = std::get_if<MenuResult>(&result.data);
+        if (!result.isCancelled && selected && selected->action >= 0 && selected->action <= wordhold::UseGlobal) {
+          RenderLock lock;
+          if (SETTINGS.setBookWordHold(static_cast<uint8_t>(selected->action)))
+            saveBookReaderSettingsLocked();
+          else
+            pendingBookSettingsSaveError.store(true);
+        }
+        openReaderMenu();
+      });
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::BOOK_DICTIONARY:
       openBookDictionary();
       break;

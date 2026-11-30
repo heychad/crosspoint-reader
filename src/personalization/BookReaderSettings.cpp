@@ -4,6 +4,8 @@
 
 #include <cstring>
 
+#include "ReaderWordHold.h"
+
 namespace {
 bool validDictionary(const char* name) {
   return name && strlen(name) < sizeof(ReaderPreferences::dictionary) && name[0] != '.' &&
@@ -52,6 +54,7 @@ ReaderPreferences ReaderPreferences::capture(const CrossPointSettings& settings)
   result.dictionary[sizeof(result.dictionary) - 1] = '\0';
   result.indexingMethod = settings.indexingMethod;
   result.verticalMargin = settings.screenMarginVertical;
+  result.wordHoldAction = settings.wordHoldAction;
   result.paragraphIndentMode = settings.paragraphIndentMode;
   return result;
 }
@@ -63,6 +66,7 @@ void ReaderPreferences::apply(CrossPointSettings& settings, uint32_t mask) const
   if (mask & DICTIONARY_BIT) memcpy(settings.dictionaryName, dictionary, sizeof(dictionary));
   if (mask & INDEXING_BIT) settings.indexingMethod = indexingMethod;
   if (mask & VERTICAL_MARGIN_BIT) settings.screenMarginVertical = verticalMargin;
+  if (mask & WORD_HOLD_BIT) settings.wordHoldAction = wordHoldAction;
   if (mask & INDENT_MODE_BIT) settings.paragraphIndentMode = paragraphIndentMode;
 }
 
@@ -74,6 +78,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
   if (strcmp(dictionary, other.dictionary) != 0) mask |= DICTIONARY_BIT;
   if (indexingMethod != other.indexingMethod) mask |= INDEXING_BIT;
   if (verticalMargin != other.verticalMargin) mask |= VERTICAL_MARGIN_BIT;
+  if (wordHoldAction != other.wordHoldAction) mask |= WORD_HOLD_BIT;
   if (paragraphIndentMode != other.paragraphIndentMode) mask |= INDENT_MODE_BIT;
   return mask;
 }
@@ -88,6 +93,8 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask) const {
   if (mask & (1U << LINE_HEIGHT)) object["lineHeight"] = readerlinespacing::nearestPreset(values[LINE_HEIGHT]);
   object.remove("indexingMethod");
   object.remove("screenMarginVertical");
+  object.remove("wordHoldAction");
+  if (mask & WORD_HOLD_BIT) object["wordHoldAction"] = wordHoldAction;
   object.remove("paragraphIndentMode");
   if (mask & INDENT_MODE_BIT) object["paragraphIndentMode"] = paragraphIndentMode;
   if (mask & VERTICAL_MARGIN_BIT) object["screenMarginVertical"] = verticalMargin;
@@ -145,6 +152,12 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     mask |= FONT_BIT;
   }
   const auto indexing = object["indexingMethod"];
+  const auto hold = object["wordHoldAction"];
+  if (!hold.isNull()) {
+    if (!hold.is<uint8_t>() || hold.as<uint8_t>() > wordhold::Ask) return false;
+    wordHoldAction = hold.as<uint8_t>();
+    mask |= WORD_HOLD_BIT;
+  }
   const auto indentMode = object["paragraphIndentMode"];
   if (!indentMode.isNull()) {
     if (!indentMode.is<uint8_t>() || indentMode.as<uint8_t>() > 2) return false;
@@ -170,6 +183,20 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     strcpy(dictionary, text.c_str());
     mask |= DICTIONARY_BIT;
   }
+  return true;
+}
+
+bool BookReaderSettingsScope::setWordHold(CrossPointSettings& settings, uint8_t action) {
+  if (!enabled || action > wordhold::UseGlobal) return false;
+  capture(settings);
+  if (action == wordhold::UseGlobal) {
+    defaults.apply(settings, ReaderPreferences::WORD_HOLD_BIT);
+    overrideMask &= ~ReaderPreferences::WORD_HOLD_BIT;
+  } else {
+    settings.wordHoldAction = action;
+    overrideMask |= ReaderPreferences::WORD_HOLD_BIT;
+  }
+  lastEffective = ReaderPreferences::capture(settings);
   return true;
 }
 

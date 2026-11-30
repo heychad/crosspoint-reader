@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "ReaderLineSpacing.h"
+#include "ReaderWordHold.h"
 #include "personalization/BookReaderSettings.h"
 #include "personalization/CrossInkImportGuard.h"
 #include "personalization/CrossInkImportTransaction.h"
@@ -352,6 +353,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Text rendering settings
   uint8_t extraParagraphSpacing = 1;
   uint8_t paragraphIndentSpaces = 2;
+  uint8_t wordHoldAction = wordhold::Lookup;
   uint8_t paragraphIndentMode = static_cast<uint8_t>(ParagraphIndentMode::FixedSpaces);
   static constexpr uint8_t WORD_SPACING_MIN = 50;
   static constexpr uint8_t WORD_SPACING_MAX = 200;
@@ -583,6 +585,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   bool bookReaderSettingsActive();
   BookReaderSettings captureBookReaderSettings();
   void resetBookReaderSettings();
+  bool setBookWordHold(uint8_t action);
   bool setBookDictionary(const char* name);
   void endBookReaderSettings();
 

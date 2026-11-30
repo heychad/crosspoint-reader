@@ -30,9 +30,10 @@ COMPATIBLE = {
     'extraParagraphSpacing': ('extraParagraphSpacing', 0, 1),
     'focusReadingEnabled': ('focusReadingEnabled', 0, 1),
     'indexingMethod': ('indexingMethod', 0, 1),
+    'wordHoldAction': ('wordHoldAction', 0, 2),
 }
 LINE_HEIGHTS = (100, 110, 120, 130, 145, 160, 175)
-LAST_SUPPORTED_VERSION = 16
+LAST_SUPPORTED_VERSION = 17
 TRAILER_FIELDS = (
     (11, 'imageGrayscale', 1),
     (12, 'characterSpacing', 10),
@@ -127,11 +128,16 @@ def decode(data: bytes) -> dict:
             snap[key] = reader.u8()
             if snap[key] > maximum:
                 raise ValueError('invalid ' + key)
+    hold = reader.u8() if version >= 17 else 3
+    if hold > 3:
+        raise ValueError('invalid wordHoldAction')
     if reader.pos != len(data):
         raise ValueError('unexpected trailing data')
     overrides = {key: snap[key] for bit, key in enumerate(fields)
                  if flags & 1 and mask & (1 << bit) and key in snap}
     preview, unmapped = {}, []
+    if hold < 3:
+        overrides["wordHoldAction"] = hold
     image_pair = (version >= 11 and overrides.get('imageRendering') == 0
                   and 'imageGrayscale' in overrides)
     for key, value in overrides.items():

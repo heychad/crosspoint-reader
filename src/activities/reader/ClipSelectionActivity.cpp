@@ -117,7 +117,14 @@ void ClipSelectionActivity::onEnter() {
       return;
     }
     selected = rangeStart = hit;
-    ignoreInitialTouch = true;
+    if (mode == Mode::Clip) {
+      initialWordHold = true;
+      touchDragSelecting = true;
+      touchDragStartX = initialX;
+      touchDragStartY = initialY;
+    } else {
+      ignoreInitialTouch = true;
+    }
   }
   renderReady.store(true, std::memory_order_release);
   requestUpdate();
@@ -548,10 +555,18 @@ void ClipSelectionActivity::loop() {
       }
       return;
     }
+    const bool singleWordHold = initialWordHold && !touchDragHasMoved && rangeStart == selected;
+    initialWordHold = false;
     touchDragSelecting = false;
     touchDragHasMoved = false;
     touchDragPageEndIndex = -1;
-    requestUpdate();
+    if (singleWordHold && SETTINGS.wordHoldAction == wordhold::Clip) {
+      confirmSelection(ClippingResult::Action::Clip);
+    } else if (singleWordHold && SETTINGS.wordHoldAction == wordhold::Lookup && lookupAvailable) {
+      confirmSelection(ClippingResult::Action::Lookup);
+    } else {
+      requestUpdate();
+    }
     return;
   } else if (mappedInput.wasScreenTouchPressed(touchX, touchY)) {
     if (rangeStart >= 0) {

@@ -412,6 +412,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     }
   };
   forEachBaseSetting(visit);
+  // Earlier native saves always showed the selection actions.
+  if (doc["wordHoldAction"].isUnbound()) wordHoldAction = wordhold::Ask;
   libraryView.read(doc);
   // Older saves used one margin for both axes. Explicit axis values win.
   const auto legacyMargin = doc["screenMargin"];
@@ -731,6 +733,11 @@ BookReaderSettings CrossPointSettings::captureBookReaderSettings() {
 void CrossPointSettings::resetBookReaderSettings() {
   std::lock_guard<std::mutex> lock(storeMutex);
   bookReaderSettings.reset(*this);
+}
+
+bool CrossPointSettings::setBookWordHold(uint8_t action) {
+  std::lock_guard<std::mutex> lock(storeMutex);
+  return bookReaderSettings.setWordHold(*this, action);
 }
 
 bool CrossPointSettings::setBookDictionary(const char* name) {

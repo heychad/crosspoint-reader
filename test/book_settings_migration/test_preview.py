@@ -10,9 +10,9 @@ spec.loader.exec_module(preview)
 
 
 def record(version, flags=1, mask=None, image_grayscale=1, character_spacing=5, publisher_fonts=0,
-           indexing_method=2, force_indents=0, text_darkness=0, two_tone_aa=0, ruled_lines=0):
+           indexing_method=2, force_indents=0, text_darkness=0, two_tone_aa=0, ruled_lines=0, word_hold=3):
     if mask is None:
-        mask = (1 << (19 if version < 11 else version + 9)) - 1
+        mask = (1 << (19 if version < 11 else min(version, 16) + 9)) - 1
     if version == 1:
         return bytes([1, 45, 0])
     data = bytearray([version, flags, 45, 0, 2, 3, 18, 110])
@@ -45,12 +45,14 @@ def record(version, flags=1, mask=None, image_grayscale=1, character_spacing=5, 
         data.append(two_tone_aa)
     if version >= 16:
         data.append(ruled_lines)
+    if version >= 17:
+        data.append(word_hold)
     return bytes(data)
 
 
 class DecodeTest(unittest.TestCase):
     def test_all_versions_and_truncation(self):
-        for version in range(1, 17):
+        for version in range(1, 18):
             data = record(version)
             self.assertEqual(preview.decode(data)['version'], version)
             for length in range(len(data)):
@@ -98,7 +100,7 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(preview.decode(bytes(data))['unmapped'], ['wordSpacing'])
 
     def test_rejects_unknown_version_flags_and_masks(self):
-        for data in (record(17, mask=0), record(10, flags=0x80), record(10, mask=1 << 20)):
+        for data in (record(18, mask=0), record(17, mask=1 << 25), record(10, flags=0x80), record(10, mask=1 << 20)):
             with self.assertRaises(ValueError):
                 preview.decode(data)
 
@@ -114,7 +116,7 @@ class DecodeTest(unittest.TestCase):
             self.assertEqual(preview.decode(record(version, mask=1 << 19))['preview'], {'sdFontFamilyName': 'Font'})
 
     def test_named_font_and_size_require_font_ownership(self):
-        for version in range(2, 17):
+        for version in range(2, 18):
             bit = 18 if version < 11 else 19
             result = preview.decode(record(version, mask=(1 << bit) | (1 << 1)))
             self.assertEqual(result['preview']['sdFontFamilyName'], 'Font')
@@ -152,7 +154,7 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(preview.decode(record(16, flags=0))['unmapped'], [])
 
     def test_explicit_render_mode_is_independent_of_snapshot(self):
-        for version in range(2, 17):
+        for version in range(2, 18):
             for flags in (0, 1, 4, 5):
                 for mode in (0, 1, 2, 3, 255):
                     data = bytearray(record(version, flags=flags, mask=0))

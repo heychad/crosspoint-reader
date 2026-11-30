@@ -124,6 +124,7 @@ class ClipSelectionActivity final : public Activity {
   uint8_t currentPageOffset = 0;
   uint16_t rowCount = 0;
   bool touchDragSelecting = false;
+  bool initialWordHold = false;
   bool ignoreInitialTouch = false;
   int dragOffsetX = 0;
   int dragOffsetY = 0;

@@ -123,7 +123,8 @@ CrossPoint 2.1.0rc and the adjacent chapter lookup from CrossInk 2.0.0.
 Host checks cover drag ownership and navigation to distinct anchors in a shared
 chapter. Neither change has been checked on the physical reader.
 
-- [ ] **Word selection and dictionaries.** Match the stable word-hold choices globally and per book, including the version-17 settings import. Verify fallback to other installed dictionaries, lookup history (F1), suggestions (F2), independent dictionary font controls (F3), and preparation tools (F4).
+- [x] **Hold a word.** Implement global and per-book Lookup, Clip, and Ask, with version-17 settings import. The touch checks cover one-shot release, selection after dragging, and missing dictionaries. [Settings and behavior](BOOK_SETTINGS.md#hold-a-word)
+- [ ] **Dictionaries.** Verify fallback to other installed dictionaries, lookup history (F1), suggestions (F2), independent dictionary font controls (F3), and preparation tools (F4).
 - [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
 - [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.

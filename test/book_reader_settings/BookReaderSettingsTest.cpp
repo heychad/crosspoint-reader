@@ -5,10 +5,12 @@
 #include <ZipFile.h>
 #include <gtest/gtest.h>
 
+#include "ReaderWordHold.h"
 #include "activities/reader/BookReaderPreferences.h"
 #include "activities/reader/ReadingStatsStore.h"
 #include "personalization/BookReaderSettings.h"
 #include "personalization/CrossInkBarImport.h"
+#include "personalization/CrossInkBookSettings.h"
 #include "personalization/CrossInkControlImport.h"
 #include "personalization/CrossInkImportGuard.h"
 #include "personalization/CrossInkImportSnapshot.h"
@@ -995,6 +997,80 @@ TEST_F(BookSettings, Rc3SettingsRetainCompatibleOverridesAndPreserveSourceAfterR
   std::string after;
   ASSERT_TRUE(Storage.readFileToString("TEST", legacy, 256, after));
   EXPECT_EQ(after, rc3);
+}
+
+TEST_F(BookSettings, StableWordHoldLoadsWithoutLayoutOverridesAndKeepsSource) {
+  const auto legacy = std::string(CACHE) + "/reader_settings.bin";
+  auto record = crossInkV10();
+  record[0] = 17;
+  record[1] = 0;
+  for (uint8_t value : {1, 5, 0, 2, 1, 3, 0}) record.push_back(static_cast<char>(value));
+  for (uint8_t value = wordhold::Lookup; value <= wordhold::UseGlobal; ++value) {
+    record.back() = value;
+    put(legacy, record);
+    BookReaderPreferences store;
+    BookReaderSettings book;
+    ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+    EXPECT_EQ(book.mask, value == wordhold::UseGlobal ? 0u : ReaderPreferences::WORD_HOLD_BIT);
+    if (book.mask) EXPECT_EQ(book.preferences.wordHoldAction, value);
+    ASSERT_TRUE(store.save(book));
+    EXPECT_FALSE(Storage.exists(PATH));
+    std::string after;
+    ASSERT_TRUE(Storage.readFileToString("TEST", legacy, 256, after));
+    EXPECT_EQ(record, after);
+  }
+  crossink::BookSettingsPreview preview;
+  const auto decode = [&] {
+    return crossink::decodeBookSettings(reinterpret_cast<const uint8_t*>(record.data()), record.size(), preview);
+  };
+  record.back() = 4;
+  EXPECT_FALSE(decode());
+  record.back() = wordhold::Clip;
+  record[record.size() - 8] = 2;  // Bit 25 is outside the stable layout mask.
+  EXPECT_FALSE(decode());
+  record[record.size() - 8] = 0;
+  record.pop_back();
+  EXPECT_FALSE(decode());
+}
+
+TEST_F(BookSettings, GlobalWordHoldImportsOnlyValidChoicesAndRespectsNativeOwnership) {
+  JsonDocument original, proposed;
+  proposed.to<JsonObject>();
+  original["wordHoldAction"] = 1;
+  ASSERT_TRUE(crossinkimport::stagePreferences(original, proposed, false));
+  EXPECT_EQ(proposed["wordHoldAction"].as<int>(), 1);
+  original["wordHoldAction"] = 0;
+  EXPECT_FALSE(crossinkimport::stagePreferences(original, proposed, false));
+  EXPECT_TRUE(crossinkimport::stagePreferences(original, proposed, true));
+  for (const char* invalid : {"3", "255", "-1", "true", "\"1\""}) {
+    ASSERT_FALSE(deserializeJson(original, std::string("{\"wordHoldAction\":") + invalid + "}"));
+    EXPECT_FALSE(crossinkimport::stagePreferences(original, proposed, true));
+    EXPECT_EQ(proposed["wordHoldAction"].as<int>(), 0);
+  }
+}
+
+TEST_F(BookSettings, PinMatchingWordHoldAndReturnToGlobalWithoutChangingOtherFields) {
+  CrossPointSettings effective;
+  effective.wordHoldAction = wordhold::Ask;
+  BookReaderSettingsScope scope;
+  scope.begin(effective, {});
+  ASSERT_TRUE(scope.setWordHold(effective, wordhold::Ask));
+  BookReaderPreferences store;
+  BookReaderSettings book;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  ASSERT_TRUE(store.save(scope.capture(effective)));
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask, ReaderPreferences::WORD_HOLD_BIT);
+  EXPECT_EQ(book.preferences.wordHoldAction, wordhold::Ask);
+  scope.beforeGlobalLoad(effective);
+  effective.wordHoldAction = wordhold::Clip;
+  scope.afterGlobalLoad(effective);
+  EXPECT_EQ(effective.wordHoldAction, wordhold::Ask);
+  EXPECT_FALSE(scope.setWordHold(effective, 4));
+  ASSERT_TRUE(scope.setWordHold(effective, wordhold::UseGlobal));
+  EXPECT_EQ(effective.wordHoldAction, wordhold::Clip);
+  EXPECT_EQ(scope.capture(effective).mask, 0u);
+  scope.end(effective);
 }
 
 TEST_F(BookSettings, LegacyNaturalWordSpacingOverridesTheGlobalValue) {

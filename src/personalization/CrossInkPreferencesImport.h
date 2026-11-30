@@ -35,6 +35,7 @@ inline bool stagePreferences(JsonVariantConst legacy, JsonDocument& proposed, bo
       {"sleepScreenCoverMode", 0, 1},
       {"sleepScreenCoverFilter", 0, 2},
       {"quickResumeSleepScreen", 0, 1},
+      {"wordHoldAction", 0, 2},
       {"indexingMethod", 0, 1},
       {"fadingFix", 0, 1},
       {"pwrBtnFootnoteBack", 0, 1},

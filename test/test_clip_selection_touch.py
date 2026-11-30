@@ -49,6 +49,8 @@ program = r'''
 #include <cassert>
 #include <climits>
 #include <cstdint>
+#include "ReaderWordHold.h"
+struct {uint8_t wordHoldAction = wordhold::Ask;} SETTINGS;
 #include <memory>
 #include <string>
 #include <utility>
@@ -112,9 +114,10 @@ struct ClipSelectionActivity {
  size_t pageCount()const{return 3;}
  bool isLookup()const{return false;}
  int firstAction()const{return 1;}int actionCount()const{return 2;}
+ bool initialWordHold=false,lookupAvailable=true;ClippingResult::Action lastAction=ClippingResult::Action::Bookmark;
  bool forceOverlap=false;int actionAt(int,int)const{return forceOverlap?0:-1;}Rect actionRect()const{return{};}
  void cancel(){cancelled=true;}
- void confirmSelection(ClippingResult::Action){++confirmations;}
+ void confirmSelection(ClippingResult::Action action){lastAction=action;++confirmations;}
  void requestUpdate(){++updates;}
  void loopButtons(){assert(false);}
  int closestInRow(uint16_t,int)const;int wordAt(int,int)const;int dragWordAt(int,int)const;
@@ -144,6 +147,21 @@ struct ClipSelectionActivity {
 int main(){
  for(auto dimensions: {std::pair{480,800},std::pair{800,480}}){
   ClipSelectionActivity c;c.populate(dimensions.first,dimensions.second);
+  for(auto choice : {wordhold::Ask,wordhold::Clip,wordhold::Lookup}){
+   for(bool dictionary : {false,true}){
+    SETTINGS.wordHoldAction=choice;c.lookupAvailable=dictionary;c.confirmations=0;
+    c.initialWordHold=c.touchDragSelecting=true;c.touchDragStartX=20;c.touchDragStartY=35;c.rangeStart=c.selected=0;
+    c.frame(20,35,true);c.frame(20,35);
+    bool automatic=choice==wordhold::Clip || (choice==wordhold::Lookup&&dictionary);
+    assert(c.confirmations==int(automatic)&&!c.initialWordHold&&!c.touchDragSelecting);
+    if(automatic)assert(c.lastAction==(choice==wordhold::Clip?ClippingResult::Action::Clip:ClippingResult::Action::Lookup));
+    c.frame(20,35);assert(c.confirmations==int(automatic));
+    c.confirmations=0;c.initialWordHold=c.touchDragSelecting=true;
+    c.frame(140,35,true);c.frame(20,35,true);c.frame(20,35);
+    assert(c.confirmations==0&&!c.initialWordHold);
+   }
+  }
+  SETTINGS.wordHoldAction=wordhold::Clip;
   // The initial held long press must be released before a new drag begins.
   c.ignoreInitialTouch=true;c.rangeStart=0;
   c.frame(20,35,true);assert(!c.touchDragSelecting&&c.ignoreInitialTouch);
@@ -204,7 +222,7 @@ with tempfile.TemporaryDirectory() as directory:
     cpp.write_text(program)
     subprocess.run([
         "c++", "-std=c++20", "-g", "-fsanitize=address,undefined",
-        "-fno-omit-frame-pointer", str(cpp), "-o", str(executable),
+        "-fno-omit-frame-pointer", "-I", str(ROOT / "src"), str(cpp), "-o", str(executable),
     ], check=True)
     subprocess.run([str(executable)], check=True)
 

@@ -14,12 +14,14 @@ struct ReaderPreferences {
   static constexpr uint32_t INDEXING_BIT = DICTIONARY_BIT << 1U;
   static constexpr uint32_t VERTICAL_MARGIN_BIT = INDEXING_BIT << 1U;
   static constexpr uint32_t INDENT_MODE_BIT = VERTICAL_MARGIN_BIT << 1U;
-  static constexpr uint32_t ALL_FIELDS = (INDENT_MODE_BIT << 1U) - 1U;
+  static constexpr uint32_t WORD_HOLD_BIT = INDENT_MODE_BIT << 1U;
+  static constexpr uint32_t ALL_FIELDS = (WORD_HOLD_BIT << 1U) - 1U;
   std::array<uint8_t, FIELD_COUNT> values{};
   char font[32]{};
   char dictionary[32]{};
   uint8_t indexingMethod = 0;
   uint8_t verticalMargin = 5;
+  uint8_t wordHoldAction = 0;
   uint8_t paragraphIndentMode = 0;
 
   static ReaderPreferences capture(const CrossPointSettings& settings);
@@ -44,6 +46,7 @@ class BookReaderSettingsScope {
   BookReaderSettings capture(CrossPointSettings& settings);
   void reset(CrossPointSettings& settings);
   // Null inherits the global choice; an empty string explicitly disables lookup.
+  bool setWordHold(CrossPointSettings& settings, uint8_t action);
   bool setDictionary(CrossPointSettings& settings, const char* name);
   void end(CrossPointSettings& settings);
   void beforeGlobalLoad(CrossPointSettings& settings);

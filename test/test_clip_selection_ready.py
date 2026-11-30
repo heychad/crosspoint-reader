@@ -52,6 +52,7 @@ struct ClipSelectionActivity:Activity{
  Renderer renderer;Input mappedInput;Popup actionPopup;std::atomic<bool>renderReady{false};
  int fontId=0,lineHeight=0,selected=0,rangeStart=-1,currentPageOffset=0,initialX=-1,initialY=-1;
  int marginLeft=0,marginTop=0,lastRenderedPageOffset=0,lastRenderedTextOffset=0,lastRenderedTextXOffset=0,lastRenderedRangeStart=0,lastRenderedSelected=0;
+ bool initialWordHold=false,touchDragSelecting=false;int touchDragStartX=0,touchDragStartY=0;
  bool lookupAvailable=false,ignoreInitialTouch=false,cancelled=false,extractOk=true,waitInExtract=false;
  struct WordBox{uint8_t pageOffset=0;uint16_t row=0,pageWordIndex=0;};std::unique_ptr<WordBox[]>words;size_t wordCount=0;
  struct{bool valid=false;int firstPage=0,lastPage=0,firstWord=0,lastWord=0;}initialSelection;
