@@ -1244,24 +1244,486 @@ function countReferenceCharacters(text) {
   return Array.from(text.replace(/\s+/g, " ").trim()).length;
 }
 
-function buildXLocationManifest(opfContent, opfPath, xhtmlFiles, charactersPerReferencePage) {
+// Long-section splitting adapted from CrossInk 2.0.0 (MIT).
+const SECTION_SPLIT_WORD_THRESHOLD = 8000;
+const SECTION_SPLIT_BYTE_THRESHOLD = 32768;
+const SECTION_SPLIT_HARD_BYTE_LIMIT = 49152;
+const SECTION_SPLIT_NATURAL_BOUNDARY_LOOKAHEAD_BYTES = 8192;
+
+function sectionItemPath(opfPath, href) {
+  const path = resolvePath(opfPath, decodeHref(href.split('#')[0]));
+  const segments = [];
+  for (const part of path.split('/')) {
+    if (part === '..') segments.pop();
+    else if (part && part !== '.') segments.push(part);
+  }
+  return segments.join('/');
+}
+
+function parseOpfSpineHrefs(opfContent, opfPath) {
   const doc = new DOMParser().parseFromString(opfContent, "application/xml");
   if (doc.querySelector("parsererror")) return null;
   const items = new Map();
   for (const item of doc.getElementsByTagNameNS("*", "item")) {
     const id = item.getAttribute("id"), href = item.getAttribute("href");
     if (!id || !href || items.has(id)) return null;
-    const path = resolvePath(opfPath, decodeHref(href.split("#")[0]));
-    const segments = [];
-    for (const part of path.split("/")) {
-      if (part === "..") segments.pop();
-      else if (part && part !== ".") segments.push(part);
-    }
-    items.set(id, segments.join("/"));
+    items.set(id, sectionItemPath(opfPath, href));
   }
   const spineHrefs = Array.from(doc.getElementsByTagNameNS("*", "itemref"),
     item => items.get(item.getAttribute("idref")));
   if (!spineHrefs.length || spineHrefs.length > 1024 || spineHrefs.some(href => !href)) return null;
+
+  return spineHrefs;
+}
+
+function localName(node) {
+  return (node && (node.localName || node.nodeName || "")).toLowerCase();
+}
+
+function relativeZipPath(fromFile, toPath) {
+  const fromParts = fromFile.split('/').slice(0, -1);
+  const toParts = toPath.split('/');
+  while (fromParts.length && toParts.length && fromParts[0] === toParts[0]) {
+    fromParts.shift();
+    toParts.shift();
+  }
+  return [...fromParts.map(() => '..'), ...toParts.map(encodeURIComponent)].join('/');
+}
+
+function utf8ByteLength(text) {
+  return new TextEncoder().encode(text).length;
+}
+
+function isSafeSectionSplitElement(node) {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return true;
+  return [
+    "p",
+    "div",
+    "section",
+    "article",
+    "aside",
+    "blockquote",
+    "ul",
+    "ol",
+    "li",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+  ].includes(localName(node));
+}
+
+function isHeadingElement(node) {
+  return node && node.nodeType === Node.ELEMENT_NODE && /^h[1-6]$/i.test(localName(node));
+}
+
+function isIgnorableSectionSplitNode(node) {
+  return node?.nodeType === Node.TEXT_NODE && !(node.textContent || "").trim();
+}
+
+function hasNaturalSectionPageBoundary(node) {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+  const elements = [node, ...node.querySelectorAll("*")];
+  return elements.some((element) => {
+    const name = localName(element);
+    if (name === "hr") return true;
+    const epubType =
+      element.getAttributeNS?.("http://www.idpf.org/2007/ops", "type") || element.getAttribute("epub:type") || "";
+    const role = element.getAttribute("role") || "";
+    const style = element.getAttribute("style") || "";
+    return (
+      /(^|\s)pagebreak(\s|$)/i.test(epubType) ||
+      /(^|\s)doc-pagebreak(\s|$)/i.test(role) ||
+      /(?:^|;)\s*(?:-epub-)?(?:page-break|break)-(?:before|after)\s*:\s*(?:always|page|left|right|recto|verso)\b/i.test(
+        style,
+      )
+    );
+  });
+}
+
+function isNaturalSectionSplitBoundary(previous, next) {
+  return hasNaturalSectionPageBoundary(previous) || hasNaturalSectionPageBoundary(next) || isHeadingElement(next);
+}
+
+function findNaturalSectionSplitIndex(splitChildren, candidateIndex, current, currentBytes, serializer) {
+  const byteLimit = Math.min(
+    SECTION_SPLIT_HARD_BYTE_LIMIT,
+    Math.max(currentBytes, SECTION_SPLIT_BYTE_THRESHOLD) + SECTION_SPLIT_NATURAL_BOUNDARY_LOOKAHEAD_BYTES,
+  );
+  let projectedBytes = currentBytes;
+  for (let index = candidateIndex; index < splitChildren.length; index++) {
+    if (index > candidateIndex) {
+      projectedBytes += utf8ByteLength(serializer.serializeToString(splitChildren[index - 1]));
+    }
+    if (projectedBytes > byteLimit) break;
+    const priorNodes = current.concat(splitChildren.slice(candidateIndex, index));
+    const previous = [...priorNodes].reverse().find((node) => !isIgnorableSectionSplitNode(node));
+    const next = splitChildren[index];
+    const canBreakBefore =
+      !!previous &&
+      isSafeSectionSplitElement(next) &&
+      !shouldKeepSectionSplitCluster(next) &&
+      !isHeadingElement(previous);
+    if (canBreakBefore && isNaturalSectionSplitBoundary(previous, next)) return index;
+  }
+  return candidateIndex;
+}
+
+function findNaturalSectionSplitOffsetInCurrent(current, serializer) {
+  let trailingBytes = 0;
+  for (let offset = current.length - 1; offset > 0; offset--) {
+    trailingBytes += utf8ByteLength(serializer.serializeToString(current[offset]));
+    if (trailingBytes > SECTION_SPLIT_NATURAL_BOUNDARY_LOOKAHEAD_BYTES) break;
+    const previous = [...current.slice(0, offset)].reverse().find((node) => !isIgnorableSectionSplitNode(node));
+    const next = current[offset];
+    const canBreakBefore =
+      !!previous &&
+      isSafeSectionSplitElement(next) &&
+      !shouldKeepSectionSplitCluster(next) &&
+      !isHeadingElement(previous);
+    if (canBreakBefore && isNaturalSectionSplitBoundary(previous, next)) return offset;
+  }
+  return -1;
+}
+
+function chunkHasReaderContent(nodes) {
+  const visit = (node, hidden) => {
+    if (node.nodeType === Node.TEXT_NODE) return !hidden && !!(node.textContent || "").trim();
+    if (node.nodeType !== Node.ELEMENT_NODE) return false;
+    const name = localName(node);
+    const nextHidden =
+      hidden || node.hasAttribute("data-AmznRemoved-M8") || ["script", "style", "svg", "metadata"].includes(name);
+    if (nextHidden) return false;
+    if (name === "img") return true;
+    return Array.from(node.childNodes).some((child) => visit(child, nextHidden));
+  };
+  return nodes.some((node) => visit(node, false));
+}
+
+function shouldKeepSectionSplitCluster(node) {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+  const name = localName(node);
+  return ["table", "figure", "svg"].includes(name) || !!node.querySelector?.("table,figure,svg");
+}
+
+function isAtomicSectionSplitContainer(node) {
+  return node?.nodeType === Node.ELEMENT_NODE && ["table", "figure", "svg", "ol", "ul", "pre"].includes(localName(node));
+}
+
+function findSectionSplitContainer(body) {
+  let container = body;
+  const childPath = [];
+  while (true) {
+    const children = Array.from(container.childNodes);
+    const elementChildren = children
+      .map((child, index) => ({ child, index }))
+      .filter(({ child }) => child.nodeType === Node.ELEMENT_NODE);
+    if (elementChildren.length >= 2) return { container, childPath };
+    if (elementChildren.length !== 1 || children.some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()) ||
+        isAtomicSectionSplitContainer(elementChildren[0].child)) return null;
+    childPath.push(elementChildren[0].index);
+    container = elementChildren[0].child;
+  }
+}
+
+function makeSectionSplitPath(path, partIndex) {
+  if (partIndex === 0) return path;
+  const dot = path.lastIndexOf(".");
+  const suffix = `__ci_section_${String(partIndex + 1).padStart(3, "0")}`;
+  return dot > 0 ? `${path.substring(0, dot)}${suffix}${path.substring(dot)}` : `${path}${suffix}.xhtml`;
+}
+
+function serializeSectionXml(doc, source) {
+  const declaration = source.match(/^\s*<\?xml[^?]*\?>\s*/)?.[0] || '';
+  return declaration + new XMLSerializer().serializeToString(doc);
+}
+
+function rewriteSplitSectionReferences(content, sourcePath, anchorTargets, originalPath = sourcePath) {
+  if (!anchorTargets.size) return content;
+  const doc = new DOMParser().parseFromString(content, "application/xml");
+  if (doc.querySelector("parsererror")) return content;
+  const origin = 'https://epub.invalid';
+  const documentUrl = new URL(sourcePath.split('/').map(encodeURIComponent).join('/'), origin);
+  let base = documentUrl;
+  const htmlBase = doc.querySelector('head base[href]');
+  if (htmlBase) {
+    try { base = new URL(htmlBase.getAttribute('href'), base); } catch { return content; }
+  }
+  let changed = false;
+  for (const element of doc.querySelectorAll('[href], [src], [*|href]')) {
+    for (const attribute of ["href", "src", "xlink:href"]) {
+      const node = element.getAttributeNode(attribute);
+      if (!node || !node.value.includes('#') || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(node.value)) continue;
+      let linkBase = base;
+      let target;
+      try {
+        const xmlBases = [];
+        for (let parent = element; parent; parent = parent.parentElement) {
+          const path = parent.getAttribute('xml:base');
+          if (path) xmlBases.push(path);
+        }
+        for (const path of xmlBases.reverse()) linkBase = new URL(path, linkBase);
+        target = new URL(node.value, linkBase);
+      } catch { continue; }
+      if (target.origin !== origin || !target.hash) continue;
+      const path = decodeHref(target.pathname.slice(1));
+      const lookup = path === sourcePath ? originalPath : path;
+      const part = anchorTargets.get(lookup)?.get(decodeHref(target.hash.slice(1)));
+      if (!part || path === part) continue;
+      node.value = relativeZipPath(decodeHref(linkBase.pathname.slice(1)), part) + target.search + target.hash;
+      changed = true;
+    }
+  }
+  return changed ? serializeSectionXml(doc, content) : content;
+}
+
+function splitLongXhtmlSections(xhtmlFiles, opfContent, opfPath, reservedPaths) {
+  const originalSpineHrefs = parseOpfSpineHrefs(opfContent, opfPath);
+  if (!originalSpineHrefs || new Set(originalSpineHrefs).size !== originalSpineHrefs.length) return null;
+
+  const parser = new DOMParser();
+  const packageDoc = parser.parseFromString(opfContent, "application/xml");
+  if ([...packageDoc.getElementsByTagName('*')].some(el => el.hasAttribute('xml:base'))) return null;
+  if ([...packageDoc.querySelectorAll('meta[property="rendition:layout"]')].some(meta =>
+      meta.textContent.trim() === 'pre-paginated')) return null;
+  const fixedIds = new Set([...packageDoc.querySelectorAll('itemref')].filter(ref =>
+    ref.getAttribute('properties')?.split(/\s+/).includes('rendition:layout-pre-paginated')).map(ref => ref.getAttribute('idref')));
+  const excluded = new Set([...packageDoc.querySelectorAll('item')].filter(item =>
+    fixedIds.has(item.id) || item.hasAttribute('media-overlay') || /(?:^|\s)(?:scripted|nav)(?:\s|$)/.test(item.getAttribute('properties') || '')
+  ).map(item => sectionItemPath(opfPath, item.getAttribute('href'))));
+  const serializer = new XMLSerializer();
+  const out = Object.create(null);
+  const splitSections = Object.create(null);
+  const anchorTargets = new Map();
+  const spinePaths = new Set(originalSpineHrefs);
+  const sourceByHref = Object.create(null);
+  originalSpineHrefs.forEach((href, sourceSpineIndex) => {
+    sourceByHref[href] = { sourceSpineIndex };
+  });
+
+  for (const [path, content] of Object.entries(xhtmlFiles)) {
+    if (!spinePaths.has(path) || excluded.has(path) || baseHrefForSplitSection(path) !== path) {
+      out[path] = content;
+      continue;
+    }
+    const totalWords = countLocationWords(extractLocationText(content));
+    const totalBytes = utf8ByteLength(content);
+    if (totalWords <= SECTION_SPLIT_WORD_THRESHOLD && totalBytes <= SECTION_SPLIT_BYTE_THRESHOLD) {
+      out[path] = content;
+      continue;
+    }
+
+    const doc = parser.parseFromString(content, "application/xhtml+xml");
+    if (doc.querySelector("parsererror") || !doc.body) {
+      out[path] = content;
+      continue;
+    }
+    const splitContainer = findSectionSplitContainer(doc.body);
+    if (!splitContainer) {
+      out[path] = content;
+      continue;
+    }
+    const splitChildren = Array.from(splitContainer.container.childNodes);
+    const fixedBytes = Math.max(
+      0,
+      totalBytes - splitChildren.reduce((sum, child) => sum + utf8ByteLength(serializer.serializeToString(child)), 0),
+    );
+
+    const chunks = [];
+    let current = [];
+    let currentWords = 0;
+    let currentBytes = fixedBytes;
+    const flush = () => {
+      if (current.length === 0) return;
+      chunks.push(current);
+      current = [];
+      currentWords = 0;
+      currentBytes = fixedBytes;
+    };
+
+    for (let childIndex = 0; childIndex < splitChildren.length; childIndex++) {
+      const child = splitChildren[childIndex];
+      const childWords = countLocationWords(child.textContent || "");
+      const childBytes = utf8ByteLength(serializer.serializeToString(child));
+      const lastContentNode = [...current].reverse().find((node) => !isIgnorableSectionSplitNode(node));
+      const wouldExceed =
+        !!lastContentNode &&
+        (currentWords + childWords > SECTION_SPLIT_WORD_THRESHOLD ||
+          currentBytes + childBytes > SECTION_SPLIT_BYTE_THRESHOLD);
+      const canBreakBefore =
+        !!lastContentNode &&
+        isSafeSectionSplitElement(child) &&
+        !shouldKeepSectionSplitCluster(child) &&
+        !isHeadingElement(lastContentNode);
+      const naturalSplitOffset =
+        wouldExceed && currentBytes <= SECTION_SPLIT_HARD_BYTE_LIMIT
+          ? findNaturalSectionSplitOffsetInCurrent(current, serializer)
+          : -1;
+      if (naturalSplitOffset > 0) {
+        const completed = current.splice(0, naturalSplitOffset);
+        chunks.push(completed);
+        currentWords = current.reduce((sum, node) => sum + countLocationWords(node.textContent || ""), 0);
+        currentBytes =
+          fixedBytes + current.reduce((sum, node) => sum + utf8ByteLength(serializer.serializeToString(node)), 0);
+      } else if (wouldExceed && canBreakBefore) {
+        const naturalSplitIndex = findNaturalSectionSplitIndex(
+          splitChildren,
+          childIndex,
+          current,
+          currentBytes,
+          serializer,
+        );
+        if (naturalSplitIndex > childIndex) {
+          for (let index = childIndex; index < naturalSplitIndex; index++) {
+            const node = splitChildren[index];
+            current.push(node);
+            currentWords += countLocationWords(node.textContent || "");
+            currentBytes += utf8ByteLength(serializer.serializeToString(node));
+          }
+          flush();
+          childIndex = naturalSplitIndex - 1;
+          continue;
+        }
+        flush();
+      }
+
+      current.push(child);
+      currentWords += childWords;
+      currentBytes += childBytes;
+
+      const canBreakAfter =
+        !isIgnorableSectionSplitNode(child) &&
+        isSafeSectionSplitElement(child) &&
+        !shouldKeepSectionSplitCluster(child) &&
+        !isHeadingElement(child);
+      if (currentBytes >= SECTION_SPLIT_HARD_BYTE_LIMIT && canBreakAfter) flush();
+    }
+    flush();
+    const mergedChunks = [];
+    let pending = [];
+    for (const chunk of chunks) {
+      if (chunkHasReaderContent(chunk)) {
+        mergedChunks.push([...pending, ...chunk]);
+        pending = [];
+      } else {
+        pending.push(...chunk);
+      }
+    }
+    if (pending.length && mergedChunks.length) mergedChunks[mergedChunks.length - 1].push(...pending);
+    chunks.splice(0, chunks.length, ...mergedChunks);
+
+    if (chunks.length < 2 || chunks.some((_, i) => i > 0 && reservedPaths.has(makeSectionSplitPath(path, i)))) {
+      out[path] = content;
+      continue;
+    }
+
+    splitSections[path] = [];
+    const sectionAnchors = new Map();
+    anchorTargets.set(path, sectionAnchors);
+    const tagOffsets = new Map();
+    // The detached nodes in chunks stay alive. Clone only the document shell
+    // for each part so a large chapter is never copied once per new section.
+    splitContainer.container.replaceChildren();
+    chunks.forEach((chunk, partIndex) => {
+      const partPath = makeSectionSplitPath(path, partIndex);
+      const partDoc = doc.cloneNode(true);
+      let partContainer = partDoc.body;
+      for (const childIndex of splitContainer.childPath) partContainer = partContainer.childNodes[childIndex];
+      for (const node of chunk) partContainer.appendChild(partDoc.importNode(node, true));
+      for (const element of Array.from(partDoc.getElementsByTagName("*"))) {
+        const names = [element.id, localName(element) === 'a' && element.getAttribute('name')];
+        for (const anchor of names) {
+          if (anchor && !sectionAnchors.has(anchor)) sectionAnchors.set(anchor, partPath);
+        }
+      }
+      out[partPath] = serializeSectionXml(partDoc, content);
+      splitSections[path].push(partPath);
+      const rangesByName = new Map();
+      for (const node of chunk) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const name = localName(node);
+        const range = rangesByName.get(name) || { name, offset: tagOffsets.get(name) || 0, count: 0 };
+        range.count++;
+        rangesByName.set(name, range);
+        tagOffsets.set(name, (tagOffsets.get(name) || 0) + 1);
+      }
+      sourceByHref[partPath] = {
+        sourceSpineIndex: originalSpineHrefs.indexOf(path),
+        containerDepth: splitContainer.childPath.length,
+        childRanges: Array.from(rangesByName.values()),
+      };
+    });
+  }
+
+  const hasSplits = Object.keys(splitSections).length > 0;
+  return {
+    files: out,
+    splitSections,
+    anchorTargets,
+    sourceSpineMap: hasSplits ? { version: 1, spineCount: originalSpineHrefs.length, sourceByHref } : null,
+  };
+}
+
+function addSplitSectionsToOpf(opfContent, opfPath, splitSections) {
+  if (Object.keys(splitSections).length === 0) return opfContent;
+
+  const doc = new DOMParser().parseFromString(opfContent, "application/xml");
+  if (doc.querySelector("parsererror")) return opfContent;
+  const manifest = doc.getElementsByTagNameNS("*", "manifest")[0];
+  const spine = doc.getElementsByTagNameNS("*", "spine")[0];
+  if (!manifest || !spine) return opfContent;
+
+  const byPath = new Map();
+  const items = Array.from(doc.getElementsByTagNameNS("*", "item"));
+  for (const item of items) {
+    const id = item.getAttribute("id");
+    const href = item.getAttribute("href");
+    if (id && href) byPath.set(sectionItemPath(opfPath, href), { id, item });
+  }
+  const usedIds = new Set(Array.from(doc.querySelectorAll("[id]"), el => el.getAttribute("id")));
+
+  for (const [originalPath, parts] of Object.entries(splitSections)) {
+    const original = byPath.get(originalPath);
+    if (!original || parts.length < 2) continue;
+
+    const addedIds = [];
+    for (let index = 1; index < parts.length; index++) {
+      let id = `${original.id}-ci-${index + 1}`;
+      while (usedIds.has(id)) id += "x";
+      usedIds.add(id);
+
+      const item = original.item.cloneNode(false);
+      item.setAttribute("id", id);
+      item.setAttribute("href", relativeZipPath(opfPath, parts[index]));
+      item.setAttribute("media-type", "application/xhtml+xml");
+      manifest.appendChild(item);
+      addedIds.push(id);
+    }
+
+    const itemref = Array.from(doc.getElementsByTagNameNS("*", "itemref")).find(
+      (ref) => ref.getAttribute("idref") === original.id,
+    );
+    if (!itemref) continue;
+    let insertAfter = itemref;
+    for (const id of addedIds) {
+      const ref = itemref.cloneNode(false);
+      ref.removeAttribute("id");
+      ref.setAttribute("idref", id);
+      if (insertAfter.nextSibling) spine.insertBefore(ref, insertAfter.nextSibling);
+      else spine.appendChild(ref);
+      insertAfter = ref;
+    }
+  }
+
+  return serializeSectionXml(doc, opfContent);
+}
+
+function buildXLocationManifest(opfContent, opfPath, xhtmlFiles, charactersPerReferencePage, sourceSpineMap = null) {
+  const spineHrefs = parseOpfSpineHrefs(opfContent, opfPath);
+  if (!spineHrefs) return null;
 
   const spine = [];
   const splitBases = new Set(spineHrefs.map(baseHrefForSplitSection).filter((base, index) => base !== spineHrefs[index]));
@@ -1356,6 +1818,19 @@ function buildXLocationManifest(opfContent, opfPath, xhtmlFiles, charactersPerRe
   };
   if (chapterGroups.size > 0) {
     manifest.chapterGroups = Array.from(chapterGroups.values()).sort((a, b) => a.index - b.index);
+  }
+  if (sourceSpineMap) {
+    const mappedSpine = spineHrefs.map((href, index) => ({ index, ...sourceSpineMap.sourceByHref[href] }));
+    const rangeCount = mappedSpine.reduce((n, entry) => n + (entry.childRanges?.length || 0), 0);
+    if (rangeCount <= mappedSpine.length * 16 && mappedSpine.every(entry =>
+        Number.isInteger(entry.sourceSpineIndex) && (entry.containerDepth || 0) < 16 && (entry.childRanges?.length || 0) <= 255 &&
+        (entry.childRanges || []).every(range => utf8ByteLength(range.name) < 12 && range.offset + range.count <= 65535))) {
+      manifest.sourceSpineMap = {
+        version: sourceSpineMap.version,
+        spineCount: sourceSpineMap.spineCount,
+        spine: mappedSpine,
+      };
+    }
   }
   return manifest;
 }
@@ -1633,7 +2108,8 @@ async function convertEpubFile(file, progressCallback) {
   const out = new JSZip();
   const entries = Object.entries(zip.files);
   const splitImages = {};
-  const xhtmlFiles = Object.create(null);
+  let xhtmlFiles = Object.create(null);
+  let splitAnchorTargets = new Map();
   let opfPath = null, opfContent = null;
   let mainIdentifier = null;
 
@@ -1919,7 +2395,6 @@ async function convertEpubFile(file, progressCallback) {
     }
 
     xhtmlFiles[xhtmlPath] = t;
-    out.file(xhtmlPath, t, { compression: 'DEFLATE', compressionOptions: { level: 8 }, createFolders: false });
   }
 
   // Extract main identifier from OPF using DOMParser with regex fallback
@@ -1936,12 +2411,37 @@ async function convertEpubFile(file, progressCallback) {
     const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/')) : '';
     t = fixOPF(t, opfContent, opfDir, splitImages, fontPaths);
     if (t !== opfContent) logFix('OPF', 'manifest updated');
+    const singlePackage = entries.filter(([path, entry]) => !entry.dir && path.toLowerCase().endsWith('.opf')).length === 1;
+    let splitMap = null;
+    if (singlePackage && !zip.file(X_LOCATION_MANIFEST_PATH) && document.getElementById('splitLongSectionsToggle')?.checked) {
+      const sections = splitLongXhtmlSections(xhtmlFiles, t, opfPath, new Set(Object.keys(zip.files)));
+      if (sections?.sourceSpineMap) {
+        const splitOpf = addSplitSectionsToOpf(t, opfPath, sections.splitSections);
+        const candidate = buildXLocationManifest(splitOpf, opfPath, sections.files, referencePageCharacters(), sections.sourceSpineMap);
+        // A split package must retain a source position for every new section.
+        if (candidate?.totalLocations && candidate.sourceSpineMap &&
+            candidate.spine.length === Object.keys(sections.sourceSpineMap.sourceByHref).length &&
+            utf8ByteLength(JSON.stringify(candidate)) <= 65536) {
+          splitMap = candidate;
+          splitAnchorTargets = sections.anchorTargets;
+          t = rewriteSplitSectionReferences(splitOpf, opfPath, splitAnchorTargets);
+          xhtmlFiles = sections.files;
+          const originalPaths = new Map();
+          for (const [source, parts] of Object.entries(sections.splitSections)) {
+            for (const part of parts) originalPaths.set(part, source);
+          }
+          for (const [path, content] of Object.entries(xhtmlFiles)) {
+            xhtmlFiles[path] = rewriteSplitSectionReferences(content, path, splitAnchorTargets, originalPaths.get(path) || path);
+          }
+          logFix('Long chapters split', String(sections.anchorTargets.size));
+        }
+      }
+    }
     out.file(opfPath, t, { compression: 'DEFLATE', compressionOptions: { level: 8 }, createFolders: false });
     if (operationCancelled) throw new Error('Cancelled by user');
     // Preserve imported maps, including their source-spine identities, byte for byte.
     if (!zip.file(X_LOCATION_MANIFEST_PATH)) {
-      const singlePackage = entries.filter(([path, entry]) => !entry.dir && path.toLowerCase().endsWith('.opf')).length === 1;
-      const manifest = singlePackage && buildXLocationManifest(t, opfPath, xhtmlFiles, referencePageCharacters());
+      const manifest = splitMap || singlePackage && buildXLocationManifest(t, opfPath, xhtmlFiles, referencePageCharacters());
       const json = manifest && manifest.totalLocations ? JSON.stringify(manifest) : '';
       if (json && new TextEncoder().encode(json).length <= 64 * 1024) {
         out.file(X_LOCATION_MANIFEST_PATH, json, { compression: 'DEFLATE', createFolders: false });
@@ -1950,6 +2450,10 @@ async function convertEpubFile(file, progressCallback) {
         log('Stable page map unavailable for this EPUB', '', 'INFO');
       }
     }
+  }
+
+  for (const [path, content] of Object.entries(xhtmlFiles)) {
+    out.file(path, content, { compression: 'DEFLATE', compressionOptions: { level: 8 }, createFolders: false });
   }
 
   // Copy remaining files
@@ -1998,6 +2502,8 @@ async function convertEpubFile(file, progressCallback) {
         data = encoded;
         logFix('encryption.xml', 'font obfuscation entries removed');
       }
+    } else if (low.endsWith('.smil') && splitAnchorTargets.size) {
+      data = new TextEncoder().encode(rewriteSplitSectionReferences(await safeReadText(fileObj), path, splitAnchorTargets));
     } else if (low.endsWith('.ncx')) {
       let t = await safeReadText(fileObj);
       for (const [o, n] of Object.entries(renamed)) {
@@ -2005,6 +2511,7 @@ async function convertEpubFile(file, progressCallback) {
       }
       const oldT = t;
       t = syncNCXIdentifier(t, mainIdentifier);
+      t = rewriteSplitSectionReferences(t, path, splitAnchorTargets);
       if (t !== oldT) logFix('NCX identifier', 'Synced with OPF');
       data = new TextEncoder().encode(t);
     }

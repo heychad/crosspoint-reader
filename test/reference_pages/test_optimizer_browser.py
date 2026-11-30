@@ -46,6 +46,7 @@ async function readConvertedMap() {
   return converted.file(path)?.async('string');
 }
 async function run() {
+  const splitLocations=await checkChapterSplitting();
   if(referencePageCharacters('')!==1500 || referencePageCharacters(-3)!==1 || referencePageCharacters(10001)!==10000)
     throw Error('Page size bounds');
   const groupedOPF=opf.replace('b/Ch%201.xhtml','a/Ch%201__ci_section_002.xhtml');
@@ -76,7 +77,7 @@ async function run() {
   const input=new File([await zip.generateAsync({type:'uint8array'})],'Image.epub');
   const blob=await convertEpubFile(input);
   const encoded=btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
-  return JSON.stringify({locations:json, epub:encoded});
+  return JSON.stringify({locations:json, splitLocations, epub:encoded});
 }
 run().catch(e=>String(e.stack || e)).then(result=>fetch('/result',{method:'POST',body:result}));
 '''
@@ -87,13 +88,20 @@ driver = r'''
 #include <iterator>
 #include <string>
 #include "Epub/ReferencePageParser.h"
-int main(int, char** argv) {
+int main(int argc, char** argv) {
   std::ifstream file(argv[1]);
   const std::string json{std::istreambuf_iterator<char>(file), {}};
   ReferencePageMap map;
-  ReferencePageParser parser(map, 3);
+  ReferencePageParser parser(map, argc == 4 ? std::stoul(argv[2]) : 3);
   assert(parser.write(reinterpret_cast<const uint8_t*>(json.data()), json.size()) == json.size());
-  assert(parser.finish() && map.pageCount() == 3);
+  assert(parser.finish());
+  if (argc == 4) {
+    assert(map.pageCount() == std::stoul(argv[3]));
+    const auto middle = map.target(map.pageCount()/2);
+    assert(middle && middle->spineIndex > 0 && middle->spineIndex < static_cast<int>(std::stoul(argv[2])) - 1);
+    return 0;
+  }
+  assert(map.pageCount() == 3);
   assert(map.target(3)->spineIndex == 2 && map.target(3)->unitOffset == 7);
   assert(map.locationProgress(2, 1.f) == 1.f);
 }
@@ -161,9 +169,9 @@ with tempfile.TemporaryDirectory() as workspace:
     (work/'zip.js').write_bytes((WEB/'js/jszip.min.js').read_bytes())
     (work/'script.js').write_bytes(source.read_bytes())
     probe = work / "test.html"
-    probe.write_text('<meta charset="utf-8"><input id="referenceCharactersInput" value="10"><output></output>'
+    probe.write_text('<meta charset="utf-8"><input id="referenceCharactersInput" value="10"><input id="splitLongSectionsToggle" type="checkbox" checked><output></output>'
                      '<script src="/zip.js"></script><script src="/script.js"></script>'
-                     '<script>const DEFAULT_UPLOAD_SETTINGS={referenceCharacters:1500};'+setting+fixture+'</script>')
+                     '<script>const DEFAULT_UPLOAD_SETTINGS={referenceCharacters:1500};'+setting+(Path(__file__).with_name('check_chapter_splitting.js')).read_text()+fixture+'</script>')
     done = threading.Event()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -207,4 +215,7 @@ with tempfile.TemporaryDirectory() as workspace:
                     str(ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp'), '-o', str(work/'read')],
                    check=True)
     subprocess.run([str(work/'read'), str(work/'locations.json')], check=True)
-print('Optimized EPUB stable pages, jumps, image index, exact packed pixels, and stale cache removal passed.')
+    split = result['splitLocations']
+    (work/'split.json').write_text(json.dumps(split))
+    subprocess.run([str(work/'read'), str(work/'split.json'), str(len(split['spine'])), str(split['totalReferencePages'])], check=True)
+print('EPUB chapter splitting, contents links, footnotes, stable-page jumps, and prepared illustrations passed.')
