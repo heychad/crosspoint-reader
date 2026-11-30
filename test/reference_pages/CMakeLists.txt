@@ -12,3 +12,10 @@ target_include_directories(ReferencePageMapTest PRIVATE
 )
 target_link_libraries(ReferencePageMapTest PRIVATE crosspoint_test_common GTest::gtest_main)
 gtest_discover_tests(ReferencePageMapTest)
+
+find_program(OPTIMIZER_TEST_BROWSER NAMES chromium chromium-browser google-chrome "Google Chrome"
+  PATHS "/Applications/Google Chrome.app/Contents/MacOS")
+if(OPTIMIZER_TEST_BROWSER)
+  add_test(NAME EpubOptimizerReferencePages
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_optimizer_browser.py "${OPTIMIZER_TEST_BROWSER}")
+endif()

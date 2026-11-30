@@ -1198,6 +1198,168 @@ async function processImage(data, imageState = 0, imagePath = '') {
   });
 }
 
+// CrossInk 2.0 location units, counted in the converted EPUB's spine order.
+const X_LOCATION_MANIFEST_PATH = "META-INF/x-locations.json";
+const X_LOCATION_WORDS_PER_UNIT = 64;
+
+function baseHrefForSplitSection(href) {
+  return href.replace(/__ci_section_\d{3}(?=\.[^.]+$)/i, "");
+}
+
+function extractLocationText(xhtmlContent) {
+  try {
+    const doc = new DOMParser().parseFromString(xhtmlContent, "application/xhtml+xml");
+    if (!doc.querySelector("parsererror")) {
+      doc.querySelectorAll("script,style,svg,metadata").forEach((el) => el.remove());
+      return (doc.body || doc.documentElement).textContent || "";
+    }
+  } catch (e) {
+    /* fall through to HTML parser */
+  }
+
+  try {
+    const doc = new DOMParser().parseFromString(xhtmlContent, "text/html");
+    doc.querySelectorAll("script,style,svg,metadata").forEach((el) => el.remove());
+    return (doc.body || doc.documentElement).textContent || "";
+  } catch (e) {
+    return xhtmlContent
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+      .replace(/<[^>]+>/g, " ");
+  }
+}
+
+function countLocationWords(text) {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return 0;
+  try {
+    return (normalized.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
+  } catch (e) {
+    return (normalized.match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*/g) || []).length;
+  }
+}
+
+function countReferenceCharacters(text) {
+  return Array.from(text.replace(/\s+/g, " ").trim()).length;
+}
+
+function buildXLocationManifest(opfContent, opfPath, xhtmlFiles, charactersPerReferencePage) {
+  const doc = new DOMParser().parseFromString(opfContent, "application/xml");
+  if (doc.querySelector("parsererror")) return null;
+  const items = new Map();
+  for (const item of doc.getElementsByTagNameNS("*", "item")) {
+    const id = item.getAttribute("id"), href = item.getAttribute("href");
+    if (!id || !href || items.has(id)) return null;
+    const path = resolvePath(opfPath, decodeHref(href.split("#")[0]));
+    const segments = [];
+    for (const part of path.split("/")) {
+      if (part === "..") segments.pop();
+      else if (part && part !== ".") segments.push(part);
+    }
+    items.set(id, segments.join("/"));
+  }
+  const spineHrefs = Array.from(doc.getElementsByTagNameNS("*", "itemref"),
+    item => items.get(item.getAttribute("idref")));
+  if (!spineHrefs.length || spineHrefs.length > 1024 || spineHrefs.some(href => !href)) return null;
+
+  const spine = [];
+  const splitBases = new Set(spineHrefs.map(baseHrefForSplitSection).filter((base, index) => base !== spineHrefs[index]));
+  const groupByBase = new Map(
+    Array.from(splitBases)
+      .sort()
+      .map((base, index) => [base, index]),
+  );
+  const chapterGroups = new Map();
+  let totalWords = 0;
+  let totalCharacters = 0;
+  let nextLocation = 1;
+
+  for (let index = 0; index < spineHrefs.length; index++) {
+    const href = spineHrefs[index];
+    const content = xhtmlFiles[href];
+    if (typeof content !== "string") return null;
+    const visibleText = extractLocationText(content);
+    const wordCount = countLocationWords(visibleText);
+    const characterCount = countReferenceCharacters(visibleText);
+    const locationCount = Math.ceil(wordCount / X_LOCATION_WORDS_PER_UNIT);
+    const startLocation = locationCount > 0 ? nextLocation : 0;
+    const endLocation = locationCount > 0 ? nextLocation + locationCount - 1 : 0;
+    const startReferencePage = characterCount > 0 ? Math.floor(totalCharacters / charactersPerReferencePage) + 1 : 0;
+    const endReferencePage =
+      characterCount > 0 ? Math.ceil((totalCharacters + characterCount) / charactersPerReferencePage) : 0;
+
+    const spineEntry = {
+      index,
+      href,
+      wordStart: totalWords,
+      wordCount,
+      characterStart: totalCharacters,
+      characterCount,
+      startLocation,
+      endLocation,
+      startReferencePage,
+      endReferencePage,
+    };
+    const baseHref = baseHrefForSplitSection(href);
+    const chapterGroup = groupByBase.get(baseHref);
+    if (chapterGroup !== undefined) {
+      spineEntry.chapterGroup = chapterGroup;
+      const group = chapterGroups.get(chapterGroup) || {
+        index: chapterGroup,
+        title: baseHref.split("/").pop().replace(/\.[^.]+$/, ""),
+        firstSpineIndex: index,
+        lastSpineIndex: index,
+        startLocation,
+        endLocation,
+        wordStart: totalWords,
+        wordCount: 0,
+        characterStart: totalCharacters,
+        characterCount: 0,
+        referencePageStart: startReferencePage,
+        referencePageEnd: endReferencePage,
+      };
+      group.firstSpineIndex = Math.min(group.firstSpineIndex, index);
+      group.lastSpineIndex = Math.max(group.lastSpineIndex, index);
+      if (startLocation > 0 && (group.startLocation === 0 || startLocation < group.startLocation)) {
+        group.startLocation = startLocation;
+      }
+      group.endLocation = Math.max(group.endLocation, endLocation);
+      group.wordCount += wordCount;
+      group.characterCount += characterCount;
+      if (startReferencePage > 0 && (group.referencePageStart === 0 || startReferencePage < group.referencePageStart)) {
+        group.referencePageStart = startReferencePage;
+      }
+      group.referencePageEnd = Math.max(group.referencePageEnd, endReferencePage);
+      chapterGroups.set(chapterGroup, group);
+    }
+    spine.push(spineEntry);
+
+    totalWords += wordCount;
+    totalCharacters += characterCount;
+    nextLocation += locationCount;
+  }
+
+  const manifest = {
+    format: "x-locations",
+    version: 1,
+    generator: "crosspoint-web-uploader",
+    unit: "word",
+    referencePageUnit: "character",
+    wordsPerLocation: X_LOCATION_WORDS_PER_UNIT,
+    charactersPerReferencePage,
+    totalWords,
+    totalCharacters,
+    totalLocations: Math.max(0, nextLocation - 1),
+    totalReferencePages: Math.ceil(totalCharacters / charactersPerReferencePage),
+    spine,
+  };
+  if (chapterGroups.size > 0) {
+    manifest.chapterGroups = Array.from(chapterGroups.values()).sort((a, b) => a.index - b.index);
+  }
+  return manifest;
+}
+
 // Convert EPUB file - returns converted blob
 async function convertEpubFile(file, progressCallback) {
   const startTime = Date.now();
@@ -1221,7 +1383,7 @@ async function convertEpubFile(file, progressCallback) {
   const out = new JSZip();
   const entries = Object.entries(zip.files);
   const splitImages = {};
-  const xhtmlFiles = {};
+  const xhtmlFiles = Object.create(null);
   let opfPath = null, opfContent = null;
   let mainIdentifier = null;
 
@@ -1506,6 +1668,7 @@ async function convertEpubFile(file, progressCallback) {
       t = t.replace('</head>', DEFENSIVE_STYLE + '</head>');
     }
 
+    xhtmlFiles[xhtmlPath] = t;
     out.file(xhtmlPath, t, { compression: 'DEFLATE', compressionOptions: { level: 8 }, createFolders: false });
   }
 
@@ -1524,6 +1687,19 @@ async function convertEpubFile(file, progressCallback) {
     t = fixOPF(t, opfContent, opfDir, splitImages, fontPaths);
     if (t !== opfContent) logFix('OPF', 'manifest updated');
     out.file(opfPath, t, { compression: 'DEFLATE', compressionOptions: { level: 8 }, createFolders: false });
+    if (operationCancelled) throw new Error('Cancelled by user');
+    // Preserve imported maps, including their source-spine identities, byte for byte.
+    if (!zip.file(X_LOCATION_MANIFEST_PATH)) {
+      const singlePackage = entries.filter(([path, entry]) => !entry.dir && path.toLowerCase().endsWith('.opf')).length === 1;
+      const manifest = singlePackage && buildXLocationManifest(t, opfPath, xhtmlFiles, referencePageCharacters());
+      const json = manifest && manifest.totalLocations ? JSON.stringify(manifest) : '';
+      if (json && new TextEncoder().encode(json).length <= 64 * 1024) {
+        out.file(X_LOCATION_MANIFEST_PATH, json, { compression: 'DEFLATE', createFolders: false });
+        logFix('Stable pages', String(manifest.totalReferencePages));
+      } else {
+        log('Stable page map unavailable for this EPUB', '', 'INFO');
+      }
+    }
   }
 
   // Copy remaining files

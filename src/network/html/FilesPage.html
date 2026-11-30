@@ -960,6 +960,11 @@
         </div>
         <!-- Advanced Settings Content -->
         <div class="advanced-settings-content" id="advancedSettingsContent">
+          <div class="advanced-setting-row">
+            <label for="referenceCharactersInput" class="setting-title">Characters per stable page</label>
+            <input type="number" id="referenceCharactersInput" value="1500" min="1" max="10000"
+                   onchange="this.value=referencePageCharacters(); updateUploadSettingsPersistence()">
+          </div>
           <!-- JPEG Quality -->
           <div class="advanced-setting-row quality-row">
             <div class="setting-title">JPEG Quality</div>
@@ -2734,6 +2739,7 @@ const UPLOAD_SETTINGS_STORAGE_KEY = 'crosspoint.files.uploadSettings.v1';
 const DEFAULT_UPLOAD_SETTINGS = Object.freeze({
   convertBeforeUpload: false,
   renameFromMetadata: false,
+  referenceCharacters: 1500,
   quality: DEFAULT_JPEG_QUALITY,
   autoCrop: DEFAULT_ENABLE_AUTO_CROP,
   deviceTarget: 'auto',
@@ -2743,10 +2749,16 @@ const DEFAULT_UPLOAD_SETTINGS = Object.freeze({
 });
 let suppressUploadSettingsSave = false;
 
+function referencePageCharacters(value = document.getElementById('referenceCharactersInput').value) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? Math.max(1, Math.min(10000, parsed)) : DEFAULT_UPLOAD_SETTINGS.referenceCharacters;
+}
+
 function getCurrentUploadSettings() {
   return {
     convertBeforeUpload: !!document.getElementById('convertBeforeUpload')?.checked,
     renameFromMetadata: !!document.getElementById('renameFromMetadataToggle')?.checked,
+    referenceCharacters: referencePageCharacters(),
     quality: parseInt(document.getElementById('qualitySlider')?.value || JPEG_QUALITY, 10),
     autoCrop: !!document.getElementById('autoCropToggle')?.checked,
     deviceTarget: DEVICE_TARGET,
@@ -2766,6 +2778,7 @@ function applyUploadSettings(settings = {}) {
     document.getElementById('export-log-checkbox').checked = !!merged.exportLog;
     document.getElementById('rememberUploadSettings').checked = !!settings.rememberSettings;
 
+    document.getElementById('referenceCharactersInput').value = referencePageCharacters(merged.referenceCharacters);
     setQualityPreset(Math.max(1, Math.min(95, parseInt(merged.quality, 10) || DEFAULT_JPEG_QUALITY)));
     setDeviceTarget(['auto', 'X3', 'X4'].includes(merged.deviceTarget) ? merged.deviceTarget : 'auto');
     setHandedness(merged.handedness === 'left' ? 'left' : 'right');
