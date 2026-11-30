@@ -7,6 +7,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <TtfEpdFont.h>
 #include <Utf8.h>
 
 #include <algorithm>
@@ -804,11 +805,26 @@ bool DictionaryDefinitionActivity::drawPreparedBody(int page) {
     draw();
     return true;
   }
+#if CROSSPOINT_VECTOR_FONTS
+  const auto& fonts = renderer.getTtfFonts();
+  const auto fontIt = fonts.find(definitionFontId);
+  auto* vectorFont = fontIt == fonts.end() ? nullptr : fontIt->second;
+#endif
   const auto scanAndDraw = [&] {
     auto scope = cache->createPrewarmScope();
     draw();
     if (!scope.endScanAndPrewarm()) return false;
+#if CROSSPOINT_VECTOR_FONTS
+    if (vectorFont) vectorFont->takeGlyphFailure();
+#endif
     draw();
+#if CROSSPOINT_VECTOR_FONTS
+    // Styles and ligatures resolve while drawing. A failed face can leave a partial frame.
+    if (vectorFont && vectorFont->takeGlyphFailure()) {
+      renderer.clearScreen();
+      return false;
+    }
+#endif
     return true;
   };
   if (scanAndDraw()) return true;
@@ -858,13 +874,12 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
       }
     }
   }
-  GUI.drawHeader(renderer, Rect{contentX, contentY + metrics.topPadding, contentWidth, metrics.headerHeight},
-                 content.headword.c_str(), subtitle);
-
   // Body: two-pass draw inside a prewarm scope (same pattern as the reader's
   // renderContents) so SD-card font glyphs load from SD in one batch instead
   // of one on-demand overflow read per character on every page turn.
   if (!drawPreparedBody(currentPage)) return;
+  GUI.drawHeader(renderer, Rect{contentX, contentY + metrics.topPadding, contentWidth, metrics.headerHeight},
+                 content.headword.c_str(), subtitle);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
                                             (currentPage + 1 < totalPages ? ">" : ""));

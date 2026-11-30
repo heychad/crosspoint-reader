@@ -431,11 +431,16 @@ version 5 onward and its point size from version 7 onward. An explicit native
 choice or reset wins. If an old file is unreadable alongside valid native
 settings, the other native settings remain editable and import retries on reopen.
 
-When an installed `.cpfont` cannot read or allocate the glyphs for a definition
-page, the viewer frees its font caches and retries once. A second failure
+When a bitmap or vector font cannot draw a definition page, the viewer frees
+its font caches and retries once. With a vector font it discards any partial
+frame before refreshing the panel. A second failure
 switches a dictionary lookup to the book font, then the built-in font if
 needed. The viewer rewraps plain text or retrieves the styled entry from the
 same dictionary using the original lookup word. Page numbers are clamped to
 the new layout and word selection resets. This recovery does not write book
 settings or lookup history. An individual unsupported character uses the
 font’s usual replacement glyph.
+
+The personal X4 Pro build also reads OpenType fonts with CFF outlines, including
+OpenDyslexic. These fonts use the existing SD font picker for books and
+definitions. [CrossInk stable X4 Pro configuration](https://github.com/uxjulia/CrossInk/blob/v2.0.0/platformio.ini#L495)

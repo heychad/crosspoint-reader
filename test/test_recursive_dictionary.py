@@ -128,6 +128,12 @@ struct PageLine : PageElement {
   PageLine(std::unique_ptr<TextBlock> block, int, int y) : block(std::move(block)), y(y) {}
 };
 struct Page { std::vector<std::unique_ptr<PageElement>> elements; };
+#define CROSSPOINT_VECTOR_FONTS 1
+struct VectorFont {
+  bool failed = false;
+  unsigned failuresLeft = 0;
+  bool takeGlyphFailure() { return std::exchange(failed, false); }
+};
 int expectedFontId = 37;
 struct FontCacheManager {
   unsigned failures = 0, attempts = 0, releases = 0;
@@ -148,6 +154,10 @@ struct FontCacheManager {
 };
 struct Renderer {
   FontCacheManager cache;
+  std::map<int, VectorFont*> vectors;
+  const auto& getTtfFonts() { return vectors; }
+  unsigned clears = 0;
+  void clearScreen() { ++clears; }
   int lineHeight = 10;
   FontCacheManager* getFontCacheManager() { return &cache; }
   int getTextAdvanceX(int fontId, const char* text, EpdFontFamily::Style) const {
@@ -257,7 +267,13 @@ struct DictionaryDefinitionActivity {
   void recoverDefinitionFont();
   void drawBody(int id, int, int, int page) {
     assert(id == expectedFontId && page >= 0);
-    if (!renderer.cache.scanning) ++painted;
+    if (renderer.cache.scanning) return;
+    ++painted;
+    auto it = renderer.vectors.find(id);
+    if (it != renderer.vectors.end() && it->second->failuresLeft) {
+      --it->second->failuresLeft;
+      it->second->failed = true;
+    }
   }
   std::atomic<bool> fontRecoveryPending{false};
   struct PlainSelectionLine;
@@ -586,9 +602,16 @@ int main() {
     assert(recovery.drawPreparedBody(2));
     assert(cache.attempts == 3 && cache.releases == 1 && recovery.painted == 2);
     assert(!recovery.fontRecoveryPending);
-    cache.failures = 2;
+    VectorFont vector;
+    recovery.renderer.vectors[37] = &vector;
+    vector.failed = true;  // A stale layout failure cannot reject a successful paint.
+    assert(recovery.drawPreparedBody(2) && recovery.renderer.clears == 0);
+    vector.failuresLeft = 1;
+    assert(recovery.drawPreparedBody(2) && recovery.renderer.clears == 1);
+    assert(!recovery.fontRecoveryPending);
+    vector.failuresLeft = 2;
     assert(!recovery.drawPreparedBody(2));
-    assert(cache.attempts == 5 && cache.releases == 2 && recovery.painted == 2);
+    assert(recovery.renderer.clears == 3 && cache.releases == 3);
     assert(recovery.fontRecoveryPending);
     recovery.lookup->depth = 1;
     auto& prior = recovery.lookup->history[0];

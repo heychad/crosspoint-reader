@@ -10,6 +10,8 @@
 #include <algorithm>
 
 namespace {
+// Advance-only entries keep layout usable when a glyph bitmap cannot be produced.
+constexpr uint32_t FAILED_BITMAP_OFFSET = UINT32_MAX;
 
 // Cache growth policy: PsramAlloc ABORTS when fiFontMalloc fails, and vector
 // doubling transiently needs old+new blocks, so every cache expansion must be
@@ -286,10 +288,17 @@ void TtfEpdFont::releaseResidentCaches() {
 
 const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   if (!f.inited) initFace(f);
-  if (!f.ready) return nullptr;
+  if (!f.ready) {
+    glyphFailed_ = true;
+    return nullptr;
+  }
   {
     const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
-    if (it != f.cps.end() && *it == cp) return &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
+    if (it != f.cps.end() && *it == cp) {
+      const auto* glyph = &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
+      if (glyph->dataOffset == FAILED_BITMAP_OFFSET) glyphFailed_ = true;
+      return glyph;
+    }
   }
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
@@ -308,7 +317,9 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   const freeink::font::GlyphBitmap* g = f.ft.rasterizeGlyph26_6(gid, size26_6);
   uint32_t px = (g && g->pixels) ? static_cast<uint32_t>(g->width) * g->height : 0;
   size_t bytes = px ? (f.twoBit ? (px + 3) / 4 : (px + 7) / 8) : 0;
-  if (bytes > f.cap) {
+  bool bitmapFailed = !g || (g->width && g->height && !g->pixels);
+  if (bytes > f.cap || bytes > UINT16_MAX || (g && (g->width > UINT8_MAX || g->height > UINT8_MAX))) {
+    bitmapFailed = true;
     bytes = 0;
     px = 0;
   }
@@ -333,11 +344,15 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   };
   if (!growTables()) {
     evictOthers();
-    if (!growTables()) return nullptr;
+    if (!growTables()) {
+      glyphFailed_ = true;
+      return nullptr;
+    }
   }
   if (px && !reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
     evictOthers();
     if (!reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
+      bitmapFailed = true;
       bytes = 0;
       px = 0;
     }
@@ -379,7 +394,8 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     eg.dataLength = static_cast<uint16_t>(bytes);
     f.used += bytes;
   } else {
-    eg.dataOffset = static_cast<uint32_t>(f.used);
+    if (bitmapFailed) glyphFailed_ = true;
+    eg.dataOffset = bitmapFailed ? FAILED_BITMAP_OFFSET : static_cast<uint32_t>(f.used);
     eg.dataLength = 0;
   }
 
@@ -453,6 +469,12 @@ bool TtfEpdFont::coverageThunk(void* ctx, const uint32_t codepoint) {
 
 EpdFontFamily TtfEpdFont::family() const {
   return EpdFontFamily(pointSize_, &faces_[0].font, &faces_[1].font, &faces_[2].font, &faces_[3].font);
+}
+
+bool TtfEpdFont::takeGlyphFailure() {
+  const bool failed = glyphFailed_;
+  glyphFailed_ = false;
+  return failed;
 }
 
 bool TtfEpdFont::build(const char* utf8) {

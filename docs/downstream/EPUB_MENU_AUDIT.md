@@ -21,7 +21,7 @@ selected first-release scope, not every option in the upstream font engine.
 | Automatic page-turn additions | Later: A7; existing fork controls remain available. |
 | Focus/guide-dot additions | Later: A6; existing Focus control remains available. |
 | Lookup history | Built in the personal X4 Pro profile under More. Reopens current and older CrossInk entries and supports confirmed deletion. Device check pending. |
-| Independent dictionary font controls | Global and per-book family and size controls are built. Existing CrossInk book choices import. Bitmap-font read and allocation failures recover using the book or built-in font. Vector-font failure handling and hardware validation remain open. |
+| Independent dictionary font controls | Global and per-book family and size controls are built. Existing CrossInk book choices import. Bitmap and vector font failures recover using the book or built-in font. Hardware validation remains open. |
 | Publisher-font and full TTF-engine controls | Later: E6. |
 | Nearby position/book transfer | Skipped: D5. |
 

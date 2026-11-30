@@ -66,7 +66,7 @@ feature_section = '${x4pro_personal_features.build_flags}'
 features = set(config['x4pro_personal_features']['build_flags'].split())
 assert features == {'-DCROSSPOINT_EXPERIMENTAL_' + feature + '=1' for feature in (
     'COMPLETION', 'COMPLETION_PROMPT', 'STATS_RESTORE', 'DAILY_STATS', 'PAGE_OVERLAY', 'CAROUSEL',
-    'COMPLETION_MOVE', 'CHAPTER_TIME', 'DEFERRED_AUTOMATION', 'STATS_BACKUP', 'CHAPTER_PREFETCH', 'PERSONAL_UPDATES')}
+    'COMPLETION_MOVE', 'CHAPTER_TIME', 'DEFERRED_AUTOMATION', 'STATS_BACKUP', 'CHAPTER_PREFETCH', 'PERSONAL_UPDATES')} | {'-DFREEINK_FONT_ENABLE_CFF=1'}
 for profile in ('x4pro-chad-test', 'x4pro-gh_release'):
     assert feature_section in config[f'env:{profile}']['build_flags']
 assert feature_section not in config['env:x4pro']['build_flags']

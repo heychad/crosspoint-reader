@@ -131,8 +131,10 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **F3 global dictionary font.** Choose an installed family and size for definitions. The book resumes with its reading font. Physical font switching is pending.
 - [x] **F3 per-book dictionary font.** The EPUB Settings tab saves a family and size for one book, imports older CrossInk choices, and can restore the global choice. Device validation is pending.
 - [x] **F3 bitmap-font recovery.** Failed glyph preparation retries once and can reflow the same dictionary entry using the book or built-in font. Hardware validation is pending.
-- [ ] **Dictionaries.** Verify vector-font rasterization failures, add preparation tools (F4), and support cancellation during fallback search.
+- [x] **F3 vector-font recovery.** FreeType read and glyph-cache allocation failures trigger the same retry and fallback during definition rendering. A missing character uses its replacement glyph. Physical validation is pending.
+- [ ] **Dictionaries.** Add preparation tools (F4) and support cancellation during fallback search.
 - [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
+- [x] **E6 OpenType CFF fonts.** The personal X4 Pro profile enables CrossInk stable’s FreeType CFF driver. The host renderer opens the OpenDyslexic OTF fixture and renders visible and replacement glyphs. Hardware validation is pending.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
 - [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.
 - [ ] **Stable-release changes outside the original picker.** Audit the remaining X4 Pro behavior in the release notes and tagged source, including plugin session delivery, language and hyphenation packs, illustrations, and interrupted transfers. Verify which behaviors the base already provides.

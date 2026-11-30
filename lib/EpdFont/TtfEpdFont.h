@@ -84,6 +84,9 @@ class TtfEpdFont {
   // transitions (WiFi + web server, image decode, dictionary, sleep).
   void releaseResidentCaches();
 
+  // Consume failures from the most recent draw. An unsupported character uses normal replacement.
+  bool takeGlyphFailure();
+
   // Optional batch pre-warm of the REGULAR face (other styles fault lazily).
   bool build(const char* utf8);
   bool addCoverage(const char* utf8);
@@ -153,6 +156,7 @@ class TtfEpdFont {
   uint32_t size26_6_ = 0;  // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
   bool loaded_ = false;
+  bool glyphFailed_ = false;
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down
   // the very faces mid-fault would be use-after-free.
