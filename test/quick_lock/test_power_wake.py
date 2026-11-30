@@ -27,7 +27,7 @@ struct CrossPointSettings {
 bool wakePowerReleasePending=false;
 struct {bool pressed=false;bool isPressed(int){return pressed;}bool isUsbConnected(){return false;}}gpio;
 struct HalGPIO {enum{BTN_POWER};};
-struct {int prepared=0;void prepareForDeepSleep(){++prepared;}}Storage;
+struct {int prepared=0;bool flushOk=true;bool prepareForDeepSleep(){++prepared;return flushOk;}}Storage;
 struct {int slept=0;template<class T>void startDeepSleep(T&){++slept;}}powerManager;
 #define FREEINK_DEVICE_PICCO 0
 #define LOG_DBG(...) ((void)0)
@@ -56,6 +56,8 @@ int main(){
    Storage.prepared=0;powerManager.slept=0;boot(held);
    assert(powerManager.slept==(!held&&!shortWake?1:0));
    assert(Storage.prepared==powerManager.slept);
+   Storage.flushOk=false;Storage.prepared=0;powerManager.slept=0;boot(held);
+   assert(powerManager.slept==0);Storage.flushOk=true;
   }
  }
  sleeps=locks=0;

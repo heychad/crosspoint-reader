@@ -124,10 +124,13 @@ HalStorage::SnapshotFormat HalStorage::snapshotFormat(const MutationSnapshot& sn
   return SnapshotFormat::Unknown;
 }
 
-void HalStorage::prepareForDeepSleep() {
+bool HalStorage::prepareForDeepSleep() {
   StorageLock lock;
   mutationFence.poison();
-  SDCard.shutdown();
+  if (SDCard.shutdown()) return true;
+  // On a failed flush the SDK leaves the mount intact for a retry.
+  delay(40);
+  return SDCard.shutdown();
 }
 
 bool HalStorage::beginUsbDrive() {

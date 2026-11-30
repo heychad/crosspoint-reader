@@ -25,7 +25,7 @@ macro = source[source.index('#define HAL_STORAGE_MUTATION_CALL'):source.index('\
 signatures = [
     'bool HalStorage::beginMutationSnapshot(', 'bool HalStorage::mutationSnapshotUnchanged(',
     'HalStorage::SnapshotRead HalStorage::readDirectoryRecord(',
-    'void HalStorage::prepareForDeepSleep(', 'bool HalStorage::beginUsbDrive(',
+    'bool HalStorage::prepareForDeepSleep(', 'bool HalStorage::beginUsbDrive(',
     'HalFile HalStorage::open(', 'HalFile HalStorage::openChecked(', 'bool HalStorage::writeFile(', 'bool HalStorage::ensureDirectoryExists(',
     'bool HalStorage::mkdir(', 'bool HalStorage::remove(',
     'bool HalStorage::rename(', 'bool HalStorage::replaceFile(', 'bool HalStorage::rmdir(',
@@ -87,9 +87,11 @@ struct Card {
  bool mkdir(const char*,bool){return !failMutation;} bool remove(const char*){return !failMutation;}
  bool rename(const char*,const char*){return true;} bool replaceFile(const char*,const char*){return true;}
  bool rmdir(const char*){return true;} bool removeDir(const char*){return true;}
- void shutdown(){mounted=false;} int* detachFilesystemForRawAccess(){static int d;if(!canDetach)return nullptr;mounted=false;return &d;}
+ int flushFailures=0,shutdownCalls=0;
+ bool shutdown(){++shutdownCalls;if(flushFailures>0){--flushFailures;return false;}mounted=false;return true;} int* detachFilesystemForRawAccess(){static int d;if(!canDetach)return nullptr;mounted=false;return &d;}
  bool begin(){mounted=true;return true;}
 } SDCard;
+void delay(unsigned ms){assert(ms==40);}
 struct Usb {bool begin(int*){return true;}void end(){}} usbMassStorage;
 class HalStorage;
 class HalFile {
@@ -116,7 +118,7 @@ class HalStorage {
  bool observedSdmmcHealthy() const {return SDCard.ready() && !monitorFault;}
  bool beginMutationSnapshot(MutationSnapshot&);bool mutationSnapshotUnchanged(const MutationSnapshot&);
  SnapshotRead readDirectoryRecord(HalFile&,const MutationSnapshot&,uint8_t*);
- void prepareForDeepSleep();bool beginUsbDrive();
+ bool prepareForDeepSleep();bool beginUsbDrive();
  HalFile open(const char*,oflag_t);HalFile openChecked(const char*,oflag_t);bool writeFile(const char*,const String&);bool ensureDirectoryExists(const char*);
  bool mkdir(const char*,bool);bool remove(const char*);
  bool rename(const char*,const char*);bool replaceFile(const char*,const char*);bool rmdir(const char*);
@@ -219,6 +221,12 @@ int main(int argc,char** argv){
  }else if(which=="sdk-write-fails"){
   SDCard.failSdkWrite=true;assert(!s.writeFile("x","text"));
   HalStorage::MutationSnapshot next;assert(!s.beginMutationSnapshot(next));
+ }else if(which=="sleep-flush"){
+  SDCard.flushFailures=1;
+  assert(s.prepareForDeepSleep());assert(SDCard.shutdownCalls==2);assert(!SDCard.mounted);
+  SDCard.mounted=true;SDCard.flushFailures=2;
+  assert(!s.prepareForDeepSleep());assert(SDCard.shutdownCalls==4);assert(SDCard.mounted);
+  assert(s.prepareForDeepSleep());assert(SDCard.shutdownCalls==5);assert(!SDCard.mounted);
  }else if(which=="usb"){
   assert(s.beginUsbDrive());SDCard.mounted=true;HalStorage::MutationSnapshot next;
   assert(!s.mutationSnapshotUnchanged(before));assert(!s.beginMutationSnapshot(next));
@@ -240,6 +248,6 @@ with tempfile.TemporaryDirectory() as directory:
     command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-pthread', *shlex.split(os.environ.get('CXXFLAGS', '')),
                '-I', str(root / 'lib/hal'), str(path / 'test.cpp'), '-o', str(path / 'test')]
     subprocess.run(command, check=True)
-    for scenario in ['normal', 'checked-read-alloc-fails', 'checked-write-alloc-fails', 'checked-writer', 'failed-open', 'open-fails', 'truncate-fails', 'rename-fails', 'replace', 'close-fails', 'flush-fails', 'sync-fails', 'record-read', 'record-fail', 'verified-noops', 'uncertain-remove', 'monitor-fault', 'short-write', 'write-error', 'sdk-write-fails', 'usb', 'usb-failed', 'unmount', 'thread']:
+    for scenario in ['normal', 'checked-read-alloc-fails', 'checked-write-alloc-fails', 'checked-writer', 'failed-open', 'open-fails', 'truncate-fails', 'rename-fails', 'replace', 'close-fails', 'flush-fails', 'sync-fails', 'record-read', 'record-fail', 'verified-noops', 'uncertain-remove', 'monitor-fault', 'short-write', 'write-error', 'sdk-write-fails', 'sleep-flush', 'usb', 'usb-failed', 'unmount', 'thread']:
         subprocess.run([str(path / 'test'), scenario], check=True)
 print('HAL fence hooks preserve writer lifetime, fail closed, and invalidate on writes')

@@ -536,9 +536,20 @@ void enterDeepSleep(bool fromTimeout = false) {
   const bool wakeOnHeldButton = false;
 #endif
 
+  if (!Storage.prepareForDeepSleep()) {
+    LOG_ERR("SLP", "SD flush failed twice; keeping the device awake");
+    deepSleepInProgress = false;
+    wakePowerReleasePending = gpio.isPressed(HalGPIO::BTN_POWER);
+    {
+      RenderLock lock;
+      GUI.drawPopup(renderer, tr(STR_SLEEP_SD_SYNC_FAILED));
+    }
+    delay(1800);
+    activityManager.goHome();
+    return;
+  }
   halTiltSensor.deepSleep();
   display.deepSleep();
-  Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
@@ -735,8 +746,7 @@ void setup() {
       // Picco: plugging in USB pulses the wake line; power on, as stock does.
       if (!wakeHoldVerified && !SETTINGS.shortPowerPressWakes() && !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
-        Storage.prepareForDeepSleep();
-        powerManager.startDeepSleep(gpio);
+        if (Storage.prepareForDeepSleep()) powerManager.startDeepSleep(gpio);
       }
       wakePowerReleasePending = true;
       break;
@@ -754,8 +764,7 @@ void setup() {
       // the device in a USB-replug boot loop (or sleep right after a flash).
       break;
 #else
-      Storage.prepareForDeepSleep();
-      powerManager.startDeepSleep(gpio);
+      if (Storage.prepareForDeepSleep()) powerManager.startDeepSleep(gpio);
       break;
 #endif
     case HalGPIO::WakeupReason::AfterFlash:
@@ -1036,7 +1045,6 @@ void loop() {
       lastX4ProPowerClickAt != 0 && millis() - lastX4ProPowerClickAt > X4PRO_POWER_DOUBLE_CLICK_MS) {
     lastX4ProPowerClickAt = 0;
     enterDeepSleep();
-    // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
   }
 
@@ -1044,7 +1052,7 @@ void loop() {
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
-    // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
+    lastActivityTime = millis();  // A failed flush returned to Home.
     return;
   }
 
@@ -1069,8 +1077,8 @@ void loop() {
       return;
     }
     LOG_DBG("MAIN", "Power button held %lums, sleeping", gpio.getPowerButtonHeldTime());
+    powerReleasedSinceWake = false;
     enterDeepSleep();
-    // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
   }
 
