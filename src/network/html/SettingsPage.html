@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Settings - CrossPoint Reader</title>
   <style>
+    #reader-bar-editor summary { cursor: pointer; padding: .5rem 0; }
+    #reader-bar-controls { border: 0; padding: 0; }
+    .reader-bar-preview { border: 1px solid var(--border-color); margin: .5rem 0; }
+    .reader-bar-lanes { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem; }
+    .reader-bar-lanes span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reader-bar-lanes span:only-child { margin: auto; }
     .save-container {
       margin: 20px 0;
     }
@@ -28,6 +34,7 @@
 <main class="page-content">
 
 
+  <!--#include file="shared/ReaderBarEditor.html.inc" -->
   <div id="settings-container">
     <div class="loader-container">
       <span class="loader"></span>

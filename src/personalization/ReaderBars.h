@@ -47,6 +47,8 @@ struct ReaderBar {
   bool hidden = false;
   bool centered = false;
 
+  bool operator==(const ReaderBar&) const = default;
+
   bool hasText(bool clockAvailable = true) const {
     if (hidden) return false;
     for (auto item : slots) {

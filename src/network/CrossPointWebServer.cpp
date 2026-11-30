@@ -6,6 +6,7 @@
 #include <Crypto.h>
 #include <DeviceSecret.h>
 #include <FsHelpers.h>
+#include <HalClock.h>
 #include <HalGPIO.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
@@ -26,6 +27,8 @@
 #include <esp_efuse_table.h>
 
 #include "BookMoveWeb.h"
+#include "ReaderBarEditor.h"
+#include "personalization/ReaderBarLabels.h"
 #include "util/Utf8Validation.h"
 #if defined(FREEINK_DEVICE_X4PRO) && FREEINK_DEVICE_X4PRO
 #include <esp_random.h>
@@ -1069,6 +1072,8 @@ void CrossPointWebServer::begin() {
   server->on("/settings", HTTP_GET, [this] { handleSettingsPage(); });
   server->on("/api/settings", HTTP_GET, [this] { handleGetSettings(); });
   server->on("/api/settings", HTTP_POST, [this] { handlePostSettings(); });
+  server->on("/api/reader-bars", HTTP_GET, [this] { handleGetReaderBars(); });
+  server->on("/api/reader-bars", HTTP_POST, [this] { handlePostReaderBars(); });
 
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
@@ -2402,6 +2407,89 @@ void CrossPointWebServer::handleDelete() const {
 void CrossPointWebServer::handleSettingsPage() const {
   sendStaticContent(server.get(), SettingsPageHtml, sizeof(SettingsPageHtml), SettingsPageHtmlETag, "text/html");
   LOG_DBG("WEB", "Served settings page");
+}
+
+void CrossPointWebServer::handleGetReaderBars() const {
+  JsonDocument doc;
+  readerbareditor::writeLayout(doc["layout"].to<JsonObject>(), readerbareditor::snapshot(SETTINGS));
+#if defined(CROSSPOINT_EXPERIMENTAL_CHAPTER_TIME)
+  doc["chapterTime"] = true;
+#else
+  doc["chapterTime"] = false;
+#endif
+  doc["clockAvailable"] = halClock.isAvailable();
+  doc["showBatteryPercent"] = SETTINGS.hideBatteryPercentage == CrossPointSettings::HIDE_NEVER;
+  auto labels = doc["labels"].to<JsonObject>();
+  using namespace readerbarlabels;
+  const auto list = [&](const char* key, const auto& ids) {
+    auto options = labels[key].to<JsonArray>();
+    for (auto id : ids) options.add(I18N.get(id));
+  };
+  list("slots", SLOT_LABELS);
+  list("items", ITEM_LABELS);
+  list("progress", PROGRESS_LABELS);
+  list("thickness", THICKNESS_LABELS);
+  list("decimals", DECIMAL_LABELS);
+  list("batteryStyle", BATTERY_LABELS);
+  labels["top"] = tr(STR_BAR_TOP);
+  labels["bottom"] = tr(STR_BAR_BOTTOM);
+  labels["enabled"] = tr(STR_BAR_USE_CUSTOM);
+  labels["hidden"] = tr(STR_BAR_HIDDEN);
+  labels["centered"] = tr(STR_BAR_CENTERED);
+  labels["separator"] = tr(STR_BAR_SEPARATOR);
+  labels["progressName"] = tr(STR_PROGRESS_BAR);
+  labels["thicknessName"] = tr(STR_PROGRESS_BAR_THICKNESS);
+  labels["decimalsName"] = tr(STR_BAR_PERCENT_FORMAT);
+  labels["batteryStyleName"] = tr(STR_BAR_BATTERY_STYLE);
+  String output;
+  const auto bytes = measureJson(doc);
+  if (doc.overflowed() || !output.reserve(bytes) || serializeJson(doc, output) != bytes) {
+    server->send(503, "text/plain", "Reader bar settings unavailable");
+    return;
+  }
+  server->sendHeader("Cache-Control", "no-store");
+  server->send(200, "application/json", output);
+}
+
+void CrossPointWebServer::handlePostReaderBars() {
+  if (!server->hasArg("plain")) {
+    server->send(400, "text/plain", "Missing layout");
+    return;
+  }
+  if (server->clientContentLength() > 2048) {
+    server->send(413, "text/plain", "Layout too large");
+    return;
+  }
+  const String body = server->arg("plain");
+  if (body.length() > 2048) {
+    server->send(413, "text/plain", "Layout too large");
+    return;
+  }
+  JsonDocument request;
+  const auto error = deserializeJson(request, body, DeserializationOption::NestingLimit(5));
+  if (error) {
+    server->send(error == DeserializationError::NoMemory ? 503 : 400, "text/plain", "Unable to read layout");
+    return;
+  }
+  using readerbareditor::SaveResult;
+  switch (readerbareditor::apply(SETTINGS, request.as<JsonVariantConst>())) {
+    case SaveResult::Invalid:
+      server->send(400, "text/plain", "Invalid layout");
+      break;
+    case SaveResult::Busy:
+      server->send(503, "text/plain", "Reader bar settings unavailable");
+      break;
+    case SaveResult::Stale:
+      server->send(409, "text/plain", "Reader bars changed. Reload before saving.");
+      break;
+    case SaveResult::Failed:
+      server->send(500, "text/plain", tr(STR_WEB_SETTINGS_SAVE_UNCERTAIN));
+      break;
+    case SaveResult::Unchanged:
+    case SaveResult::Saved:
+      server->send(200, "text/plain", "OK");
+      break;
+  }
 }
 
 void CrossPointWebServer::handleGetSettings() const {
