@@ -464,7 +464,7 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
           break;
         }
       }
-      pos = nl + 1;
+      pos = nl < raw.size() ? nl + 1 : nl;
     }
 
     if (pos && !pluginoutbox::acknowledge(path, raw, pos)) LOG_ERR("PEVT", "%s: outbox retained for retry", sub.name);

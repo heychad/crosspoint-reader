@@ -15,6 +15,10 @@ lookup = hal.extract('HalStorage::PathStatus HalStorage::lookupPath(').replace('
 read = hal.extract('bool HalStorage::readFileToString(')
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
+    events = (ROOT / 'src/util/PluginEvents.cpp').read_text()
+    start = events.index('    size_t pos = 0;', events.index('void drain('))
+    stop = events.index('    if (pos && !pluginoutbox::acknowledge', start)
+    (tmp / 'DrainCursor.inc').write_text(events[start:stop])
     (tmp / 'Disk.h').write_text(hal.disk)
     (tmp / 'hal.cpp').write_text('#include <HalStorage.h>\n#include <CheckedStoragePath.h>\n#include <Memory.h>\n'
                                  '#include <cstring>\n#define LOG_ERR(...)\n#define MALLOC_CAP_8BIT 1\n'

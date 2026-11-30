@@ -11,6 +11,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "PluginOutbox.h"
 
@@ -26,6 +27,17 @@ const std::string first = "{\"id\":\"a\"}\n", second = "{\"id\":\"b\"}\n", third
 void put(const char* name, const std::string& value) {
   auto f = Storage.openChecked(name, O_CREAT | O_TRUNC | O_WRONLY);
   assert(f && f.write(value.data(), value.size()) == value.size() && f.sync() && f.close());
+}
+
+size_t drainSnapshot(const std::string& raw, std::vector<std::string>& handled) {
+  size_t budget = 8;
+  int mf = 0, token = 0, config = 0, renderer = 0;
+  auto deliverLine = [&](int, const std::string& line, int, int, int) {
+    handled.push_back(line);
+    return true;  // Delivery and the malformed-line drop both acknowledge the record.
+  };
+#include "DrainCursor.inc"
+  return pos;
 }
 
 void exercise(bool exfat) {
@@ -60,6 +72,16 @@ void exercise(bool exfat) {
   assert(!pluginoutbox::acknowledge(other, collisionQueue, second.size()));
   assert(pluginoutbox::read(owner, collisionQueue) && collisionQueue == first);
   assert(pluginoutbox::acknowledge(other, second + third, second.size()));
+  for (const auto& finalLine : {std::string("{\"id\":\"z\"}"), std::string("{\"id\":")}) {
+    const auto snapshot = first + finalLine;
+    put(QUEUE, snapshot);
+    std::vector<std::string> handled;
+    const auto consumed = drainSnapshot(snapshot, handled);
+    assert(consumed == snapshot.size() && handled.size() == 2 && handled.back() == finalLine);
+    assert(pluginoutbox::acknowledge(QUEUE, snapshot, consumed));
+    std::string replay;
+    assert(!pluginoutbox::read(QUEUE, replay));
+  }
   put(BACKUP, "keep");
   assert(pluginoutbox::append(QUEUE, first));
   assert(pluginoutbox::append(QUEUE, second));
