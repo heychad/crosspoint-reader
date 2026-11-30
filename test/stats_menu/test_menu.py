@@ -61,7 +61,7 @@ class EpubReaderMenuActivity {public:
  enum class MenuAction {''' + actions + r'''};
  struct MenuItem {MenuAction action;StrId labelId;};
  static constexpr int MAX_MENU_ITEMS=''' + str(capacity) + r''';
- static void buildMenuItems(std::vector<MenuItem>&,bool,bool,bool,bool=false,bool=false,bool=false,bool=false);
+ static void buildMenuItems(std::vector<MenuItem>&,bool,bool,bool,bool=false,bool=false,bool=false,bool=false,bool=false);
 };
 ''' + control_data + "\n" + menu + r'''
 namespace readershortcuts {enum class Action {ReadingStatistics,Library,QuickActions};}
@@ -73,6 +73,7 @@ class EpubReaderActivity {public:
  std::vector<int> currentPageFootnotes{1},cachedBookmarks{1};
  std::vector<EpubReaderMenuActivity::MenuItem> moreItems;
  bool opened=false,libraryOpened=false,quickOpened=false,attempted=false,target=false;int repaints=0;
+ struct Epub {const Epub& getReferencePages()const{return *this;} unsigned pageCount()const{return 0;}} book; Epub* epub=&book;
  ReaderStats readingStats;
  std::string bookPath="/book.epub";
  void handleCompletionAttempt(bool recovery,bool completed){assert(!recovery);attempted=true;target=completed;}
@@ -95,6 +96,10 @@ int main(){
  using Menu=EpubReaderMenuActivity;using MA=Menu::MenuAction;
  std::vector<Menu::MenuItem> rows;Menu::buildMenuItems(rows,true,true,true);
  assert(rows.size()<=Menu::MAX_MENU_ITEMS);
+ const auto jump=[](const auto& row){return row.action==MA::GO_TO_STABLE_PAGE;};
+ assert(std::none_of(rows.begin(),rows.end(),jump));
+ Menu::buildMenuItems(rows,true,true,true,false,false,false,false,true);
+ assert(std::count_if(rows.begin(),rows.end(),jump)==1);
  assert(std::count_if(rows.begin(),rows.end(),[](const auto& item){return item.action==MA::AUTO_TURN_INTERVAL;})==1);
 #if defined(CROSSPOINT_EXPERIMENTAL_COMPLETION) && defined(CROSSPOINT_EXPERIMENTAL_COMPLETION_PROMPT)
  Menu::buildMenuItems(rows,true,true,true,true,false);

@@ -17,6 +17,7 @@
 #include "Epub/FootnoteEntry.h"
 #include "Epub/ParsedText.h"
 #include "Epub/PublisherPageMarker.h"
+#include "Epub/ReferenceCharacterLocator.h"
 #include "Epub/blocks/ImageBlock.h"
 #include "Epub/blocks/TextBlock.h"
 #include "Epub/css/CssParser.h"
@@ -37,6 +38,8 @@ class ChapterHtmlSlimParser {
   bool imagePopupFired = false;   // popupFn fired for the first image probe (single-shot)
   int depth = 0;
   int skipUntilDepth = INT_MAX;
+  std::optional<ReferenceCharacterLocator> referenceLocator;
+  int referenceExcludedDepth = INT_MAX;
   int boldUntilDepth = INT_MAX;
   int italicUntilDepth = INT_MAX;
   // buffer for building up words from characters, will auto break if longer than this
@@ -353,6 +356,11 @@ class ChapterHtmlSlimParser {
 
   // One-shot parse: builds every page before returning (begin + step* + finish).
   bool parseAndBuildPages();
+  void setReferenceCharacterTarget(uint32_t target) { referenceLocator.emplace(target); }
+  uint32_t referenceTargetOffset() const {
+    return referenceLocator ? referenceLocator->offsetOrEnd(visibleTextOffset) : visibleTextOffset;
+  }
+  uint32_t getVisibleTextLength() const { return visibleTextOffset; }
 
   // Resumable parse, for the incremental section builder. Drive as:
   //   if (!beginParse()) fail;

@@ -10,6 +10,8 @@ class EpubReaderPercentSelectionActivity final : public Activity, private UiAppH
   // Slider-style percent selector for jumping within a book.
   explicit EpubReaderPercentSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                               int initialPercent);
+  EpubReaderPercentSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, uint32_t initialPage,
+                                     uint32_t pageCount);
 
   void onEnter() override;
   void onExit() override;
@@ -23,12 +25,20 @@ class EpubReaderPercentSelectionActivity final : public Activity, private UiAppH
   static void onSliderEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onStepEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onOkEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onPageKey(const freeink::ui::ActionEvent& event, void* user);
+  void buildPageKeypad(UiScreen& screen);
   void buildPercentScreen(UiScreen& screen);
   void cancel();
   void confirm();
 
   // Current percent value (0-100) shown on the slider.
   int percent = 0;
+  enum class Mode { Percent, StablePage };
+  Mode mode = Mode::Percent;
+  uint32_t page = 0;
+  uint32_t pageCount = 0;
+  uint32_t enteredPage = 0;  // Zero means the picker still shows its starting page.
+  uint32_t selectedPage() const { return enteredPage ? enteredPage : page; }
 
   ButtonNavigator buttonNavigator;
 

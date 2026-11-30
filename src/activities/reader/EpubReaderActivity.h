@@ -92,6 +92,7 @@ class EpubReaderActivity final : public ReaderActivity {
   int8_t pendingManualTurn = 0;
   bool pendingManualTurnTouch = false;
   bool pendingPercentJump = false;
+  std::optional<ReferencePageMap::Target> pendingReferenceJump;
   float pendingSpineProgress = 0.0f;
   std::optional<uint16_t> pendingParagraphJump;
   // Set before the reader is published. Clear under RenderLock after the child returns.
@@ -240,6 +241,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void rememberCurrentContentOffset();
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
   void jumpToPercent(int percent);
+  void jumpToStablePage(uint32_t page);
   void onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction action);
   int currentTocIndex() const;
   // Live section position, or the values cached before a child screen

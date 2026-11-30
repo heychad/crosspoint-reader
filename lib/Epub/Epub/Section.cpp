@@ -402,11 +402,16 @@ bool Section::clearCache() const {
   return true;
 }
 
-bool Section::createSectionFile(const ReaderRenderSpec& spec, const std::function<void()>& popupFn) {
+bool Section::createSectionFile(const ReaderRenderSpec& spec, const std::function<void()>& popupFn,
+                                const std::optional<ReferencePageMap::Target> referenceTarget) {
   // One-shot build: start, then lay out the whole section in a single pass.
   if (!startBuild(spec, popupFn)) {
     return false;
   }
+  referenceTargetOffset.reset();
+  build_->referenceTarget = referenceTarget;
+  if (referenceTarget && referenceTarget->characters)
+    build_->parser->setReferenceCharacterTarget(referenceTarget->unitOffset);
   if (!buildSomeMore(0)) {  // 0 = build to completion
     return false;
   }
@@ -914,6 +919,15 @@ bool Section::finalizeBuild() {
     }
   }
 
+  if (build_->referenceTarget) {
+    const auto& target = *build_->referenceTarget;
+    const uint32_t length = build_->parser->getVisibleTextLength();
+    referenceTargetOffset =
+        target.characters ? build_->parser->referenceTargetOffset()
+        : target.unitCount == 0
+            ? 0
+            : static_cast<uint32_t>((static_cast<uint64_t>(target.unitOffset) * length) / target.unitCount);
+  }
   const bool committed = commitBuildFile(SECTION_FILE_VERSION, 0, 0);
   if (build_->cssParser) build_->cssParser->clear();
   build_.reset();
@@ -1326,35 +1340,18 @@ std::optional<uint16_t> Section::getPageForVisibleTextOffset(const uint32_t offs
   }
 
   HalFile f;
-  if (!Storage.openFileForRead("SCT", filePath, f) || f.size() < HEADER_SIZE) {
-    return std::nullopt;
-  }
-
+  if (!Storage.openFileForRead("SCT", filePath, f)) return std::nullopt;
   uint8_t version;
-  serialization::readPod(f, version);
-  if (version != SECTION_FILE_VERSION && version != SECTION_FILE_PARTIAL_VERSION) {
+  if (!serialization::tryReadPod(f, version) ||
+      (version != SECTION_FILE_VERSION && version != SECTION_FILE_PARTIAL_VERSION))
     return std::nullopt;
-  }
   const bool partial = version == SECTION_FILE_PARTIAL_VERSION;
-
-  f.seek(HEADER_SIZE - sizeof(uint32_t) * 5 - sizeof(uint16_t));
   uint16_t count;
-  serialization::readPod(f, count);
-  if (count == 0) {
+  SectionPageTables tables;
+  if (!f.seek(HEADER_SIZE - sizeof(tables) - sizeof(count)) || !serialization::tryReadPod(f, count) ||
+      !serialization::tryReadPod(f, tables) || !tables.fits(count, partial, f.fileSize64()) ||
+      !f.seek(tables.visibleOffsets))
     return std::nullopt;
-  }
-
-  f.seek(HEADER_SIZE - sizeof(uint32_t));
-  uint32_t visibleLutOffset;
-  serialization::readPod(f, visibleLutOffset);
-  if (visibleLutOffset < HEADER_SIZE || visibleLutOffset + static_cast<uint32_t>(count) * sizeof(uint32_t) > f.size()) {
-    return std::nullopt;
-  }
-
-  if (!f.seek(visibleLutOffset)) {
-    LOG_ERR("SCT", "Failed to seek visible-text LUT");
-    return std::nullopt;
-  }
   uint16_t result = 0;
   uint32_t lastPageStart = 0;
   constexpr uint32_t BATCH_PAGE_COUNT = 32;

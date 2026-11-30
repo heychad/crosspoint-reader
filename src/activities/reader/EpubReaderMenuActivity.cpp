@@ -87,7 +87,7 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
     const int totalPages, const int bookProgressPercent, const uint8_t currentOrientation, const bool hasFootnotes,
     const bool hasBookmarks, const bool hasClippings, MenuAction& selectedAction, const bool completionKnown,
     const bool completed, const bool alreadyInReadFolder, std::function<void()> textSettingsChanged,
-    std::string previewText, uint8_t pageTurnPreset, bool customAutoTurnActive)
+    std::string previewText, uint8_t pageTurnPreset, bool customAutoTurnActive, bool hasStablePages)
     : UiTabListActivity("EpubReaderMenu", renderer, mappedInput),
       tabbed(SETTINGS.readerMenuStyle == CrossPointSettings::READER_MENU_TABBED),
       previewText(std::move(previewText)),
@@ -101,7 +101,7 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
       totalPages(totalPages),
       bookProgressPercent(bookProgressPercent) {
   buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings, completionKnown, completed, alreadyInReadFolder,
-                 tabbed);
+                 tabbed, hasStablePages);
   if (tabbed) tab = tabForAction(selectedAction);
   rebuildVisibleItems();
 }
@@ -159,6 +159,7 @@ EpubReaderMenuActivity::Tab EpubReaderMenuActivity::tabForAction(MenuAction acti
       return Tab::Layout;
     case MenuAction::SELECT_CHAPTER:
     case MenuAction::FOOTNOTES:
+    case MenuAction::GO_TO_STABLE_PAGE:
     case MenuAction::GO_TO_PERCENT:
     case MenuAction::AUTO_TURN_INTERVAL:
     case MenuAction::AUTO_PAGE_TURN:
@@ -263,7 +264,8 @@ void EpubReaderMenuActivity::buildMenuRowItems() {
 void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const bool hasFootnotes,
                                             const bool hasBookmarks, const bool hasClippings,
                                             const bool completionKnown, const bool completed,
-                                            const bool alreadyInReadFolder, const bool tabbed) {
+                                            const bool alreadyInReadFolder, const bool tabbed,
+                                            const bool hasStablePages) {
   items.clear();
   items.reserve(MAX_MENU_ITEMS);
   items.push_back({MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
@@ -295,6 +297,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::AUTO_TURN_INTERVAL, StrId::STR_AUTO_TURN_INTERVAL});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
+  if (hasStablePages) items.push_back({MenuAction::GO_TO_STABLE_PAGE, StrId::STR_GO_TO_STABLE_PAGE});
   items.push_back({MenuAction::READING_STATISTICS, StrId::STR_READING_STATISTICS});
   items.push_back({MenuAction::TRACK_BOOK_STATS, StrId::STR_TRACK_READING_STATS});
   items.push_back({MenuAction::WORD_HOLD_ACTION, StrId::STR_WORD_HOLD_ACTION});

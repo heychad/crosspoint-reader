@@ -76,7 +76,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
     DICTIONARY_FONT,
     DICTIONARY_FONT_SIZE,
     AUTO_TURN_INTERVAL,
-    PUBLISHER_PAGES
+    PUBLISHER_PAGES,
+    GO_TO_STABLE_PAGE
   };
 
   enum class Tab : uint8_t { Font, Layout, More, Location, Settings, Count };
@@ -91,7 +92,7 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   static void toggleBluetooth();
   static void buildMenuItems(std::vector<MenuItem>& items, bool hasFootnotes, bool hasBookmarks, bool hasClippings,
                              bool completionKnown = false, bool completed = false, bool alreadyInReadFolder = false,
-                             bool tabbed = false);
+                             bool tabbed = false, bool hasStablePages = false);
 
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
                                   const int currentPage, const int totalPages, const int bookProgressPercent,
@@ -99,7 +100,8 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
                                   bool hasClippings, MenuAction& selectedAction, bool completionKnown = false,
                                   bool completed = false, bool alreadyInReadFolder = false,
                                   std::function<void()> textSettingsChanged = {}, std::string previewText = {},
-                                  uint8_t pageTurnPreset = 0, bool customAutoTurnActive = false);
+                                  uint8_t pageTurnPreset = 0, bool customAutoTurnActive = false,
+                                  bool hasStablePages = false);
 
   void onEnter() override;
   void onExit() override;
@@ -112,7 +114,7 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are rebuilt on tab changes (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
-  static constexpr size_t MAX_MENU_ITEMS = 59;
+  static constexpr size_t MAX_MENU_ITEMS = 60;
   freeink::ui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
   void buildMenuRowItems();
 

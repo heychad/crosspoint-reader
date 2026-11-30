@@ -30,7 +30,7 @@ struct Section { EpubBuildFailure failure; int currentPage=91;
 struct EpubReaderActivity {
   std::unique_ptr<Section> section; EpubRenderRecovery renderRecovery;
   int buildViewportWidth=480,buildViewportHeight=800,currentSpineIndex=2,visibleOffsetSpine=2,cachedSpineIndex=2;
-  bool pendingPercentJump=false,buildPopupPending=true,partialRebuildStartFailed=true,buildHeapPaused=true;
+  bool pendingReferenceJump=false,pendingPercentJump=false,buildPopupPending=true,partialRebuildStartFailed=true,buildHeapPaused=true;
   bool automaticPageTurnActive=true,updated=false;int backgroundBuildFailedSpine=2;
   std::optional<unsigned> pendingPageJump,pendingOffsetJump,currentPageVisibleOffset=123,cachedVisibleTextOffset=100;
   struct Renderer {

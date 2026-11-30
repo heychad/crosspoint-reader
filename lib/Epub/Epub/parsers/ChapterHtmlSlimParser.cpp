@@ -1444,6 +1444,11 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   if (self->insideBody && (self->nonVisibleTextDepth > 0 || isNonVisibleTextTag(name))) {
     self->nonVisibleTextDepth++;
   }
+  if (self->referenceLocator && self->referenceExcludedDepth == INT_MAX &&
+      (strcasecmp(name, "head") == 0 || strcasecmp(name, "script") == 0 || strcasecmp(name, "style") == 0 ||
+       strcasecmp(name, "svg") == 0 || strcasecmp(name, "metadata") == 0)) {
+    self->referenceExcludedDepth = self->depth;
+  }
 
   // Middle of skip
   if (self->skipUntilDepth < self->depth) {
@@ -2434,6 +2439,16 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   if (self->stopRequested) return;
   const bool countVisibleOffsets = self->insideBody && self->nonVisibleTextDepth == 0 && !self->syntheticCharacterData;
   const uint32_t callbackVisibleOffset = self->visibleTextOffset;
+  if (self->referenceLocator && !self->referenceLocator->hasOffset() && self->insideBody &&
+      !self->syntheticCharacterData && self->referenceExcludedDepth >= self->depth) {
+    const auto* cursor = reinterpret_cast<const unsigned char*>(s);
+    const auto* end = cursor + len;
+    uint32_t offset = callbackVisibleOffset;
+    while (cursor < end && !self->referenceLocator->hasOffset()) {
+      self->referenceLocator->consume(utf8NextCodepoint(&cursor), offset);
+      if (countVisibleOffsets) ++offset;
+    }
+  }
   if (countVisibleOffsets) {
     const unsigned char* ptr = reinterpret_cast<const unsigned char*>(s);
     const unsigned char* end = ptr + len;
@@ -2735,6 +2750,7 @@ void XMLCALL ChapterHtmlSlimParser::defaultHandlerExpand(void* userData, const X
 void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* name) {
   auto* self = static_cast<ChapterHtmlSlimParser*>(userData);
   if (self->stopRequested) return;
+  if (self->referenceExcludedDepth == self->depth - 1) self->referenceExcludedDepth = INT_MAX;
   if (self->nonVisibleTextDepth > 0) {
     self->nonVisibleTextDepth--;
   }

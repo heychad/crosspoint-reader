@@ -50,9 +50,9 @@ struct Reader {
 ''' + action + r'''
  }}
 };
-bool needsFull(bool fullSectionIndexing,bool pendingPercentJump){return ''' + policy + r''';}
+bool needsFull(bool fullSectionIndexing,bool pendingPercentJump,bool pendingReferenceJump=false){return ''' + policy + r''';}
 int main(){
- assert(!needsFull(false,false)&&needsFull(true,false)&&needsFull(false,true));
+ assert(!needsFull(false,false)&&needsFull(true,false)&&needsFull(false,true)&&needsFull(false,false,true));
  Reader incremental;incremental.run(false);assert(incremental.section->steps==0&&incremental.section->currentPage==1);
  Reader full;full.run(true);assert(full.section->complete&&full.section->starts==1&&full.section->currentPage==1&&full.roomCalls==1);
  Reader target;target.section->currentPage=8;target.run(false);assert(target.section->pageCount==9&&!target.section->complete&&target.section->currentPage==8);

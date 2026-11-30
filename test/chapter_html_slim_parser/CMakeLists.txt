@@ -2,6 +2,7 @@ add_executable(ChapterHtmlSlimParserTest
   ChapterHtmlSlimParserTest.cpp
   RenderModesTest.cpp
   PublisherPagesTest.cpp
+  ReferenceCharacterTest.cpp
   ${REPO_ROOT}/src/personalization/PublisherPageRenderer.cpp
   ParserLinkStubs.cpp
   DictionaryHtmlPagesTest.cpp

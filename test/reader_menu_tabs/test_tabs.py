@@ -67,7 +67,7 @@ class EpubReaderMenuActivity {public:
  struct MenuItem {MenuAction action;StrId labelId;};
  static constexpr size_t MAX_MENU_ITEMS=__CAPACITY__;
  static Tab tabForAction(MenuAction);
- static void buildMenuItems(std::vector<MenuItem>&,bool,bool,bool,bool=false,bool=false,bool=false,bool=false);
+ static void buildMenuItems(std::vector<MenuItem>&,bool,bool,bool,bool=false,bool=false,bool=false,bool=false,bool=false);
  bool tabbed=true;Tab tab=Tab::Font;std::vector<MenuItem> menuItems;
  uint8_t visibleIndexes[MAX_MENU_ITEMS]{};int visibleCount=0;fui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
  Nav nav;std::array<Nav,5> navs{};int activations=0,activated=-1;bool cancelled=false;
@@ -121,7 +121,7 @@ int main(){
  reader.execute(A::STYLE_SETTINGS);assert(reader.opened==TextSettingsActivity::Tab::Style);
  reader.execute(A::TEXT_SETTINGS);assert(reader.opened==TextSettingsActivity::Tab::Family && reader.saved==4);
  allocationAvailable=false;reader.execute(A::LAYOUT_SETTINGS);assert(reader.saved==4 && reader.reopened==5);
- M m;M::buildMenuItems(m.menuItems,true,true,true,true,false,false,true);m.rebuildVisibleItems();
+ M m;M::buildMenuItems(m.menuItems,true,true,true,true,false,false,true,true);m.rebuildVisibleItems();
  assert(m.visibleCount==9 && m.visibleAction(0)==A::TEXT_SETTINGS && m.visibleAction(1)==A::FONT_SIZE);
  std::array<int,5> counts{};
  for(const auto& row:m.menuItems)++counts[static_cast<int>(M::tabForAction(row.action))];

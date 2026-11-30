@@ -19,13 +19,14 @@ code = r'''
 #include <cstring>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 #define LOG_ERR(...) ((void)0)
 #define LOG_DBG(...) ((void)0)
-constexpr uint8_t SECTION_FILE_PARTIAL_VERSION=99;
+constexpr uint8_t SECTION_FILE_VERSION=84,SECTION_FILE_PARTIAL_VERSION=99;
 constexpr size_t HEADER_SIZE=46;
 struct ReadFault {
  int seekAt=-1, readAt=-1, seeks=0, reads=0;
@@ -56,7 +57,7 @@ struct HalFile {
  bool sync(){return syncOk;}bool close(){return closeOk;}
  size_t fileSize()const{return Storage.files[path].size();}
 };
-bool HalStorage::openFileForRead(const char*,const std::string& p,HalFile& f){if(!files.contains(p))return false;f.path=p;return true;}
+bool HalStorage::openFileForRead(const char*,const std::string& p,HalFile& f){if(!files.contains(p))return false;f.path=p;f.pos=0;return true;}
 namespace serialization {
  template<class T>bool tryReadPod(HalFile& f,T& value){return f.read(&value,sizeof(value))==sizeof(value);}
  template<class T>bool tryWritePod(HalFile& f,const T& t){return f.write(reinterpret_cast<const uint8_t*>(&t),sizeof(T))==sizeof(T);}
@@ -83,9 +84,10 @@ struct Section {
  bool partial_=false;
  uint16_t partialPageCount_=0,pageCount=2;
  std::unique_ptr<Page> loadPageAt(int page) const;
+ std::optional<uint16_t> getPageForVisibleTextOffset(uint32_t,bool=false) const;
  HalFile file;std::string filePath="/chapter";std::unique_ptr<Build> build_=std::make_unique<Build>();uint16_t builtPageCount_=2;
  std::string binTmpPath()const{return filePath+".part";}bool commitBuildFile(uint8_t,uint32_t,uint32_t);};
-''' + extract('struct SectionPageTables') + ';\n' + extract('uint32_t Section::onPageComplete(') + '\n' + extract('std::unique_ptr<Page> Section::loadPageDuringBuild(') + '\n' + extract('std::unique_ptr<Page> Section::loadPageAt(') + '\n' + extract('bool recoverSectionCache(') + '\n' + extract('bool promoteSectionCache(') + '\n' + extract('bool Section::commitBuildFile(') + r'''
+''' + extract('struct SectionPageTables') + ';\n' + extract('uint32_t Section::onPageComplete(') + '\n' + extract('std::unique_ptr<Page> Section::loadPageDuringBuild(') + '\n' + extract('std::optional<uint16_t> Section::getPageForVisibleTextOffset(') + '\n' + extract('std::unique_ptr<Page> Section::loadPageAt(') + '\n' + extract('bool recoverSectionCache(') + '\n' + extract('bool promoteSectionCache(') + '\n' + extract('bool Section::commitBuildFile(') + r'''
 void checkActivePageRead() {
  for(int failedSeek : {-1,0,1}) {
    Section s; Storage={}; fault={};
@@ -125,6 +127,22 @@ void checkCachedPages(bool partial) {
  s.partialPageCount_=partial?2:0;
  s.pageCount=partial?9:2;
  const auto valid=Storage.files.at(s.filePath);
+ s.build_.reset();
+ fault={};
+ assert(s.getPageForVisibleTextOffset(6)==1);
+ const int mappingReads=fault.reads, mappingSeeks=fault.seeks;
+ for(int i=1;i<=mappingReads;++i){
+   fault={};fault.readAt=i;
+   assert(!s.getPageForVisibleTextOffset(6));
+ }
+ for(int i=0;i<mappingSeeks;++i){
+   fault={};fault.seekAt=i;
+   assert(!s.getPageForVisibleTextOffset(6));
+ }
+ fault={};
+ assert(s.getPageForVisibleTextOffset(4)==0);
+ assert(partial ? !s.getPageForVisibleTextOffset(12) : s.getPageForVisibleTextOffset(12)==1);
+
  for (int i : {1,0,1}) {
    auto page=s.loadPageAt(i);
    assert(page && page->marker=='A'+i && page->visibleTextOffset==3U+3U*i);
@@ -149,7 +167,7 @@ void checkCachedPages(bool partial) {
    for (uint32_t invalid : {0U,UINT32_MAX,64U}) {
      if (!slot && invalid==64) continue; // The real page table begins at byte 64.
      put(HEADER_SIZE-20+slot*4,invalid);
-     assert(!s.loadPageAt(1));
+     assert(!s.loadPageAt(1) && !s.getPageForVisibleTextOffset(6));
      bytes=valid;
    }
  }

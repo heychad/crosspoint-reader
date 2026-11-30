@@ -303,7 +303,7 @@ bool EpubReaderActivity::tryRenderRecovery() {
     renderRecovery.cancelTrial();
     return false;
   }
-  if (!pendingPercentJump && !pendingPageJump && pendingAnchor.empty() && !pendingOffsetJump) {
+  if (!pendingReferenceJump && !pendingPercentJump && !pendingPageJump && pendingAnchor.empty() && !pendingOffsetJump) {
     if (visibleOffsetSpine == currentSpineIndex && currentPageVisibleOffset)
       pendingOffsetJump = currentPageVisibleOffset;
     else if (cachedSpineIndex == currentSpineIndex && cachedVisibleTextOffset)
@@ -629,7 +629,7 @@ void EpubReaderActivity::openReaderMenu() {
       SETTINGS.orientation, !currentPageFootnotes.empty(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings(),
       selectedMenuAction, completionKnown, completed, isInReadFolder(bookPath), [this] { applyReaderTextSettings(); },
       std::move(previewText), automaticPageTurnActive ? autoTurnOption : 0,
-      automaticPageTurnActive && autoTurnOption == 0);
+      automaticPageTurnActive && autoTurnOption == 0, epub->getReferencePages().pageCount() > 0);
   if (!menuActivity) {
     LOG_ERR("ERS", "Could not allocate reader menu");
     requestUpdate();
@@ -1480,6 +1480,24 @@ void EpubReaderActivity::loop() {
   requestUpdate();
 }
 
+void EpubReaderActivity::jumpToStablePage(uint32_t page) {
+  {
+    RenderLock lock;
+    if (!epub) return;
+    const auto target = epub->getReferencePages().target(page);
+    if (!target) return;
+    clearDeferredReposition();
+    pendingPageJump.reset();
+    pendingAnchor.clear();
+    pendingManualTurn = 0;
+    currentSpineIndex = target->spineIndex;
+    nextPageNumber = 0;
+    pendingReferenceJump = target;
+    section.reset();
+  }
+  requestUpdate();
+}
+
 void EpubReaderActivity::jumpToPercent(int percent) {
   if (!epub) return;
   const size_t bookSize = epub->getBookSize();
@@ -1866,6 +1884,29 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::AUTO_TURN_INTERVAL:
       openAutoTurnIntervalPicker();
       break;
+    case EpubReaderMenuActivity::MenuAction::GO_TO_STABLE_PAGE: {
+      uint32_t page = 0, count = 0;
+      {
+        RenderLock lock;
+        if (!epub) break;
+        const auto& map = epub->getReferencePages();
+        map.resolve(currentSpineIndex, chapterPosition().chapterFraction(), page, count);
+        count = map.pageCount();
+      }
+      if (!count) break;
+      auto picker = makeUniqueNoThrow<EpubReaderPercentSelectionActivity>(renderer, mappedInput, page, count);
+      if (!picker) {
+        requestUpdate();
+        break;
+      }
+      startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+        if (result.isCancelled)
+          openReaderMenu();
+        else
+          jumpToStablePage(std::get<PageResult>(result.data).page);
+      });
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::GO_TO_PERCENT: {
       const int initialPercent = bookPercentFor(chapterPosition());
       startActivityForResult(
@@ -2572,13 +2613,13 @@ void EpubReaderActivity::renderBook() {
       cachedChapterTotalPageCount = 0;
       cachedVisibleTextOffset.reset();
     }
-    const bool cacheComplete = cacheLoaded && !section->isPartial();
+    const bool cacheComplete = cacheLoaded && !section->isPartial() && !pendingReferenceJump;
     const bool explicitOffsetJump = pendingOffsetJump.has_value();
-    const std::optional<uint32_t> offsetJump =
-        explicitOffsetJump ? pendingOffsetJump
-        : (pendingPageJump.has_value() || !pendingAnchor.empty() || currentSpineIndex != cachedSpineIndex)
-            ? std::nullopt
-            : cachedVisibleTextOffset;
+    const std::optional<uint32_t> offsetJump = explicitOffsetJump ? pendingOffsetJump
+                                               : (pendingReferenceJump || pendingPageJump.has_value() ||
+                                                  !pendingAnchor.empty() || currentSpineIndex != cachedSpineIndex)
+                                                   ? std::nullopt
+                                                   : cachedVisibleTextOffset;
     if (!cacheComplete) {
       if (section->isPartial()) {
         LOG_DBG("ERS", "Partial cache found (%d pages), resuming build...", section->pageCount);
@@ -2586,7 +2627,7 @@ void EpubReaderActivity::renderBook() {
         LOG_DBG("ERS", "Cache not found, building...");
       }
 
-      const bool needsFullBuild = fullSectionIndexing || pendingPercentJump;
+      const bool needsFullBuild = fullSectionIndexing || pendingPercentJump || pendingReferenceJump;
       if (needsFullBuild) {
         GUI.drawPopup(renderer, tr(STR_INDEXING));
         pagesUntilFullRefresh = 1;
@@ -2602,7 +2643,7 @@ void EpubReaderActivity::renderBook() {
 #if FREEINK_DEVICE_X4PRO
         didIndex = true;
 #endif
-        if (!section->createSectionFile(renderSpec, popupFn)) {
+        if (!section->createSectionFile(renderSpec, popupFn, pendingReferenceJump)) {
           LOG_ERR("ERS", "Failed to persist page data to SD");
           loan.end();
           if (tryRenderRecovery()) return;
@@ -2724,6 +2765,16 @@ void EpubReaderActivity::renderBook() {
       pendingAnchor.clear();
     }
 
+    if (pendingReferenceJump) {
+      const auto page = section->getReferenceTargetPage();
+      if (!page) {
+        section.reset();
+        showBuildError();
+        return;
+      }
+      section->currentPage = nextPageNumber = *page;
+      pendingReferenceJump.reset();
+    }
     if (pendingPercentJump && section->pageCount > 0) {
       int newPage = static_cast<int>(pendingSpineProgress * static_cast<float>(section->pageCount));
       if (pendingParagraphJump) {
@@ -3068,6 +3119,7 @@ void EpubReaderActivity::clearDeferredReposition() {
   pendingOffsetJump.reset();
   pendingParagraphJump.reset();
   pendingPercentJump = false;
+  pendingReferenceJump.reset();
 }
 
 bool EpubReaderActivity::saveProgress(int spineIndex, int currentPage, int pageCount) {
@@ -4381,8 +4433,8 @@ void EpubReaderActivity::buildMoreActions() {
   }
 #endif
   EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings(), completionKnown, completed,
-                                         isInReadFolder(bookPath));
+                                         CLIPPINGS.hasClippings(), completionKnown, completed, isInReadFolder(bookPath),
+                                         false, epub && epub->getReferencePages().pageCount() > 0);
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;
@@ -4493,7 +4545,7 @@ void EpubReaderActivity::activateMoreRow(int row) {
   // Leaf actions open their own screen / perform the action; close the overlay first.
   mappedInput.resetHomeButtonInput();
   overlay = Overlay::None;
-  if (action == MA::GO_TO_PERCENT && overlayPageStored) {
+  if ((action == MA::GO_TO_PERCENT || action == MA::GO_TO_STABLE_PAGE) && overlayPageStored) {
     // The percent dialog is a popup over the current frame: wipe the toolbar
     // chrome back to the clean page first so the dialog draws over the page,
     // not the sheet. No refresh push — the dialog's first frame carries it.

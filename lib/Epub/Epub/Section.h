@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Epub.h"
+#include "Epub/ReferencePageMap.h"
 #include "EpubBuildFailure.h"
 #include "ReaderRenderSpec.h"
 
@@ -57,11 +58,13 @@ class Section {
     // the EMA is stepped once per build advance (not per redraw) to damp that wobble.
     float smoothedEstimate = 0;
     uint32_t smoothedAtConsumed = 0;
+    std::optional<ReferencePageMap::Target> referenceTarget;
   };
   std::unique_ptr<BuildContext> build_;
   bool buildPageWriteFailed_ = false;
   EpubBuildFailure buildFailure_ = EpubBuildFailure::None;
   bool buildComplete_ = false;
+  std::optional<uint32_t> referenceTargetOffset;
   // Pages laid out by the active build (== build_->lut.size()). Distinct from pageCount,
   // which is the pages *available to read* and also counts a loaded partial file's pages.
   uint16_t builtPageCount_ = 0;
@@ -95,7 +98,11 @@ class Section {
   ~Section();
   bool loadSectionFile(const ReaderRenderSpec& spec);
   bool clearCache() const;
-  bool createSectionFile(const ReaderRenderSpec& spec, const std::function<void()>& popupFn = nullptr);
+  bool createSectionFile(const ReaderRenderSpec& spec, const std::function<void()>& popupFn = nullptr,
+                         std::optional<ReferencePageMap::Target> referenceTarget = std::nullopt);
+  std::optional<uint16_t> getReferenceTargetPage() const {
+    return referenceTargetOffset ? getPageForVisibleTextOffset(*referenceTargetOffset) : std::nullopt;
+  }
 
   // Incremental build: lay out the section a few pages at a time so a large chapter
   // can show its first page immediately and keep the UI responsive while the rest
