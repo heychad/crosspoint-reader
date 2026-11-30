@@ -22,6 +22,7 @@ enum class ReaderBarItem : uint8_t {
   TimeLeftChapter,
 #endif
   ChapterPercent,
+  StablePages,
   Count
 };
 

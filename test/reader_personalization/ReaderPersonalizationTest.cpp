@@ -789,16 +789,21 @@ TEST(CrossInkBarImport, RefusesUnsupportedOrDamagedLayoutsWithoutChanges) {
     "top":{"slots":[0,0,0,8,0,0,0],"percentageFormat":0,"progressBar":2,"thickness":1},
     "bottom":{"slots":[0,0,0,0,0,0,0],"percentageFormat":0,"progressBar":2,"thickness":1}}})"));
   ASSERT_FALSE(deserializeJson(target, R"({"readerBarsEnabled":false,"unrelated":42})"));
-  for (int unsupported : {4, 6}) {
-    source["readerStatusBars"]["top"]["slots"][0] = unsupported;
-    EXPECT_EQ(crossinkimport::stageBars(source.as<JsonVariantConst>(), target), crossinkimport::BarResult::Unsupported);
-    EXPECT_TRUE(target["readerBarsV1"].isUnbound());
-  }
-  source["readerStatusBars"]["top"]["slots"][0] = 0;
+  source["readerStatusBars"]["top"]["slots"][0] = 4;
+  EXPECT_EQ(crossinkimport::stageBars(source.as<JsonVariantConst>(), target), crossinkimport::BarResult::Unsupported);
+  EXPECT_TRUE(target["readerBarsV1"].isUnbound());
+  source["readerStatusBars"]["top"]["slots"][0] = 6;
   source["readerStatusBars"]["bottom"]["progressBar"] = 3;
   EXPECT_EQ(crossinkimport::stageBars(source.as<JsonVariantConst>(), target), crossinkimport::BarResult::Invalid);
   EXPECT_TRUE(target["readerBarsV1"].isUnbound());
   EXPECT_EQ(target["unrelated"].as<int>(), 42);
+  source["readerStatusBars"]["bottom"]["progressBar"] = 2;
+  ASSERT_EQ(crossinkimport::stageBars(source.as<JsonVariantConst>(), target), crossinkimport::BarResult::Imported);
+  ReaderBar decoded;
+  ASSERT_TRUE(readReaderBar(target["readerBarsV1"]["top"], decoded));
+  EXPECT_EQ(decoded.slots[0], ReaderBarItem::StablePages);
+  EXPECT_EQ(target["readerBarsV1"]["top"]["slots"][0].as<unsigned>(),
+            static_cast<unsigned>(ReaderBarItem::ChapterPages));
 }
 
 TEST(CrossInkBarImport, SixSlotLayoutKeepsCenterAligned) {

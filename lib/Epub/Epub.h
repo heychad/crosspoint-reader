@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Epub/BookMetadataCache.h"
+#include "Epub/ReferencePageMap.h"
 #include "Epub/css/CssParser.h"
 
 class ZipFile;
@@ -45,6 +46,7 @@ class Epub {
   std::unique_ptr<freeink::content::ContentDecryptor> decryptor;
   // User-presentable reason the encrypted-entry accessor could not be opened.
   std::string protectionError;
+  ReferencePageMap referencePages;
 
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
@@ -63,6 +65,8 @@ class Epub {
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
+  void loadReferencePages();
+  const ReferencePageMap& getReferencePages() const { return referencePages; }
   bool loadMetadata(std::string& title, std::string& author, std::string* series = nullptr,
                     std::string* genre = nullptr, std::optional<float>* seriesIndex = nullptr);
   bool loadSyncMetadata(SyncMetadata& metadata);

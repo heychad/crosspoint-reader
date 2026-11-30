@@ -13,14 +13,13 @@ inline BarResult decodeLegacyBar(JsonVariantConst source, ReaderBar& output) {
   const auto slots = source["slots"].as<JsonArrayConst>();
   if (slots.size() != 6 && slots.size() != ReaderBar::SLOT_COUNT) return BarResult::Invalid;
   static constexpr std::array<ReaderBarItem, 12> mapping = {
-      ReaderBarItem::Empty,     ReaderBarItem::Clock,        ReaderBarItem::Battery, ReaderBarItem::TimeLeftBook,
-      ReaderBarItem::Empty,     ReaderBarItem::ChapterPages, ReaderBarItem::Empty,   ReaderBarItem::BookPercent,
-      ReaderBarItem::BookTitle, ReaderBarItem::ChapterTitle, ReaderBarItem::Date,    ReaderBarItem::ChapterPercent};
+      ReaderBarItem::Empty,     ReaderBarItem::Clock,        ReaderBarItem::Battery,     ReaderBarItem::TimeLeftBook,
+      ReaderBarItem::Empty,     ReaderBarItem::ChapterPages, ReaderBarItem::StablePages, ReaderBarItem::BookPercent,
+      ReaderBarItem::BookTitle, ReaderBarItem::ChapterTitle, ReaderBarItem::Date,        ReaderBarItem::ChapterPercent};
   ReaderBar parsed;
   for (size_t i = 0; i < slots.size(); ++i) {
     if (!slots[i].is<uint8_t>() || slots[i].as<uint8_t>() >= mapping.size()) return BarResult::Invalid;
     const uint8_t item = slots[i].as<uint8_t>();
-    if (item == 6) return BarResult::Unsupported;
 #if defined(CROSSPOINT_EXPERIMENTAL_CHAPTER_TIME)
     if (item == 4) {
       const size_t position = slots.size() == 6 && i >= 2 ? i + 1 : i;
@@ -99,7 +98,6 @@ inline BarResult decodeFlatLegacyBars(JsonVariantConst source, ReaderBar& top, R
   } else if (!choice("hideClock", 2, 2, clock)) {
     return BarResult::Invalid;
   }
-  if (stable) return BarResult::Unsupported;
   uint8_t hideBattery;
   if (!choice("hideBatteryPercentage", 2, 0, hideBattery)) return BarResult::Invalid;
 #if !defined(CROSSPOINT_EXPERIMENTAL_CHAPTER_TIME)
@@ -119,6 +117,7 @@ inline BarResult decodeFlatLegacyBars(JsonVariantConst source, ReaderBar& top, R
   if (title == 0) parsedBottom.slots[ReaderBar::CENTER] = ReaderBarItem::BookTitle;
   if (title == 1) parsedBottom.slots[ReaderBar::CENTER] = ReaderBarItem::ChapterTitle;
   if (pages) parsedBottom.slots[right++] = ReaderBarItem::ChapterPages;
+  if (stable) parsedBottom.slots[right++] = ReaderBarItem::StablePages;
   if (percentage) parsedBottom.slots[right] = ReaderBarItem::BookPercent;
   parsedBottom.percentageDecimals = decimals;
   parsedBottom.progress = progress;

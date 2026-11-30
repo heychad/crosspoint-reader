@@ -31,6 +31,7 @@ constexpr StrId ITEM_LABELS[] = {
     StrId::STR_BAR_TIME_CHAPTER,
 #endif
     StrId::STR_BAR_CHAPTER_PERCENT,
+    StrId::STR_STABLE_PAGE_NUMBERS,
 };
 static_assert(std::size(ITEM_LABELS) == static_cast<size_t>(ReaderBarItem::Count));
 constexpr StrId XTC_LABELS[] = {StrId::STR_HIDE, StrId::STR_BOTTOM, StrId::STR_TOP, StrId::STR_BOTH};

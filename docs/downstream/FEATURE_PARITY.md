@@ -139,6 +139,7 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **A6 guide-dot shortcut.** Bind Guide dots to a button, Home gesture, edge swipe, or Quick Actions slot. The EPUB reader applies the change to the open book. The CrossInk importer recognizes its button and chord IDs and its global reading preference.
 - [x] **Per-book automatic page-turn interval (A7).** More → Auto-turn interval (seconds) starts the timer at 5–120 seconds per page. The picker remembers the last interval for each EPUB and defaults to 30 seconds. Opening a book leaves the timer off. The pages-per-minute presets and cycling shortcut remain available. CrossInk binary intervals import without modifying the original. On-device timing and input checks are pending.
 - [x] **Publisher page numbers (A8).** The reader draws an EPUB’s print-page labels in the left margin when enabled in Text Settings → Style. Host checks cover mid-word markers, page reflow, caches, clipping, four orientations, and per-book settings migration. Physical appearance is pending.
+- [x] **A8 stable book pages.** Choose Stable book pages in either reader bar. Optimized EPUBs show the current reference page and a fixed book total. Changing text size or margins can shift the estimate for the current page. Both CrossInk bar settings formats import this slot.
 - [ ] **Reading layout.** Verify Focus Reading and guide dots together on the X4 Pro, and check optimizer-generated stable numbers (A8) alongside publisher labels. Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [x] **E6 OpenType CFF fonts.** The personal X4 Pro profile enables CrossInk stable’s FreeType CFF driver. The host renderer opens the OpenDyslexic OTF fixture and renders visible and replacement glyphs. Hardware validation is pending.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
@@ -158,7 +159,7 @@ stage and are retained for history; their status statements are not current.
 | Group | Required behavior | Status |
 | --- | --- | --- |
 | Status bars | Separate top/bottom slots, progress bars, precision | Implemented; host/build checks passed; device testing pending |
-| Status-bar details | Time left, stable page numbers, per-format parity, tap to hide, live editor preview | Not yet ported |
+| Status-bar details | Time left, stable page numbers, per-format parity, tap to hide, live editor preview | EPUB bars display optimizer reference pages. Non-EPUB bars leave that slot blank. See the RC2 reader-bar checklist for other controls. |
 | Button controls | Independent side tap/hold bindings and side-button chord | Implemented; host/build checks passed; device testing pending |
 | Gesture controls | Left/right edge actions | Continuous brightness/warmth and release-triggered edge actions implemented; 989 host tests, static analysis and both builds passed; device checks pending |
 | Gesture controls | Pinch font resizing, two-finger rotation and four-direction actions | Implemented in gesture stage; checks/reviews complete, human/device acceptance pending |
@@ -168,7 +169,7 @@ stage and are retained for history; their status statements are not current.
 | Typography | Lexend Deca, Bitter, Inter, supplemental/music glyphs, font sizing and TTF options | CrossPoint has fonts/TTF support; semantic comparison pending |
 | Reading modes | Focus Reading, guide dots, forced paragraph indents | Focus Reading, guide-dot layout, and guide-dot shortcuts implemented. Device comparison pending. |
 | Rendering modes | CrossInk default/balanced/light/safe rendering and indexing controls | Not yet compared/ported; preserve current upstream parser improvements |
-| Pagination | Publisher page markers and optimizer-generated stable reference pages | Publisher labels built. Stable reference-page parity remains under comparison. |
+| Pagination | Publisher page markers and optimizer-generated stable reference pages | Publisher labels and stable book-page display are built. Jump to a stable page and physical validation are pending. |
 | Reader menus | Five-tab menu, previews, per-book overrides and reset to global | CrossPoint toolbar exists; CrossInk behavior not yet ported |
 | Reading progress | Current CrossPoint cache paths and safe progress writes | Protected baseline; no cache-key migration in this patch |
 | Book completion | Manual/99% completion, read-folder moves, recents handling | CrossPoint has end-of-book support; stats/folder integration not yet ported |

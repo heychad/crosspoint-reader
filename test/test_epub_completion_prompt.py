@@ -8,6 +8,8 @@ source = (root / 'src/activities/reader/EpubCompletion.cpp').read_text()
 source = source[source.index('void EpubReaderActivity::initializeCompletionPrompt()'):source.rindex('#endif')]
 shared = (root / 'src/activities/reader/ReaderCompletion.cpp').read_text()
 shared = shared[shared.index('void ReaderActivity::handleCompletionAttempt('):shared.rindex('#endif')]
+loader = (root / "lib/Epub/Epub/LoadReferencePages.cpp").read_text()
+source = loader[loader.index("void Epub::loadReferencePages"):]+source
 source += shared.replace('ReaderActivity::', 'EpubReaderActivity::')
 reader = (root / 'src/activities/reader/EpubReaderActivity.cpp').read_text()
 page_turn = reader[reader.index('bool EpubReaderActivity::pageTurn('):reader.index('bool EpubReaderActivity::skipPages(')]
@@ -24,7 +26,7 @@ code = r'''
 #include <utility>
 #include "personalization/CompletionPrompt.h"
 #include "util/ReadFolder.h"
-#include "Epub/ReferencePageMap.h"
+#include "Epub/ReferencePageParser.h"
 #define CROSSPOINT_EXPERIMENTAL_COMPLETION 1
 #define CROSSPOINT_EXPERIMENTAL_COMPLETION_PROMPT 1
 #define LOG_ERR(...) ((void)0)
@@ -55,6 +57,9 @@ struct ReaderStats {
 };
 struct Txt {static bool isTxtOrMd(const std::string& path){return path.ends_with(".txt") || path.ends_with(".md");}};
 struct Epub {
+ ReferencePageMap referencePages;
+ void loadReferencePages();
+ const ReferencePageMap& getReferencePages()const{return referencePages;}
  size_t size=100, before=50, through=100; int spine=1;
  std::string manifest,path="/book.epub";mutable int reads=0;
  const std::string& getPath()const{return path;}
@@ -92,7 +97,7 @@ public:
 };
 ''' + source + page_turn + r'''
 void queue(EpubReaderActivity& r){
- r.initializeCompletionPrompt();r.section->currentPage=0;r.observeCompletionPosition();
+ r.epub->loadReferencePages();r.initializeCompletionPrompt();r.section->currentPage=0;r.observeCompletionPosition();
  r.section->currentPage=9;assert(!r.pageTurn(true));assert(r.completionPrompt.queued());
 }
 int main(){
@@ -117,11 +122,11 @@ int main(){
  EpubReaderActivity c;queue(c);SETTINGS.moveFinishedToReadFolder=true;
 #if defined(CROSSPOINT_EXPERIMENTAL_DEFERRED_AUTOMATION)
  assert(c.showQueuedCompletionPrompt() && c.dialogs==1);
- EpubReaderActivity f;f.initializeCompletionPrompt();f.observeCompletionPosition();f.section->currentPage=9;
+ EpubReaderActivity f;f.epub->loadReferencePages();f.initializeCompletionPrompt();f.observeCompletionPosition();f.section->currentPage=9;
  assert(!f.pageTurn(true) && f.completionPrompt.queued());
 #else
  assert(!c.showQueuedCompletionPrompt() && c.dialogs==0 && !c.completionPrompt.queued());
- EpubReaderActivity f;f.initializeCompletionPrompt();f.observeCompletionPosition();f.section->currentPage=9;
+ EpubReaderActivity f;f.epub->loadReferencePages();f.initializeCompletionPrompt();f.observeCompletionPosition();f.section->currentPage=9;
  assert(f.pageTurn(true) && f.currentSpineIndex==2 && !f.completionPrompt.queued());
 #endif
  EpubReaderActivity readBook;readBook.bookPath="/READ/book.epub";queue(readBook);
@@ -130,10 +135,10 @@ int main(){
  EpubReaderActivity d;queue(d);failAllocation=true;
  assert(!d.showQueuedCompletionPrompt() && d.dialogs==0 && !held && d.readingStats.pauses==0);
  assert(d.completionPrompt.queueOnChapterExit(1,true));
- EpubReaderActivity e;e.epub->before=120;e.initializeCompletionPrompt();
+ EpubReaderActivity e;e.epub->before=120;e.epub->loadReferencePages();e.initializeCompletionPrompt();
  e.completionPrompt.observe(1,0,false);e.completionPrompt.observe(1,1,false);
  assert(!e.completionPrompt.queueOnChapterExit(1,true));
- EpubReaderActivity g;g.initializeCompletionPrompt();g.observeCompletionPosition();
+ EpubReaderActivity g;g.epub->loadReferencePages();g.initializeCompletionPrompt();g.observeCompletionPosition();
  g.completionPrompt.observe(1,1.0f,false);g.readingStats.known=false;g.section->currentPage=9;
  assert(g.pageTurn(true) && !g.completionPrompt.queued());
  for (int spine : {0,1}) {
@@ -151,18 +156,27 @@ int main(){
  }
  EpubReaderActivity h;
  h.epub->manifest=R"({"format":"x-locations","version":1,"totalLocations":1000,"totalCharacters":1000,"charactersPerReferencePage":100,"spine":[{"characterStart":0,"characterCount":995},{"characterStart":995,"characterCount":5}]})";
- h.initializeCompletionPrompt();h.completionPrompt.observe(0,0.0f,false);h.completionPrompt.observe(0,1.0f,false);
+ h.epub->loadReferencePages();h.initializeCompletionPrompt();h.completionPrompt.observe(0,0.0f,false);h.completionPrompt.observe(0,1.0f,false);
  assert(h.completionPrompt.queueOnChapterExit(0,true));
- EpubReaderActivity i;i.epub->manifest="{invalid";i.initializeCompletionPrompt();
+ uint32_t page=0,total=0;
+ for(int layoutPages : {10,24,100}){
+   const float fraction = static_cast<float>(layoutPages/2) / layoutPages;
+   assert(h.epub->getReferencePages().resolve(0,fraction,page,total) && page==5 && total==10);
+ }
+ assert(h.epub->reads==1);
+ h.epub->manifest="{invalid";
+ h.epub->loadReferencePages();
+ assert(!h.epub->getReferencePages().resolve(0,0.5f,page,total) && !page && !total);
+ EpubReaderActivity i;i.epub->manifest="{invalid";i.epub->loadReferencePages();i.initializeCompletionPrompt();
  i.completionPrompt.observe(1,0.0f,false);i.completionPrompt.observe(1,1.0f,false);
  assert(i.completionPrompt.queueOnChapterExit(1,true));
  EpubReaderActivity j;j.epub->path="/book.txt";j.epub->manifest=h.epub->manifest;
- j.initializeCompletionPrompt();j.completionPrompt.observe(1,0.0f,false);j.completionPrompt.observe(1,1.0f,false);
+ j.epub->loadReferencePages();j.initializeCompletionPrompt();j.completionPrompt.observe(1,0.0f,false);j.completionPrompt.observe(1,1.0f,false);
  assert(j.completionPrompt.queueOnChapterExit(1,true) && j.epub->reads==0);
- EpubReaderActivity k;k.epub->manifest=h.epub->manifest;failAllocation=true;k.initializeCompletionPrompt();
+ EpubReaderActivity k;k.epub->manifest=h.epub->manifest;failAllocation=true;k.epub->loadReferencePages();k.initializeCompletionPrompt();
  k.completionPrompt.observe(1,0.0f,false);k.completionPrompt.observe(1,1.0f,false);
  assert(k.completionPrompt.queueOnChapterExit(1,true) && k.epub->reads==0);
- EpubReaderActivity l;l.epub->manifest=std::string(65537,' ');l.initializeCompletionPrompt();
+ EpubReaderActivity l;l.epub->manifest=std::string(65537,' ');l.epub->loadReferencePages();l.initializeCompletionPrompt();
  l.completionPrompt.observe(1,0.0f,false);l.completionPrompt.observe(1,1.0f,false);
  assert(l.completionPrompt.queueOnChapterExit(1,true) && l.epub->reads==0);
 }

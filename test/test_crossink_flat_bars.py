@@ -121,9 +121,11 @@ int main() {
   JsonDocument source, target;
   source["stablePageNumbers"] = 1;
   target["unrelated"] = 42;
+  assert(crossinkimport::stageBars(source.as<JsonVariantConst>(), target) == R::Imported);
+  ReaderBar stable;
+  assert(readReaderBar(target["readerBarsV1"]["bottom"], stable));
+  assert(stable.slots[4] == Item::ChapterPages && stable.slots[5] == Item::StablePages && stable.slots[6] == Item::BookPercent);
   const auto before = json(target);
-  assert(crossinkimport::stageBars(source.as<JsonVariantConst>(), target) == R::Unsupported);
-  assert(json(target) == before);
   source.clear(); source["pluginsEnabled"] = 1;
   assert(crossinkimport::stageBars(source.as<JsonVariantConst>(), target) == R::Missing);
   assert(json(target) == before);

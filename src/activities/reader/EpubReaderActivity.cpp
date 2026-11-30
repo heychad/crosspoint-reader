@@ -510,6 +510,7 @@ bool EpubReaderActivity::loadBook() {
     std::optional<GfxRenderer::FrameBufferLoan> loan;
     if (uncached) loan.emplace(renderer);
     loaded = loadedEpub->load(true, SETTINGS.embeddedStyle == 0);
+    if (loaded) loadedEpub->loadReferencePages();
   }
   if (!loaded) {
     // Surfaced by handleLoadFailure() as a dialog; loadedEpub dies with this
@@ -3596,14 +3597,20 @@ void EpubReaderActivity::renderStatusBar() {
                    sizeof(chapterTime));
     }
 #endif
+    uint32_t stablePage = 0, stablePages = 0;
+    if (epub && section && section->currentPage >= 0 && pageCount > 0 &&
+        (SETTINGS.readerTopBar.contains(ReaderBarItem::StablePages) ||
+         SETTINGS.readerBottomBar.contains(ReaderBarItem::StablePages))) {
+      epub->getReferencePages().resolve(currentSpineIndex, section->currentPage / pageCount, stablePage, stablePages);
+    }
     readerbars::draw(renderer, SETTINGS.readerTopBar, ReaderBarPosition::Top, bookProgress, currentPage, pageCount,
                      section ? section->isBuilding() : false, bookTitle, chapterTitle, false,
                      transientBar == ReaderBarPosition::Top ? overrideTitle : nullptr, bookTime, sectionTime,
-                     chapterTime);
+                     chapterTime, stablePage, stablePages);
     readerbars::draw(renderer, SETTINGS.readerBottomBar, ReaderBarPosition::Bottom, bookProgress, currentPage,
                      pageCount, section ? section->isBuilding() : false, bookTitle, chapterTitle, currentPageBookmarked,
                      transientBar == ReaderBarPosition::Bottom ? overrideTitle : nullptr, bookTime, sectionTime,
-                     chapterTime);
+                     chapterTime, stablePage, stablePages);
     return;
   }
 

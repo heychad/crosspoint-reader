@@ -15,8 +15,13 @@ inline void writeReaderBar(JsonObject target, const ReaderBar& bar) {
   auto slots = target["slots"].to<JsonArray>();
   uint8_t percentageMask = 0;
   uint8_t chapterMask = 0;
+  uint8_t stableMask = 0;
   for (unsigned i = 0; i < bar.slots.size(); ++i) {
     auto item = bar.slots[i];
+    if (item == ReaderBarItem::StablePages) {
+      stableMask |= static_cast<uint8_t>(1U << i);
+      item = ReaderBarItem::ChapterPages;
+    }
     if (item == ReaderBarItem::ChapterPercent) {
       percentageMask |= static_cast<uint8_t>(1U << i);
       item = ReaderBarItem::BookPercent;
@@ -29,6 +34,10 @@ inline void writeReaderBar(JsonObject target, const ReaderBar& bar) {
 #endif
     slots.add(static_cast<uint8_t>(item));
   }
+  if (stableMask)
+    target["stablePageSlots"] = stableMask;
+  else
+    target.remove("stablePageSlots");
   if (percentageMask)
     target["chapterPercentSlots"] = percentageMask;
   else
@@ -56,27 +65,20 @@ inline bool readReaderBar(JsonVariantConst source, ReaderBar& bar) {
       return false;
     parsed.slots[i] = static_cast<ReaderBarItem>(slots[i].as<unsigned>());
   }
-  const auto percentageExtension = source["chapterPercentSlots"];
-  if (percentageExtension.is<unsigned>()) {
-    const auto mask = percentageExtension.as<unsigned>();
-    bool validMask = mask < (1U << ReaderBar::SLOT_COUNT);
-    for (unsigned i = 0; validMask && i < ReaderBar::SLOT_COUNT; ++i)
-      if ((mask & (1U << i)) && parsed.slots[i] != ReaderBarItem::BookPercent) validMask = false;
-    if (validMask)
-      for (unsigned i = 0; i < ReaderBar::SLOT_COUNT; ++i)
-        if (mask & (1U << i)) parsed.slots[i] = ReaderBarItem::ChapterPercent;
-  }
+  const auto restoreSlots = [&](const char* key, ReaderBarItem base, ReaderBarItem extended) {
+    const auto value = source[key];
+    if (!value.is<unsigned>()) return;
+    const auto mask = value.as<unsigned>();
+    if (mask >= (1U << ReaderBar::SLOT_COUNT)) return;
+    for (unsigned i = 0; i < ReaderBar::SLOT_COUNT; ++i)
+      if ((mask & (1U << i)) && parsed.slots[i] != base) return;
+    for (unsigned i = 0; i < ReaderBar::SLOT_COUNT; ++i)
+      if (mask & (1U << i)) parsed.slots[i] = extended;
+  };
+  restoreSlots("stablePageSlots", ReaderBarItem::ChapterPages, ReaderBarItem::StablePages);
+  restoreSlots("chapterPercentSlots", ReaderBarItem::BookPercent, ReaderBarItem::ChapterPercent);
 #if defined(CROSSPOINT_EXPERIMENTAL_CHAPTER_TIME)
-  const auto extension = source["chapterTimeSlots"];
-  if (extension.is<unsigned>()) {
-    const auto mask = extension.as<unsigned>();
-    bool validMask = mask < (1U << ReaderBar::SLOT_COUNT);
-    for (unsigned i = 0; validMask && i < ReaderBar::SLOT_COUNT; ++i)
-      if ((mask & (1U << i)) && parsed.slots[i] != ReaderBarItem::TimeLeftSection) validMask = false;
-    if (validMask)
-      for (unsigned i = 0; i < ReaderBar::SLOT_COUNT; ++i)
-        if (mask & (1U << i)) parsed.slots[i] = ReaderBarItem::TimeLeftChapter;
-  }
+  restoreSlots("chapterTimeSlots", ReaderBarItem::TimeLeftSection, ReaderBarItem::TimeLeftChapter);
 #endif
   for (auto key : {"progress", "thickness", "decimals"}) {
     if (!source[key].is<unsigned>() || source[key].as<unsigned>() >= 3) return false;

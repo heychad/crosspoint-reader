@@ -84,6 +84,14 @@ int main() {
   assert(screen.text.size()==2 && screen.text[0].x==8);
   assert(screen.text[0].y>=0 && screen.text[0].y+screen.text[0].height<=9+24);
 
+  ReaderBar stable; stable.slots[3]=ReaderBarItem::StablePages;
+  screen.textValues.clear();
+  readerbars::draw(screen,stable,ReaderBarPosition::Top,41,1,12,false,"","",false,nullptr,nullptr,nullptr,nullptr,37,200);
+  assert(screen.textValues.size()==1 && screen.textValues[0]=="37/200");
+  screen.textValues.clear();
+  readerbars::draw(screen,stable,ReaderBarPosition::Top,41,1,12,false,"","",false);
+  assert(screen.textValues.empty());
+
   // The duration slot renders its value; an unavailable estimate uses a dash.
   ReaderBar times; times.slots[0]=ReaderBarItem::TimeLeftBook;
   screen.textValues.clear();

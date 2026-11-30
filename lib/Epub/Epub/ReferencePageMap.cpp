@@ -1,11 +1,11 @@
-#include "ReferencePageMap.h"
-
 #include <Memory.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string_view>
+
+#include "ReferencePageParser.h"
 
 void ReferencePageMap::clear() {
   ranges.reset();

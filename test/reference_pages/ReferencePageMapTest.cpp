@@ -5,7 +5,7 @@
 #include <limits>
 #include <string>
 
-#include "Epub/ReferencePageMap.h"
+#include "Epub/ReferencePageParser.h"
 
 namespace {
 std::string document(const std::string& spine, const std::string& extra = "") {

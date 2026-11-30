@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BookTracking.h>
-#include <Epub/ReferencePageMap.h>
+#include <Epub/ReferencePageParser.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <ReadingStatsUtils.h>
@@ -61,6 +61,9 @@ struct ActivityResult {
   bool isCancelled = false;
 };
 struct Metadata {
+  ReferencePageMap referencePages;
+  void loadReferencePages();
+  const ReferencePageMap& getReferencePages() const { return referencePages; }
   std::string path, manifest;
   const std::string& getPath() const { return path; }
   size_t getBookSize() const { return 1000; }
@@ -193,6 +196,7 @@ void exercise(Device& disk, bool exfat, bool removeRecents, Choice choice, Track
             R"({"format":"x-locations","version":1,"totalLocations":1000,"totalCharacters":1000,"charactersPerReferencePage":100,"spine":[{"characterStart":0,"characterCount":995},{"characterStart":995,"characterCount":5}]})";
         reader.currentSpineIndex = 0;
       }
+      reader.epub->loadReferencePages();
       reader.initializeCompletionPrompt();
       reader.observeCompletionPosition();
       livecompletiontest::clockAt(65);

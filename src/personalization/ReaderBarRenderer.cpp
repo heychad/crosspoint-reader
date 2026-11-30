@@ -74,7 +74,7 @@ int readerbars::height(const GfxRenderer& renderer, const ReaderBar& bar, bool f
 void readerbars::draw(GfxRenderer& renderer, const ReaderBar& bar, ReaderBarPosition position, float bookPercent,
                       int page, int pages, bool estimated, const char* bookTitle, const char* chapterTitle,
                       bool bookmarked, const char* overrideTitle, const char* bookTime, const char* sectionTime,
-                      const char* chapterTime) {
+                      const char* chapterTime, uint32_t stablePage, uint32_t stablePages) {
 #if !defined(CROSSPOINT_EXPERIMENTAL_CHAPTER_TIME)
   (void)chapterTime;
 #endif
@@ -122,6 +122,11 @@ void readerbars::draw(GfxRenderer& renderer, const ReaderBar& bar, ReaderBarPosi
         break;
       case ReaderBarItem::ChapterPages:
         snprintf(buf.data(), buf.size(), "%s%d/%d", estimated ? "~" : "", page, pages);
+        break;
+      case ReaderBarItem::StablePages:
+        if (stablePage && stablePages)
+          snprintf(buf.data(), buf.size(), "%lu/%lu", static_cast<unsigned long>(stablePage),
+                   static_cast<unsigned long>(stablePages));
         break;
       case ReaderBarItem::BookPercent:
         snprintf(buf.data(), buf.size(), "%.*f%%", bar.percentageDecimals, std::clamp(bookPercent, 0.0f, 100.0f));

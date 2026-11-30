@@ -356,6 +356,8 @@ inline unsigned long millis() { static unsigned long now = 0; return ++now; }
                 'ReaderStats::CompletionResult ReaderActivity::setBookCompleted(',
                 'ReaderStats::CompletionResult ReaderActivity::recoverBookCompletion(',
                 'void ReaderActivity::handleCompletionAttempt(')]
+            loader = (ROOT / 'lib/Epub/Epub/LoadReferencePages.cpp').read_text()
+            methods.append(method(loader, 'void Epub::loadReferencePages(').replace('Epub::', 'Metadata::'))
             methods += [method(prompt, 'void EpubReaderActivity::initializeCompletionPrompt('),
                         method(prompt, 'void EpubReaderActivity::observeCompletionPosition('),
                         method(prompt, 'bool EpubReaderActivity::showQueuedCompletionPrompt('),

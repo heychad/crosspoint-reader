@@ -1,11 +1,9 @@
 #include "EpubReaderActivity.h"
 
 #if defined(CROSSPOINT_EXPERIMENTAL_COMPLETION) && defined(CROSSPOINT_EXPERIMENTAL_COMPLETION_PROMPT)
-#include <Epub/ReferencePageMap.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <Txt.h>
 
 #include <algorithm>
 
@@ -16,18 +14,9 @@
 void EpubReaderActivity::initializeCompletionPrompt() {
   completionPrompt.configure(-1, 1.0f);
   if (!epub) return;
-  constexpr char manifest[] = "META-INF/x-locations.json";
-  size_t manifestSize = 0;
-  if (!Txt::isTxtOrMd(epub->getPath()) && epub->getItemSize(manifest, &manifestSize) && manifestSize > 0 &&
-      manifestSize <= ReferencePageMap::MAX_MANIFEST_BYTES) {
-    ReferencePageMap map;
-    auto parser = makeUniqueNoThrow<ReferencePageParser>(map, epub->getSpineItemsCount());
-    if (parser && parser->ready() && epub->readItemContentsToStream(manifest, *parser, 512) && parser->finish()) {
-      if (const auto position = map.targetPercent(99)) {
-        completionPrompt.configure(position->spineIndex, position->fraction);
-        return;
-      }
-    }
+  if (const auto position = epub->getReferencePages().targetPercent(99)) {
+    completionPrompt.configure(position->spineIndex, position->fraction);
+    return;
   }
   const size_t total = epub->getBookSize();
   if (!total) return;
