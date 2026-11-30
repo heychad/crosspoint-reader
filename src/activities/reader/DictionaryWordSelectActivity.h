@@ -4,6 +4,7 @@
 #include <I18n.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "activities/Activity.h"
@@ -17,13 +18,15 @@ class DictionaryWordSelectActivity final : public Activity {
  public:
   explicit DictionaryWordSelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                         std::unique_ptr<Page> page, int marginLeft, int marginTop,
-                                        std::string lookupText, std::string cachePath)
+                                        std::string lookupText, std::string cachePath,
+                                        std::optional<std::string> replaySource = std::nullopt)
       : Activity("DictionaryWordSelect", renderer, mappedInput),
         page(std::move(page)),
         marginLeft(marginLeft),
         marginTop(marginTop),
         lookupText(std::move(lookupText)),
-        cachePath(std::move(cachePath)) {}
+        cachePath(std::move(cachePath)),
+        replaySource(std::move(replaySource)) {}
 
   void onEnter() override;
   void loop() override;
@@ -41,6 +44,7 @@ class DictionaryWordSelectActivity final : public Activity {
 
   std::string lookupText;
   std::string cachePath;
+  std::optional<std::string> replaySource;
   bool lookupPending = false;
   Dictionary dict;
   bool dictOpenAttempted = false;

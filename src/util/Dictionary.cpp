@@ -253,6 +253,10 @@ bool Dictionary::open(const char* folderName) {
   return openResolved(std::move(resolved));
 }
 
+bool Dictionary::openRecordedSource(const std::string& source) {
+  return DictionaryRegistry::isInstalledSource(source) && openResolved(source);
+}
+
 bool Dictionary::openResolved(std::string resolved) {
   basePath.clear();
   if (!Storage.exists((resolved + ".idx").c_str())) {

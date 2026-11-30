@@ -9,6 +9,7 @@
 #include "CrossPointSettings.h"
 #include "DictionaryDefinitionActivity.h"
 #include "components/UITheme.h"
+#include "util/DictionaryRegistry.h"
 
 namespace {
 
@@ -35,7 +36,8 @@ void DictionaryWordSelectActivity::performLookup() {
   }
   if (!dictOpenAttempted) {
     dictOpenAttempted = true;
-    dictOpenOk = dict.open(SETTINGS.dictionaryName);
+    dictOpenOk = replaySource && !replaySource->empty() ? dict.openRecordedSource(*replaySource)
+                                                        : dict.open(SETTINGS.dictionaryName);
     // needsIndex() opens and validates the .qidx sidecar, so ask it once per
     // open rather than once per word: the answer only changes when we build
     // the sidecar ourselves, which is handled below.
@@ -58,9 +60,14 @@ void DictionaryWordSelectActivity::performLookup() {
   std::string headword;
   Dictionary::LookupResult result = Dictionary::LookupResult::NotFound;
   std::string primary = dict.sourcePath();
-  const bool found = ok && dict.lookupFrom(primary, lookupText.c_str(), definition, headword, result, true);
+  const bool found = ok && dict.lookupFrom(primary, lookupText.c_str(), definition, headword, result,
+                                           !replaySource || replaySource->empty());
 
   if (found) {
+    if (replaySource && !replaySource->empty()) {
+      std::string preferred;
+      if (DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, preferred)) primary = std::move(preferred);
+    }
     {
       RenderLock lock;
       popup = Popup::None;
@@ -68,7 +75,8 @@ void DictionaryWordSelectActivity::performLookup() {
     }
     auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(headword),
                                                                     std::move(definition), dict.definitionsAreHtml());
-    if (!activity || !activity->enableLookup(dict, std::move(lookupText), std::move(primary), std::move(cachePath))) {
+    if (!activity ||
+        !activity->enableLookup(dict, std::move(lookupText), std::move(primary), std::move(cachePath), !replaySource)) {
       LOG_ERR("DICT", "OOM: definition activity");
       popup = Popup::Error;
       popupMsg = StrId::STR_DICT_LOW_MEMORY;
@@ -98,7 +106,8 @@ void DictionaryWordSelectActivity::performLookup() {
         break;
       case Dictionary::IndexResult::Ok:
       default:
-        popupMsg = StrId::STR_DICT_ERROR;  // dict.open() failed, not the index
+        popupMsg =
+            replaySource && !replaySource->empty() ? StrId::STR_LOOKUP_SOURCE_UNAVAILABLE : StrId::STR_DICT_ERROR;
         break;
     }
   } else {
@@ -116,7 +125,7 @@ void DictionaryWordSelectActivity::performLookup() {
         popupMsg = StrId::STR_DICT_READ_FAILED;
         break;
       case Dictionary::LookupResult::NotFound:
-        if (!lookuphistory::append(cachePath, lookupText, lookuphistory::Status::NotFound, {}))
+        if (!replaySource && !lookuphistory::append(cachePath, lookupText, lookuphistory::Status::NotFound, {}))
           LOG_ERR("LH", "Could not record dictionary miss");
         [[fallthrough]];
       default:

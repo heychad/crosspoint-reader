@@ -134,6 +134,24 @@ bool resolveBasePath(const char* folderName, std::string& basePathOut) {
   return false;
 }
 
+bool isInstalledSource(const std::string& source) {
+  // History is editable on the card. Resolve the installed stem before allowing index creation.
+  if (source.size() >= 160 || source.find('\\') != std::string::npos) return false;
+  for (const char* root : DICT_ROOTS) {
+    const size_t start = strlen(root) + 1;
+    if (source.compare(0, start - 1, root) != 0 || source.size() <= start || source[start - 1] != '/') continue;
+    const auto slash = source.find('/', start);
+    if (source[start] == '.' || slash == std::string::npos || slash == start ||
+        source.find('/', slash + 1) != std::string::npos)
+      return false;
+    std::string stem;
+    bool error = false;
+    return findStem(source.substr(0, slash).c_str(), stem, error) &&
+           source.compare(slash + 1, std::string::npos, stem) == 0;
+  }
+  return false;
+}
+
 ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, void*), void* context) {
   struct Folder {
     char name[128]{};

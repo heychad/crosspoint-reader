@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-constexpr int O_WRITE = 1, O_CREAT = 2, O_TRUNC = 4, O_RDWR = 8;
+constexpr int O_WRITE = 1, O_CREAT = 2, O_TRUNC = 4, O_RDWR = 8, O_EXCL = 16;
 namespace fs = std::filesystem;
 
 class HalFile {
@@ -80,10 +80,23 @@ struct HalStorage {
   HalFile open(const char* path, int flags = 0) { return {fs::path(path).relative_path(), flags ? "wb" : "rb"}; }
   HalFile openChecked(const char* path, int flags = 0) {
     if (!flags) return open(path);
+    if (flags == (O_RDWR | O_CREAT | O_EXCL))
+      return exists(path) ? HalFile{} : HalFile(fs::path(path).relative_path(), "w+b");
     if (flags != (O_RDWR | O_CREAT)) return {};
     return {fs::path(path).relative_path(), exists(path) ? "r+b" : "w+b"};
   }
+  bool distinctClippingChains(const char* a, const char* b) {
+    const auto left = fs::path(a).relative_path(), right = fs::path(b).relative_path();
+    return fs::is_regular_file(left) && fs::is_regular_file(right) && !fs::equivalent(left, right);
+  }
+  static inline int failRenameAfter = -1;
+  bool withStorageLock(bool (*fn)(void*), void* ctx) { return fn(ctx); }
   bool rename(const char* from, const char* to) {
+    if (failRenameAfter == 0) {
+      failRenameAfter = -1;
+      return false;
+    }
+    if (failRenameAfter > 0) --failRenameAfter;
     std::error_code error;
     fs::rename(fs::path(from).relative_path(), fs::path(to).relative_path(), error);
     return !error;

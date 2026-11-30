@@ -20,7 +20,8 @@ selected first-release scope, not every option in the upstream font engine.
 | Stable/publisher page navigation | Later: A8. |
 | Automatic page-turn additions | Later: A7; existing fork controls remain available. |
 | Focus/guide-dot additions | Later: A6; existing Focus control remains available. |
-| Lookup history and independent dictionary font controls | Later: F1 and F3. |
+| Lookup history | Built in the personal X4 Pro profile under More. Reopens current and older CrossInk entries and supports confirmed deletion. Device check pending. |
+| Independent dictionary font controls | F3 is pending. |
 | Publisher-font and full TTF-engine controls | Later: E6. |
 | Nearby position/book transfer | Skipped: D5. |
 

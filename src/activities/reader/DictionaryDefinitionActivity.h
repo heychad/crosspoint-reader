@@ -26,7 +26,8 @@ class DictionaryDefinitionActivity final : public Activity {
         content{.headword = std::move(headword), .text = std::move(definition)},
         htmlDefinition(htmlDefinition) {}
 
-  bool enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath, std::string&& cachePath);
+  bool enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath, std::string&& cachePath,
+                    bool recordInitial);
 
   void onEnter() override;
   void onExit() override;
@@ -87,6 +88,7 @@ class DictionaryDefinitionActivity final : public Activity {
     Dictionary& dictionary;  // Owned by the retained DictionaryWordSelectActivity parent.
     std::array<HistoryEntry, 16> history;
     size_t depth = 0;
+    bool recordInitial = true;
     std::string cachePath;
     std::string primaryPath;
     std::string source;

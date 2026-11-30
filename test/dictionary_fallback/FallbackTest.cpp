@@ -114,4 +114,55 @@ int main() {
   fs::remove("books/two/dictionary_history.txt.bak");
   assert(lookuphistory::append("/books/two", "bird", Status::Direct, primary));
   assert(contents() == "lost|X\n");
+  lookuphistory::Recent recent;
+  const std::string legacy = "/books/legacy";
+  fs::create_directories("books/legacy");
+  const fs::path oldFile = "books/legacy/dictionary_history.txt.bak";
+  std::ofstream(oldFile) << "bare legacy word\r\nold|with|pipe|T\r\n";
+  std::ofstream(file, std::ios::trunc) << "same|D\t" << primary << "\nsame|Y\t" << secondary << "\r\nmiss|X\npartial";
+  assert(lookuphistory::load(cache, legacy, recent) && recent.count == 5);
+  assert(std::string(recent.rows[0].label) == "miss" && recent.rows[0].status == Status::NotFound);
+  assert(!recent.rows[2].legacy && recent.rows[3].legacy && recent.rows[3].status == Status::Stem);
+  std::string word, recorded;
+  assert(lookuphistory::readEntry(cache, recent.rows[1], word, recorded) && word == "same" && recorded == secondary);
+  assert(lookuphistory::readEntry(legacy, recent.rows[3], word, recorded) && word == "old|with|pipe" &&
+         recorded.empty());
+  const auto before = contents();
+  for (int failure : {0, 1}) {
+    HalStorage::failRenameAfter = failure;
+    assert(!lookuphistory::removeEntry(cache, recent.rows[1]));
+    assert(contents() == before);
+  }
+  HalFile::failWriteAfter = 0;
+  assert(!lookuphistory::removeEntry(cache, recent.rows[1]) && contents() == before);
+  HalFile::failWriteAfter = -1;
+  assert(lookuphistory::removeEntry(cache, recent.rows[1]));
+  assert(contents() == "same|D\t" + primary + "\nmiss|X\npartial");
+  assert(!lookuphistory::removeEntry(cache, recent.rows[2]));  // stale row
+  assert(lookuphistory::removeEntry(legacy, recent.rows[4]));  // backup-only older cache
+  assert(lookuphistory::load(cache, legacy, recent) && recent.count == 3);
+  assert(std::string(recent.rows[2].label) == "old|with|pipe");
+  assert(lookuphistory::load(cache, cache, recent) && recent.count == 2);
+  assert(dictionary.openRecordedSource("/dictionaries/Alpha/words"));
+  assert(!dictionary.openRecordedSource("/dictionaries/../Alpha/words"));
+  assert(!dictionary.openRecordedSource("/dictionaries/Alpha/../../books/one"));
+  assert(!dictionary.openRecordedSource("/books/one/dictionary_history"));
+  assert(!dictionary.openRecordedSource("/dictionaries/Alpha/absent"));
+  fs::create_hard_link(file, file.string() + ".tmp");
+  assert(!lookuphistory::removeEntry(cache, recent.rows[0]));
+  assert(contents() == "same|D\t" + primary + "\nmiss|X\npartial");
+  fs::remove(file.string() + ".tmp");
+  std::ofstream longHistory(file, std::ios::trunc);
+  for (int i = 0; i < 300; ++i) longHistory << "entry" << i << "|D\n";
+  const auto longWord = std::string(77, 'a') + "日本語" + std::string(230, 'e');
+  longHistory << longWord << "|Y\t" << secondary << "\n" << std::string(350, 'x');
+  longHistory.close();
+  assert(lookuphistory::load(cache, legacy, recent) && recent.count == 50);
+  assert(std::string(recent.rows[0].label) == std::string(77, 'a'));
+  assert(lookuphistory::readEntry(cache, recent.rows[0], word, recorded) && word == longWord && recorded == secondary);
+  assert(std::string(recent.rows[49].label) == "entry251");
+  HalFile::faultRead = true;
+  assert(!lookuphistory::load(cache, legacy, recent) && recent.count == 0);
+  HalFile::faultRead = false;
+  assert(lookuphistory::load("/absent", "", recent) && recent.count == 0);
 }

@@ -46,6 +46,7 @@
 #include "EpubRenderTiming.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
+#include "LookupHistoryActivity.h"
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
@@ -1885,6 +1886,18 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
         }
         openReaderMenu();
       });
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::LOOKUP_HISTORY: {
+      if (!epub) break;
+      auto history =
+          makeUniqueNoThrow<LookupHistoryActivity>(renderer, mappedInput, epub->getCachePath(), epub->getPath());
+      if (history)
+        startActivityForResult(std::move(history), {});
+      else {
+        LOG_ERR("LH", "Cannot allocate history activity");
+        openReaderMenu();
+      }
       break;
     }
     case EpubReaderMenuActivity::MenuAction::BOOK_DICTIONARY:

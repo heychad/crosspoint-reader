@@ -98,6 +98,7 @@ class Dictionary {
   // Resolve the dictionary folder and validate its files. Rejects
   // dictionaries with 64-bit index offsets (idxoffsetbits=64 in .ifo).
   bool open(const char* folderName);
+  bool openRecordedSource(const std::string& source);
   const std::string& sourcePath() const { return basePath; }
   bool isOpen() const { return !basePath.empty(); }
 

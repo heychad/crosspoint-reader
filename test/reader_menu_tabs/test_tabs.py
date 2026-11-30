@@ -139,6 +139,7 @@ int main(){
  m.onTabAction(-1);m.onTabAction(5);assert(m.tab==T::Layout);
  m.onTabAction(0);m.stepTab(-1);assert(m.tab==T::Settings);m.stepTab(1);assert(m.tab==T::Font);
  m.mappedInput.confirm=false;m.mappedInput.back=true;assert(m.handleButtons() && m.cancelled);
+ assert(M::tabForAction(A::LOOKUP_HISTORY)==T::More);
  M flat;flat.tabbed=false;M::buildMenuItems(flat.menuItems,true,true,true);flat.rebuildVisibleItems();
  assert(flat.visibleCount==static_cast<int>(flat.menuItems.size()));
  for(int i=0;i<flat.visibleCount;++i){assert(flat.visibleIndexes[i]==i && flat.menuRowItems[i].actionValue==i);assert(textControl(flat.visibleAction(i))==nullptr);}

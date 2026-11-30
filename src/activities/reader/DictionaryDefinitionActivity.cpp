@@ -125,10 +125,11 @@ struct DictionaryDefinitionActivity::PlainSelectionLine {
 
 // cppcheck-suppress constParameterReference // the lookup state holds the dictionary by non-const reference
 bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath,
-                                                std::string&& cachePath) {
+                                                std::string&& cachePath, bool recordInitial) {
   lookup = makeUniqueNoThrow<LookupState>(dictionary);
   if (!lookup) LOG_ERR("DICT", "OOM: lookup history (%u bytes)", static_cast<unsigned>(sizeof(LookupState)));
   if (lookup) {
+    lookup->recordInitial = recordInitial;
     lookup->cachePath = std::move(cachePath);
     lookup->query = std::move(query);
     lookup->primaryPath = std::move(primaryPath);
@@ -143,8 +144,9 @@ void DictionaryDefinitionActivity::onEnter() {
   if (initialLayoutFailed) {
     content.lines.clear();
     showMessage(StrId::STR_DICT_LOW_MEMORY);
-  } else if (lookup && !lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(),
-                                              lookup->source)) {
+  } else if (lookup && lookup->recordInitial &&
+             !lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(),
+                                    lookup->source)) {
     LOG_ERR("LH", "Could not record dictionary lookup");
   }
   requestUpdate();

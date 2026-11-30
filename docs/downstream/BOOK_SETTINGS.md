@@ -382,6 +382,20 @@ the history is best effort. If the SD write fails, the definition stays
 available. The next append discards any unfinished tail after the last line
 ending. Cache cleanup keeps the history and its recovery files.
 
-The on-device list, replay, and individual deletion are pending. The host
-tests exercise two book directories, source and status recording, interrupted
-writes, and Back navigation. Physical write latency is unmeasured.
+Open **More → Lookup History** in the EPUB menu. It shows up to 50 words, newest
+first, with older CrossInk records after the current book’s records. The symbols
+show an exact match (√), stem or alternate form (~), suggestion (?), or miss (×).
+Tap a word to reopen its definition. A saved source identifies one installed
+dictionary. If that dictionary is missing, the reader says so. Earlier records
+without a source use the book’s selected dictionary and normal fallback.
+
+Hold a row, or hold and release Confirm, to delete that occurrence. Cancel keeps
+the entry. The replacement preserves the other records, including duplicates
+and any incomplete tail. A changed file must be reloaded before deletion.
+If old transaction files have overlapping or unverifiable FAT chains, cleanup
+stops and leaves them in place.
+
+The history screen retains 50 short labels and file offsets. It reads the full
+word and source on selection. Host tests cover the newest-50 limit, UTF-8,
+old cache files, duplicate removal, missing sources, failed writes and renames,
+and Back navigation. Touch handling and SD latency still need a device check.
