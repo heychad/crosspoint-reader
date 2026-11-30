@@ -15,6 +15,7 @@ def method(source, signature):
 assert 'cacheLoaded && !section->isPartial() && !pendingReferenceJump' in reader
 assert 'section->createSectionFile(renderSpec, popupFn, pendingReferenceJump)' in reader
 assert 'MA::GO_TO_PERCENT || action == MA::GO_TO_STABLE_PAGE' in reader
+scrub = reader.split("case ReaderToolbarUi::Event::Scrub:", 1)[1].split("return;", 1)[0].strip()
 code=r'''
 #include <cassert>
 #include <cstdint>
@@ -154,6 +155,13 @@ int main(){
  percentKey(0);percentKey(1);percentKey(0);percentKey(0);percentKey(-2);percentKey(0);percentKey(1);
  assert(displayed()=="100.0%");percentKey(0);assert(displayed()=="100.00%");
  percent.percent.set(3925);percent.adjustPercent(-1);assert(displayed()=="38.25%");
+ // Execute the toolbar event against the same percent resolver used by the keypad.
+ EpubReaderActivity slider;
+ auto scrubTo=[&](int permille){struct {int permille;} routed{permille};slider.''' + scrub + r'''};
+ slider.epub->totals={10000};scrubTo(500);
+ assert(slider.currentSpineIndex==0 && slider.pendingSpineProgress==0.5f);
+ slider.epub->totals={1000,10000};scrubTo(500);
+ assert(slider.currentSpineIndex==1 && std::abs(slider.pendingSpineProgress-4000.f/9000)<0.000001f);
  EpubReaderActivity jumping;
  jumping.jumpToPercent(3925);
  assert(jumping.currentSpineIndex==1 && std::abs(jumping.pendingSpineProgress-25.f/1100)<0.000001f);

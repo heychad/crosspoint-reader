@@ -72,7 +72,7 @@ Use **Back** while the reader indexes a dictionary or searches other installed d
 1. **Direct match** — the word or phrase is searched as-is (case-insensitive) in the dictionary index. Leading and trailing punctuation and whitespace are stripped automatically. Multi-word phrases match dictionary entries containing spaces (such as idioms, phrasal verbs, or compound terms). An index may list the same headword more than once (one entry per part of speech, for example); every entry it lists is shown, each labelled with its headword.
 2. **Synonyms** — on a miss, if the dictionary ships a `.syn` file, alternate spellings and irregular forms recorded there are resolved to their headword (e.g. `oxen` → `ox`, `colour` → `color`). All the headwords a synonym points at are shown. This step is skipped if the `.sidx` sidecar could not be built (e.g. transient low memory during indexing); the dictionary otherwise stays usable, and the build is retried the next time it is opened.
 3. **Stemming** — still no match: common English word forms are retried automatically: possessives and plurals (`dogs` → `dog`, `stories` → `story`) and verb endings (`walked` → `walk`, `running` → `run`, `making` → `make`).
-4. **Not found** — a short popup appears. Touchscreen devices return to reading; buttons-only devices return to word selection.
+4. The X4 Pro tries the other installed dictionaries when the preferred dictionary has no match. If none has the entry, **Did you mean?** can offer up to six nearby headwords from the preferred dictionary. A miss with no suggestions shows a short message.
 
 ## The Definition Screen
 
@@ -84,7 +84,7 @@ A readable `.ifo` file with a missing or empty `sametypesequence` enables the ty
 
 Inline entries with only empty or binary fields are skipped. If all matching entries are empty, the lookup reports no match.
 
-Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.g. `ˈ ː ɹ ɪ ʊ`…) as pronunciation guide, which built-in reader fonts do not include, so they are shown as `�`. To see them, install an [SD card font](./sd-card-fonts.md) that covers IPA and select it as the reading font.
+Definitions follow your reading font by default. On the X4 Pro, open **Settings → Reader → Dictionary font** to choose an SD font for definitions, or change it for one book in the reader menu’s **Settings** tab. For pronunciation symbols such as `ɹ` and `ʊ`, choose a font that includes IPA. [SD card fonts](./sd-card-fonts.md)
 
 - **Left/Right** or side **Up/Down** — previous / next page
 - **Confirm** — select words or a phrase inside the definition, then choose **Look Up**
@@ -96,7 +96,7 @@ Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.
 
 During definition word selection, press **Back** to cancel selection first, then hold **Back** or long-press the header Back arrow to leave the lookup chain.
 
-Nested lookups use the same dictionary. Both formatted and plain-text definitions support selection.
+Nested lookups can find a word in another installed dictionary. The definition header identifies the source. Both formatted and plain-text definitions support selection.
 Returning to a previous definition restores its page and remembers its selection for the next press of **Confirm**.
 
 The reader keeps up to 16 previous definitions. At this limit, another lookup shows a brief message and leaves the current definition open.

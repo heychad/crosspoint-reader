@@ -14,12 +14,25 @@ end = source.index("  } else {\n    if (needsAnyGrayscale)", start)
 tiled_body = source[start:end] + "  }\n"
 store_failure = source[source.index("      if (!renderer.storeBwBuffer())", end):source.index("      const auto tBwStore", end)]
 
+gfx_source = (root / "lib/GfxRenderer/GfxRenderer.cpp").read_text()
+def method_body(signature):
+    start = gfx_source.index("{", gfx_source.index(signature))
+    depth = 1
+    for end in range(start + 1, len(gfx_source)):
+        depth += (gfx_source[end] == "{") - (gfx_source[end] == "}")
+        if not depth:
+            return gfx_source[start:end + 1]
+    raise ValueError(signature)
+prepare = method_body("void GfxRenderer::prepareGrayscalePlane")
+copy_bw = method_body("bool GfxRenderer::copyStoredBwToFrame")
 fixtures = r"""
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <cstring>
+struct { unsigned ruledLines=0; } SETTINGS;
 
 #define LOG_DBG(origin, format, ...) ((void)0)
 #define LOG_ERR(origin, format, ...) ((void)0)
@@ -99,11 +112,22 @@ struct GfxRenderer {
     assert(target && color == (absolute ? 0xff : 0));
     std::fill_n(target, rows * WIDTH_BYTES, color);
   }
+  uint8_t* frameBuffer=blackAndWhite.data();
+  static constexpr size_t BW_BUFFER_CHUNK_SIZE=20000, frameBufferSize=PLANE_BYTES;
+  std::array<uint8_t*,3> bwBufferChunks{};
+  bool copyStoredBwToFrame() const """ + copy_bw + r"""
+  void prepareGrayscalePlane(bool keep) {
+    const bool absoluteGrayPlanes=absolute, preserveBaseInk=keep, _stripActive=target!=nullptr;
+    const int _stripY0=first, _stripRows=rows, panelWidthBytes=WIDTH_BYTES;
+    auto* _stripBuf=target;
+    """ + prepare + r"""
+  }
   void paint() {
     ++paints;
     for (int row = 0; row < rows; ++row)
       for (int x = 0; x < WIDTH_BYTES; ++x) {
         const auto pixel = reference(mode == GRAYSCALE_LSB, first + row, x);
+        if (absolute && SETTINGS.ruledLines && x==0) continue; // Unpainted base ink at each row.
         if (absolute)
           target[row * WIDTH_BYTES + x] &= pixel;
         else
@@ -122,7 +146,8 @@ struct GfxRenderer {
     assert(y == next && count > 0 && y + count <= HEIGHT);
     for (int row = 0; row < count; ++row)
       for (int x = 0; x < WIDTH_BYTES; ++x)
-        assert(buffer[row * WIDTH_BYTES + x] == reference(lsb, y + row, x));
+        assert(buffer[row * WIDTH_BYTES + x] == (absolute && SETTINGS.ruledLines ?
+          (x==0 ? uint8_t(0x9a) : uint8_t(0x9a & reference(lsb,y+row,x))) : reference(lsb, y + row, x)));
     next += count;
     ++uploads;
   }
@@ -191,6 +216,21 @@ int main() {
   check(1, 0, false, true, 2, 1, 2, true);    // Absolute page in one reusable plane.
   check(0, 0, false, true, 12, 0, 12, true);  // Absolute page in short strips.
   check(0, 0, false, false, 0, 0, 0, true);   // No strip memory: present the intact B/W page.
+  SETTINGS.ruledLines=2;
+  check(1, 0, false, true, 2, 1, 2, true);
+  check(0, 0, false, true, 12, 0, 12, true);
+  {
+    GfxRenderer full;
+    std::array<uint8_t,PLANE_BYTES> original;
+    for (size_t i=0;i<original.size();++i) original[i]=static_cast<uint8_t>(i*31);
+    full.absolute=true;
+    for (size_t i=0;i<full.bwBufferChunks.size();++i) full.bwBufferChunks[i]=original.data()+i*full.BW_BUFFER_CHUNK_SIZE;
+    for (auto plane : {GfxRenderer::GRAYSCALE_LSB,GfxRenderer::GRAYSCALE_MSB}) {
+      full.mode=plane;full.blackAndWhite.fill(0xff);
+      full.prepareGrayscalePlane(true);assert(full.blackAndWhite==original);
+    }
+  }
+  SETTINGS.ruledLines=0;
   for (bool absolute : {false, true}) {
     GfxRenderer renderer;
     renderer.blackAndWhite.fill(0x9a);

@@ -1905,6 +1905,18 @@ void GfxRenderer::clearScreen(const uint8_t color) const {
   display.clearScreen(color);
 }
 
+void GfxRenderer::prepareGrayscalePlane(bool preserveBaseInk) const {
+  if (absoluteGrayPlanes && preserveBaseInk) {
+    if (_stripActive) {
+      const size_t offset = static_cast<size_t>(_stripY0) * panelWidthBytes;
+      memcpy(_stripBuf, frameBuffer + offset, static_cast<size_t>(_stripRows) * panelWidthBytes);
+      return;
+    }
+    if (copyStoredBwToFrame()) return;
+  }
+  clearScreen(absoluteGrayPlanes ? 0xff : 0);
+}
+
 void GfxRenderer::beginStripTarget(uint8_t* scratch, int stripY0, int stripRows) const {
   // Band is caller-guaranteed in-bounds (the reader's grayscale loop computes
   // it); assert catches future misuse in debug before it mis-renders or wraps
@@ -2714,32 +2726,23 @@ bool GfxRenderer::storeBwBuffer() {
   return true;
 }
 
-/**
- * This can only be called if `storeBwBuffer` was called prior to the grayscale render.
- * It should be called to restore the BW buffer state after grayscale rendering is complete.
- * Uses chunked restoration to match chunked storage.
- */
-void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
-  // Check if all chunks are allocated
-  bool missingChunks = false;
-  for (const auto& bwBufferChunk : bwBufferChunks) {
-    if (!bwBufferChunk) {
-      missingChunks = true;
-      break;
-    }
+bool GfxRenderer::copyStoredBwToFrame() const {
+  for (const auto* chunk : bwBufferChunks) {
+    if (!chunk) return false;
   }
-
-  if (missingChunks) {
-    freeBwBufferChunks();
-    return;
-  }
-
   for (size_t i = 0; i < bwBufferChunks.size(); i++) {
     const size_t offset = i * BW_BUFFER_CHUNK_SIZE;
     const size_t chunkSize = std::min(BW_BUFFER_CHUNK_SIZE, static_cast<size_t>(frameBufferSize - offset));
     memcpy(frameBuffer + offset, bwBufferChunks[i], chunkSize);
   }
+  return true;
+}
 
+void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
+  if (!copyStoredBwToFrame()) {
+    freeBwBufferChunks();
+    return;
+  }
   if (resyncPanelBaseline) {
     display.cleanupGrayscaleBuffers(frameBuffer);
   }

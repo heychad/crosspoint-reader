@@ -3263,7 +3263,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     auto renderPlaneToBuffer = [&](const bool lsbPlane, uint8_t* buf) {
       renderer.setRenderMode(lsbPlane ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::GRAYSCALE_MSB);
       renderer.beginStripTarget(buf, 0, gh);
-      renderer.clearScreen(absoluteImageGrayscale ? 0xFF : 0x00);
+      renderer.prepareGrayscalePlane(absoluteImageGrayscale && SETTINGS.ruledLines);
       renderGrayscalePass();
       renderer.endStripTarget();
     };
@@ -3346,7 +3346,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
         for (int y = 0; y < gh; y += STRIP_ROWS) {
           const int rows = (gh - y < STRIP_ROWS) ? (gh - y) : STRIP_ROWS;
           renderer.beginStripTarget(scratch.get(), y, rows);
-          renderer.clearScreen(absoluteImageGrayscale ? 0xFF : 0x00);
+          renderer.prepareGrayscalePlane(absoluteImageGrayscale && SETTINGS.ruledLines);
           renderGrayscalePass();
           renderer.endStripTarget();
           renderer.writeGrayscalePlaneStrip(true, scratch.get(), y, rows);
@@ -3357,7 +3357,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
         for (int y = 0; y < gh; y += STRIP_ROWS) {
           const int rows = (gh - y < STRIP_ROWS) ? (gh - y) : STRIP_ROWS;
           renderer.beginStripTarget(scratch.get(), y, rows);
-          renderer.clearScreen(absoluteImageGrayscale ? 0xFF : 0x00);
+          renderer.prepareGrayscalePlane(absoluteImageGrayscale && SETTINGS.ruledLines);
           renderGrayscalePass();
           renderer.endStripTarget();
           renderer.writeGrayscalePlaneStrip(false, scratch.get(), y, rows);
@@ -3391,13 +3391,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       }
       const auto tBwStore = millis();
 
-      renderer.clearScreen(absoluteImageGrayscale ? 0xFF : 0x00);
+      renderer.prepareGrayscalePlane(absoluteImageGrayscale && SETTINGS.ruledLines);
       renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
       renderGrayscalePass();
       renderer.copyGrayscaleLsbBuffers();
       const auto tGrayLsb = millis();
 
-      renderer.clearScreen(absoluteImageGrayscale ? 0xFF : 0x00);
+      renderer.prepareGrayscalePlane(absoluteImageGrayscale && SETTINGS.ruledLines);
       renderer.setRenderMode(GfxRenderer::GRAYSCALE_MSB);
       renderGrayscalePass();
       renderer.copyGrayscaleMsbBuffers();
@@ -4117,7 +4117,7 @@ void EpubReaderActivity::handleOverlayInput() {
     pushOverlayRefresh();
   };
 
-  // Jump to another spine item (chapter scrub). The overlay stays up and is
+  // Jump to another spine item (chapter arrow). The overlay stays up and is
   // re-drawn over the new page by renderBook().
   const auto gotoSpine = [this](int target) {
     const int spineCount = epub->getSpineItemsCount();
@@ -4156,9 +4156,7 @@ void EpubReaderActivity::handleOverlayInput() {
         gotoSpine(currentSpineIndex + 1);
         return;
       case ReaderToolbarUi::Event::Scrub:
-        gotoSpine(static_cast<int>((static_cast<float>(routed.permille) / 1000.0f) *
-                                       static_cast<float>(epub->getSpineItemsCount() - 1) +
-                                   0.5f));
+        jumpToPercent(routed.permille * 10);
         return;
       default:
         break;

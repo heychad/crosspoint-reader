@@ -350,7 +350,9 @@ Lift your finger on one word to use the chosen action. Drag to select a passage 
 choose the action after releasing. When lookup is unavailable, the selection offers
 Clip and Bookmark. Version-17 CrossInk records store the choice separately from
 layout overrides. The Mac preview and the reader import that field even for a book
-with the global layout.
+with the global layout. When a book already has native preferences, its hold action
+and guide dots follow the native choices or global defaults. The old CrossInk
+file stays intact.
 
 The personal X4 Pro development build produced a 5,864,112-byte image and used
 113,764 bytes of static RAM. Test87 was 1,328 bytes smaller with the same static

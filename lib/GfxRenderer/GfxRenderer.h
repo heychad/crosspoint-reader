@@ -154,6 +154,7 @@ class GfxRenderer {
   void drawOrMeasureText(int fontId, int x, int y, const char* text, bool black, EpdFontFamily::Style style,
                          BidiUtils::BidiBaseDir dir, int8_t tracking, TextVerticalBounds* bounds) const;
   void freeBwBufferChunks();
+  bool copyStoredBwToFrame() const;
   bool isPixelBlack(int x, int y) const;
   bool hasBlackPixels(int x, int y, int width, int height) const;
   template <Color color>
@@ -300,6 +301,8 @@ class GfxRenderer {
   // whose physical row falls outside the band are clipped. The clip is applied
   // after the orientation rotate, so it is orientation-agnostic. Used to render
   // grayscale planes band-by-band without a full second buffer.
+  // Preserve page ruling from the monochrome frame when composing absolute image planes.
+  void prepareGrayscalePlane(bool preserveBaseInk) const;
   void beginStripTarget(uint8_t* scratch, int stripY0, int stripRows) const;
   void endStripTarget() const;
 

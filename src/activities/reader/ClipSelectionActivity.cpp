@@ -275,14 +275,21 @@ int ClipSelectionActivity::closestInRow(const uint16_t row, const int centerX) c
 int ClipSelectionActivity::wordAt(const int x, int y) const {
   y -= textOffset();
   constexpr int SLOP = 4;
+  int best = -1;
+  Rect nearest{};
   for (int i = 0; i < static_cast<int>(wordCount); ++i) {
     const WordBox& word = words[i];
     if (word.pageOffset != currentPageOffset) continue;
-    if (x >= word.x - SLOP && x < word.x + word.width + SLOP && y >= word.y - SLOP && y < word.y + word.height + SLOP) {
-      return i;
+    const Rect bounds{word.x, word.y, word.width, word.height};
+    if (selectionGeometry::contains(bounds, x, y)) return i;
+    if (x < word.x - SLOP || x >= word.x + word.width + SLOP || y < word.y - SLOP || y >= word.y + word.height + SLOP)
+      continue;
+    if (best < 0 || selectionGeometry::nearerWord(bounds, nearest, x, y)) {
+      best = i;
+      nearest = bounds;
     }
   }
-  return -1;
+  return best;
 }
 
 int ClipSelectionActivity::dragWordAt(const int x, int y) const {
@@ -534,6 +541,7 @@ void ClipSelectionActivity::loop() {
       touchDragHasMoved = touchDragHasMoved || deltaX >= TOUCH_DRAG_MOVEMENT_PX || deltaX <= -TOUCH_DRAG_MOVEMENT_PX ||
                           deltaY >= TOUCH_DRAG_MOVEMENT_PX || deltaY <= -TOUCH_DRAG_MOVEMENT_PX;
 
+      if (!touchDragHasMoved) return;
       const int hit = dragWordAt(touchX + dragOffsetX, touchY + dragOffsetY);
       if (hit >= 0) {
         selectIndex(hit);

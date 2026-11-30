@@ -162,6 +162,18 @@ int main(){
     assert(c.confirmations==0&&!c.initialWordHold);
    }
   }
+  // A stationary press inside the second word can also lie in the first word's padding.
+  {
+   ClipSelectionActivity adjacent;adjacent.populate(dimensions.first,dimensions.second);
+   adjacent.words[0].x=10;adjacent.words[0].width=10;adjacent.words[1].x=21;adjacent.words[1].width=10;
+   const int y=adjacent.words[1].y+adjacent.textOffset()+3;
+   SETTINGS.wordHoldAction=wordhold::Clip;
+   adjacent.selected=adjacent.rangeStart=adjacent.wordAt(22,y);assert(adjacent.selected==1);
+   adjacent.touchDragStartX=22;adjacent.touchDragStartY=y;adjacent.initialWordHold=adjacent.touchDragSelecting=true;
+   adjacent.frame(22,y,true);adjacent.frame(19,y,true);adjacent.frame(19,y);
+   assert(adjacent.confirmations==1&&adjacent.lastAction==ClippingResult::Action::Clip);
+   assert(adjacent.selected==1&&adjacent.rangeStart==1);
+  }
   SETTINGS.wordHoldAction=wordhold::Clip;
   // The initial held long press must be released before a new drag begins.
   c.ignoreInitialTouch=true;c.rangeStart=0;
