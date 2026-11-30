@@ -3091,10 +3091,12 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
     HalMemory::PsramBuffer lsbPsram, msbPsram;
 #if FREEINK_DEVICE_X4PRO
-    // The SSD1677's synchronous SPI write accepts this aligned PSRAM plane.
-    // Reserve a second plane for the async-capable text path.
+    // SSD1677 accepts aligned PSRAM directly. The one-pass UC drivers copy
+    // each submitted plane, so a single buffer can serve both planes.
     constexpr size_t X4_PRO_PLANE_BYTES = 800 * 480 / 8;
-    if (display.getController() == HalDisplay::Controller::SSD1677 && planeBytes == X4_PRO_PLANE_BYTES) {
+    const bool canUsePsramPlane = display.getController() == HalDisplay::Controller::SSD1677 ||
+                                  grayscale.base == HalDisplay::GrayscaleBase::Combined;
+    if (canUsePsramPlane && planeBytes == X4_PRO_PLANE_BYTES) {
       lsbPsram = HalMemory::allocatePsram(planeBytes);
       if (lsbPsram && overlapRefresh) msbPsram = HalMemory::allocatePsram(planeBytes);
     }

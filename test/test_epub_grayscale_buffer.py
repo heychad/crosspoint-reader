@@ -30,6 +30,7 @@ constexpr size_t PLANE_BYTES = WIDTH_BYTES * HEIGHT;
 
 struct HalDisplay {
   enum class Controller { SSD1677, Other };
+  enum class GrayscaleBase { Separate, Combined };
   Controller controller = Controller::SSD1677;
   Controller getController() const { return controller; }
 } display;
@@ -146,9 +147,11 @@ void displayWithRefreshCycle(GfxRenderer& renderer, int&) {
 }
 }
 
-void render(GfxRenderer& renderer, bool overlapRefresh, bool combinedGrayscaleBase = false) {
+void render(GfxRenderer& renderer, bool overlapRefresh, bool combinedGrayscaleBase = false, bool combinedCapability = false) {
   const bool absoluteImageGrayscale = renderer.absolute;
   int pagesUntilFullRefresh = 1;
+  struct { HalDisplay::GrayscaleBase base; } grayscale{
+      combinedCapability ? HalDisplay::GrayscaleBase::Combined : HalDisplay::GrayscaleBase::Separate};
   const bool tiledGrayscale = true;
   const auto t0 = millis(), tPrewarm = millis(), tBwRender = millis(), tDisplay = millis();
   const auto renderGrayscalePass = [&] { renderer.paint(); };
@@ -161,17 +164,18 @@ void failedFullFrameStore(GfxRenderer& renderer) {
 """ + store_failure + r"""
 }
 
-void check(int slots, size_t heap, bool overlap, bool scratch, int paints, int beforeWait, int uploads, bool absolute = false) {
+void check(int slots, size_t heap, bool overlap, bool scratch, int paints, int beforeWait, int uploads, bool absolute = false, bool combinedCapability = false, bool image = false) {
   GfxRenderer renderer;
   renderer.blackAndWhite.fill(0x9a);
   renderer.absolute = renderer.pending = absolute;
   HalMemory::slots = slots;
   ESP.heap = heap;
   allowHeap = scratch;
-  render(renderer, overlap);
+  const bool combinedText = combinedCapability && !image;
+  render(renderer, overlap, combinedText, combinedCapability);
   assert(renderer.paints == paints && renderer.paintsBeforeWait == beforeWait);
   assert(renderer.uploads == uploads && renderer.grayDisplays == (uploads > 0));
-  assert(renderer.cleanups == (uploads > 0 || overlap));
+  assert(renderer.cleanups == (uploads > 0 || overlap || combinedText));
   assert(renderer.monochromeDisplays == (absolute && !uploads));
   assert(!renderer.pending && !renderer.target && HalMemory::active == 0);
 }
@@ -197,6 +201,9 @@ int main() {
   display.controller = HalDisplay::Controller::Other;
   check(2, 0, true, true, 12, 0, 12);
   assert(HalMemory::slots == 2);
+  check(1, 0, false, true, 2, 1, 2, false, true);         // UC text, one whole PSRAM plane.
+  check(1, 0, false, true, 2, 1, 2, false, true, true);   // UC image, separate base and two plane draws.
+  check(0, 0, false, true, 12, 0, 12, false, true);       // No PSRAM plane: six strips per plane.
 }
 """
 

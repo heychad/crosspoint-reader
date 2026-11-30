@@ -20,6 +20,15 @@ inventory have been compared and checked; see [the RC2 audit](RC2_AUDIT.md).
 The [November 23 release check](UPSTREAM_STRATEGY.md) starts the RC3 comparison
 using CrossPoint 2.0.0 and its existing SDK pin.
 
+### Next device candidate
+
+- [x] Build the personal X4 Pro firmware with the 2.1.0rc display SDK and exercise repeat text turns on all three controller families.
+- [x] Adapt the catalog transport to preserve authentication challenges and redirect information. Exercise direct and redirected responses through the firmware adapter.
+- [x] Reuse a PSRAM plane for text and compatible image pages on the UC controllers. Verify the two-draw and low-memory strip paths.
+- [ ] Propagate SD flush failures through normal sleep and the rejected-wake path. A failed sync must keep the reader awake.
+- [ ] Preserve user-owned `.bak` siblings across book downloads, plugin sidecars, and reading-state writes. Verify event queue recovery around a restart.
+- [ ] Rebuild, rerun the cumulative checks, close the independent review findings, and verify a numbered local test image with rollback.
+
 ## Selected first-release scope: current source snapshot
 
 The table records local implementation and feature-specific evidence. Chad

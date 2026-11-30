@@ -17,7 +17,7 @@ saves, and failed exports still show a message. On the X4 Pro, save a clip and
 try turning the page as soon as the highlight appears.
 
 To check for the slight text shift after a page turn, compare the same text-only
-pages with Text Anti-Aliasing on and off. With it on, the reader applies a
+pages with Text Anti-Aliasing on and off. Through test86, the reader applies a
 grayscale pass that can make the text appear to settle after the first refresh.
 
 ### Why text can appear to settle
@@ -77,7 +77,12 @@ The first integrated `x4pro-chad-test` build produced a 5,861,248-byte image
 and used 113,764 bytes of static RAM. The preceding build at `cf3c5799`
 produced 5,871,872 bytes and used 113,444 bytes of static RAM. The text
 driver can also allocate 576,000 bytes of PSRAM at runtime for the 800 × 480
-display. Compare tap-to-settled text, a first image page, and a return from
+display. The UC8179 and supported UC8279 text paths now reuse one 48,000-byte
+PSRAM plane for two grayscale page draws. If that allocation fails, they fall
+back to 80-row strips. The host buffer test also covers UC image pages that
+use a separate base with combined-capable drivers.
+
+Compare tap-to-settled text, a first image page, and a return from
 the reader menu on hardware with the same EPUB, font, and refresh settings.
 
 ## Remapped EPUB page button
