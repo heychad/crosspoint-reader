@@ -32,6 +32,7 @@ methods = "\n".join(block(viewer, signature) for signature in (
     "bool DictionaryDefinitionActivity::wrapText",
     "void DictionaryDefinitionActivity::showMessage",
     "bool DictionaryDefinitionActivity::restoreCurrentDefinition",
+    "bool DictionaryDefinitionActivity::offerSuggestions",
     "void DictionaryDefinitionActivity::navigateDefinition",
     "bool DictionaryDefinitionActivity::buildPlainSelectionPages",
     "void DictionaryDefinitionActivity::startSelection",
@@ -207,6 +208,12 @@ struct Dictionary {
   }
   std::string lastQuery;
 };
+struct DictionarySuggestionsActivity {
+  static inline bool available = false;
+  template<class... Args> static std::unique_ptr<DictionarySuggestionsActivity> prepare(Args&&...) {
+    return available ? std::make_unique<DictionarySuggestionsActivity>() : nullptr;
+  }
+};
 struct ClipSelectionActivity {
 ''' + selection + r'''
   template<typename... Args> explicit ClipSelectionActivity(Args&&...) {}
@@ -255,6 +262,10 @@ struct DictionaryDefinitionActivity {
   bool wrapText(Definition&);
   int measureSpan(int, const char*, size_t, EpdFontFamily::Style = EpdFontFamily::REGULAR) const;
   void showMessage(StrId);
+  void startActivityForResult(std::unique_ptr<DictionarySuggestionsActivity>, ActivityResultHandler handler) {
+    callback = std::move(handler);
+  }
+  bool offerSuggestions(bool, Dictionary::LookupResult&);
   void navigateDefinition(bool);
   bool restoreCurrentDefinition(bool);
   bool buildPlainSelectionPages();
@@ -314,6 +325,18 @@ int main() {
     assert(view.content.selection.valid);
   }
   assert(lookuphistory::records.size() == 2);
+  DictionarySuggestionsActivity::available = true;
+  view.lookup->pendingWord = "missing"; view.navigateDefinition(false);
+  ActivityResult cancelled; cancelled.isCancelled = true;
+  view.callback(cancelled);
+  assert(view.content.currentPage == 1 && view.content.selection.valid && view.lookup->depth == 0);
+  assert(lookuphistory::records.size() == 2);
+  view.lookup->pendingWord = "missing"; view.navigateDefinition(false);
+  view.callback(WordResult{"alias"}); view.navigateDefinition(false);
+  assert(view.lookup->depth == 1 && lookuphistory::records.back() == "alias|S:Secondary");
+  view.navigateDefinition(true);
+  assert(view.content.currentPage == 1 && view.content.selection.valid && view.lookup->source == "Primary");
+  DictionarySuggestionsActivity::available = false;
   // If neither the new entry nor recovery can be laid out, leave lookup safely.
   HalMemory::available = 0;
   view.lookup->pendingWord = "alias";

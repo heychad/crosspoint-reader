@@ -79,6 +79,10 @@ struct FootnoteResult {
   std::string href;
 };
 
+struct WordResult {
+  std::string word;
+};
+
 struct BookDictionaryResult {
   bool useGlobal = true;
   std::string name;
@@ -90,7 +94,7 @@ struct FilePathResult {
 
 using ResultVariant = std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult,
                                    IntervalResult, PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult,
-                                   FootnoteResult, FilePathResult, BookDictionaryResult>;
+                                   FootnoteResult, FilePathResult, BookDictionaryResult, WordResult>;
 
 struct ActivityResult {
   bool isCancelled = false;

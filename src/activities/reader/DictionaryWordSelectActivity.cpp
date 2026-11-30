@@ -8,6 +8,7 @@
 
 #include "CrossPointSettings.h"
 #include "DictionaryDefinitionActivity.h"
+#include "DictionarySuggestionsActivity.h"
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
 
@@ -26,6 +27,26 @@ void DictionaryWordSelectActivity::onEnter() {
   popupMsg = StrId::STR_DICT_LOOKING_UP;
   popup = Popup::Busy;
   requestUpdate();
+}
+
+bool DictionaryWordSelectActivity::offerSuggestions(const std::string& primary, Dictionary::LookupResult& result) {
+  auto list = DictionarySuggestionsActivity::prepare(renderer, mappedInput, dict, primary, lookupText, result);
+  if (!list) return false;
+  startActivityForResult(std::move(list), [this](const ActivityResult& answer) {
+    RenderLock lock;
+    const auto* choice = std::get_if<WordResult>(&answer.data);
+    if (answer.isCancelled || !choice) {
+      popup = Popup::NotFound;
+      popupMsg = StrId::STR_DICT_NOT_FOUND;
+      popupTime = millis();
+      return;
+    }
+    lookupText = choice->word;
+    suggestionChosen = true;
+    dictOpenAttempted = false;
+    lookupPending = true;
+  });
+  return true;
 }
 
 void DictionaryWordSelectActivity::performLookup() {
@@ -63,6 +84,10 @@ void DictionaryWordSelectActivity::performLookup() {
   const bool found = ok && dict.lookupFrom(primary, lookupText.c_str(), definition, headword, result,
                                            !replaySource || replaySource->empty());
 
+  if (ok && !found && result == Dictionary::LookupResult::NotFound && !suggestionChosen &&
+      (!replaySource || replaySource->empty()) && offerSuggestions(primary, result))
+    return;
+
   if (found) {
     if (replaySource && !replaySource->empty()) {
       std::string preferred;
@@ -75,8 +100,8 @@ void DictionaryWordSelectActivity::performLookup() {
     }
     auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(headword),
                                                                     std::move(definition), dict.definitionsAreHtml());
-    if (!activity ||
-        !activity->enableLookup(dict, std::move(lookupText), std::move(primary), std::move(cachePath), !replaySource)) {
+    if (!activity || !activity->enableLookup(dict, std::move(lookupText), std::move(primary), std::move(cachePath),
+                                             !replaySource || suggestionChosen, suggestionChosen)) {
       LOG_ERR("DICT", "OOM: definition activity");
       popup = Popup::Error;
       popupMsg = StrId::STR_DICT_LOW_MEMORY;

@@ -36,6 +36,8 @@ class DictionaryWordSelectActivity final : public Activity {
   enum class Popup : uint8_t { None, Busy, NotFound, Error };
 
   void performLookup();
+  bool offerSuggestions(const std::string& primary, Dictionary::LookupResult& result);
+  bool suggestionChosen = false;
 
   std::unique_ptr<Page> page;
   const int marginLeft;

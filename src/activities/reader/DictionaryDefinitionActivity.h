@@ -27,7 +27,7 @@ class DictionaryDefinitionActivity final : public Activity {
         htmlDefinition(htmlDefinition) {}
 
   bool enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath, std::string&& cachePath,
-                    bool recordInitial);
+                    bool recordInitial, bool initialSuggestion = false);
 
   void onEnter() override;
   void onExit() override;
@@ -89,6 +89,8 @@ class DictionaryDefinitionActivity final : public Activity {
     std::array<HistoryEntry, 16> history;
     size_t depth = 0;
     bool recordInitial = true;
+    bool initialSuggestion = false;
+    bool pendingSuggestion = false;
     std::string cachePath;
     std::string primaryPath;
     std::string source;
@@ -106,6 +108,7 @@ class DictionaryDefinitionActivity final : public Activity {
   void startSelection(int x = -1, int y = -1);
   bool buildPlainSelectionPages();
   void navigateDefinition(bool back);
+  bool offerSuggestions(bool styled, Dictionary::LookupResult& result);
   bool restoreCurrentDefinition(bool styled);
   void showMessage(StrId message);
 

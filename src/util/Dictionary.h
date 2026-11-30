@@ -2,6 +2,7 @@
 
 #include <HalStorage.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -147,6 +148,15 @@ class Dictionary {
   // Paths come from the open dictionary or the installed dictionary registry.
   bool lookupFrom(const std::string& source, const char* word, std::string& definition, std::string& headword,
                   LookupResult& result, bool allowFallback);
+  struct Suggestions {
+    struct Item {
+      char word[256]{};
+      uint16_t distance = 0;
+    };
+    std::array<Item, 6> items{};
+    size_t count = 0;
+  };
+  LookupResult findSimilar(const std::string& primary, const std::string& query, Suggestions& out);
   static std::string cleanWord(const char* word);
 
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
@@ -215,7 +225,8 @@ class Dictionary {
   // headword can be listed several times, and that run may start before the
   // last sample that is <= target. Returns 0 — scan source from the start —
   // when sampleCount is 0 or a sample is unreadable. Clobbers wordBuf.
-  uint32_t bisectSamples(HalFile& sidecar, HalFile& source, uint32_t sampleCount, const char* target);
+  uint32_t bisectSamples(HalFile& sidecar, HalFile& source, uint32_t sampleCount, const char* target,
+                         uint32_t* sample = nullptr);
 
   // Every .idx entry whose headword matches target exactly. The .idx is
   // sorted, so the entries of one headword are adjacent and one scan collects

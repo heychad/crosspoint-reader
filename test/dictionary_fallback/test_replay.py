@@ -6,13 +6,15 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 source = (root / 'src/activities/reader/DictionaryWordSelectActivity.cpp').read_text()
-method = source[source.index('void DictionaryWordSelectActivity::performLookup()'):
+method = source[source.index('bool DictionaryWordSelectActivity::offerSuggestions'):
                 source.index('void DictionaryWordSelectActivity::loop()')]
 ids = ', '.join(sorted(set(re.findall(r'StrId::(STR_\w+)', method))))
 code = r'''
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <functional>
+#include <variant>
 #include <optional>
 #include <string>
 #include <utility>
@@ -49,7 +51,18 @@ struct Dictionary {
     return state == LookupResult::Found;
   }
 };
-struct ActivityResult {};
+struct WordResult { std::string word; };
+struct ActivityResult { bool isCancelled = false; std::variant<std::monostate, WordResult> data; };
+struct DictionarySuggestionsActivity {
+  static inline auto result = Dictionary::LookupResult::NotFound;
+  static inline int calls = 0;
+  template<class R, class I> static auto prepare(R&, I&, Dictionary&, const std::string& primary,
+      const std::string& word, Dictionary::LookupResult& status) {
+    assert(primary == "preferred" && word == "missing"); ++calls;
+    status = result;
+    return result == Dictionary::LookupResult::Found ? std::make_unique<DictionarySuggestionsActivity>() : nullptr;
+  }
+};
 struct RenderLock { RenderLock() {} };
 unsigned long millis() { return 1; }
 void indexBuildYield(void*) {}
@@ -57,9 +70,10 @@ void indexBuildYield(void*) {}
 struct DictionaryDefinitionActivity {
   static inline std::string nestedPrimary;
   static inline int displayed = 0;
-  static inline bool record = false;
+  static inline bool record = false, suggested = false;
   template<class... Args> explicit DictionaryDefinitionActivity(Args&&...) {}
-  bool enableLookup(Dictionary&, std::string&&, std::string&& primary, std::string&& cache, bool recordInitial) {
+  bool enableLookup(Dictionary&, std::string&&, std::string&& primary, std::string&& cache, bool recordInitial, bool suggestion) {
+    suggested = suggestion;
     assert(cache == "book");
     nestedPrimary = primary; ++displayed; record = recordInitial; return true;
   }
@@ -76,6 +90,10 @@ struct DictionaryWordSelectActivity {
   void requestUpdate() {} void requestUpdateAndWait() {} void finish() {}
   void setResult(ActivityResult) {}
   template<class F> void startActivityForResult(std::unique_ptr<DictionaryDefinitionActivity>, F) {}
+  bool suggestionChosen = false, lookupPending = false;
+  std::function<void(const ActivityResult&)> callback;
+  template<class F> void startActivityForResult(std::unique_ptr<DictionarySuggestionsActivity>, F f) { callback = f; }
+  bool offerSuggestions(const std::string&, Dictionary::LookupResult&);
   void performLookup();
 };
 '''.replace(' IDS ', ' ' + ids + ' ') + method + r'''
@@ -95,6 +113,25 @@ int main() {
   }
   DictionaryWordSelectActivity removed; removed.replaySource = "gone"; removed.performLookup();
   assert(removed.popupMsg == StrId::STR_LOOKUP_SOURCE_UNAVAILABLE && removed.dict.lookups == 0 && Viewer::displayed == 3);
+  using List = DictionarySuggestionsActivity;
+  const int writes = lookuphistory::writes;
+  assert(List::calls == 2);
+  List::result = Dictionary::LookupResult::Found;
+  DictionaryWordSelectActivity chosen; chosen.lookupText = "missing"; chosen.performLookup();
+  assert(chosen.callback && writes == lookuphistory::writes);
+  chosen.callback({false, WordResult{"bird"}}); assert(chosen.lookupPending);
+  chosen.performLookup(); assert(Viewer::suggested && Viewer::record);
+  DictionaryWordSelectActivity cancelled; cancelled.lookupText = "missing"; cancelled.performLookup();
+  cancelled.callback({true, {}});
+  assert(cancelled.popup == DictionaryWordSelectActivity::Popup::NotFound && !cancelled.lookupPending);
+  assert(writes == lookuphistory::writes);
+  DictionaryWordSelectActivity stale; stale.lookupText = "missing"; stale.performLookup();
+  const int prompts = List::calls;
+  stale.callback({false, WordResult{"missing"}}); stale.performLookup();
+  assert(List::calls == prompts && writes + 1 == lookuphistory::writes);
+  List::result = Dictionary::LookupResult::ReadError;
+  DictionaryWordSelectActivity failed; failed.lookupText = "missing"; failed.performLookup();
+  assert(!failed.callback && failed.popupMsg == StrId::STR_DICT_READ_FAILED && writes + 1 == lookuphistory::writes);
 }
 '''
 with tempfile.TemporaryDirectory() as directory:

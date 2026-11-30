@@ -13,8 +13,10 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 
 #include "CrossPointSettings.h"
+#include "DictionarySuggestionsActivity.h"
 #include "HapticFeedback.h"
 #include "ReaderUtils.h"
 #include "components/HeaderBackTapTarget.h"
@@ -125,11 +127,12 @@ struct DictionaryDefinitionActivity::PlainSelectionLine {
 
 // cppcheck-suppress constParameterReference // the lookup state holds the dictionary by non-const reference
 bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath,
-                                                std::string&& cachePath, bool recordInitial) {
+                                                std::string&& cachePath, bool recordInitial, bool initialSuggestion) {
   lookup = makeUniqueNoThrow<LookupState>(dictionary);
   if (!lookup) LOG_ERR("DICT", "OOM: lookup history (%u bytes)", static_cast<unsigned>(sizeof(LookupState)));
   if (lookup) {
     lookup->recordInitial = recordInitial;
+    lookup->initialSuggestion = initialSuggestion;
     lookup->cachePath = std::move(cachePath);
     lookup->query = std::move(query);
     lookup->primaryPath = std::move(primaryPath);
@@ -145,8 +148,10 @@ void DictionaryDefinitionActivity::onEnter() {
     content.lines.clear();
     showMessage(StrId::STR_DICT_LOW_MEMORY);
   } else if (lookup && lookup->recordInitial &&
-             !lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(),
-                                    lookup->source)) {
+             !lookuphistory::append(
+                 lookup->cachePath, lookup->query,
+                 lookup->initialSuggestion ? lookuphistory::Status::Suggestion : lookup->dictionary.matchStatus(),
+                 lookup->source)) {
     LOG_ERR("LH", "Could not record dictionary lookup");
   }
   requestUpdate();
@@ -388,6 +393,25 @@ bool DictionaryDefinitionActivity::restoreCurrentDefinition(const bool styled) {
   return true;
 }
 
+bool DictionaryDefinitionActivity::offerSuggestions(bool styled, Dictionary::LookupResult& result) {
+  auto list = DictionarySuggestionsActivity::prepare(renderer, mappedInput, lookup->dictionary, lookup->primaryPath,
+                                                     lookup->pendingWord, result);
+  if (!list) return false;
+  lookup->pendingWord.clear();
+  if (!restoreCurrentDefinition(styled)) return true;
+  startActivityForResult(std::move(list), [this](const ActivityResult& answer) {
+    RenderLock lock;
+    const auto* choice = std::get_if<WordResult>(&answer.data);
+    if (answer.isCancelled || !choice) {
+      showMessage(StrId::STR_DICT_NOT_FOUND);
+      return;
+    }
+    lookup->pendingWord = choice->word;
+    lookup->pendingSuggestion = true;
+  });
+  return true;
+}
+
 void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   {
     RenderLock lock;
@@ -410,7 +434,10 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   auto result = Dictionary::LookupResult::Found;
   const char* word = back ? lookup->history[lookup->depth - 1].query.c_str() : lookup->pendingWord.c_str();
   const auto& source = back ? lookup->history[lookup->depth - 1].source : lookup->primaryPath;
+  const bool chosen = std::exchange(lookup->pendingSuggestion, false);
   const bool found = lookup->dictionary.lookupFrom(source, word, next.text, next.headword, result, !back);
+  if (!back && !chosen && !found && result == Dictionary::LookupResult::NotFound && offerSuggestions(styled, result))
+    return;
   if (!back && !found && result == Dictionary::LookupResult::NotFound &&
       !lookuphistory::append(lookup->cachePath, lookup->pendingWord, lookuphistory::Status::NotFound, {}))
     LOG_ERR("LH", "Could not record dictionary miss");
@@ -469,7 +496,9 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
     previous.source = std::move(lookup->source);
     lookup->source = lookup->dictionary.sourcePath();
     lookup->query = std::move(lookup->pendingWord);
-    if (!lookuphistory::append(lookup->cachePath, lookup->query, lookup->dictionary.matchStatus(), lookup->source))
+    if (!lookuphistory::append(lookup->cachePath, lookup->query,
+                               chosen ? lookuphistory::Status::Suggestion : lookup->dictionary.matchStatus(),
+                               lookup->source))
       LOG_ERR("LH", "Could not record nested lookup");
     previous.page = content.currentPage;
     previous.selectionPage = content.selectionPage;

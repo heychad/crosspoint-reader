@@ -1,7 +1,9 @@
 #include <Memory.h>
 
+#include <algorithm>
 #include <cassert>
 #include <fstream>
+#include <vector>
 
 #include "DictZip.h"
 #include "Dictionary.h"
@@ -26,6 +28,51 @@ void install(const std::string& folder, const char* word, const char* definition
   bigEndian(index, std::strlen(definition));
   std::ofstream(stem + ".dict", std::ios::binary) << definition;
   std::ofstream(stem + ".ifo") << "StarDict's dict ifo file\nsametypesequence=" << type << "\n";
+}
+
+void checkSuggestions() {
+  const std::string folder = "dictionaries/Spelling";
+  install(folder, "book", "definition");
+  const auto stem = folder + "/words";
+  std::vector<std::string> words = {"book", "book", "books", "brook", "cook", "hook", "look", "rook", "took"};
+  for (int i = 1000; i < 1600; ++i) words.push_back("a" + std::to_string(i));
+  for (int i = 1000; i < 1600; ++i) words.push_back("z" + std::to_string(i));
+  words.emplace_back(300, 'b');
+  std::sort(words.begin(), words.end());
+  std::ofstream index(stem + ".idx", std::ios::binary);
+  for (const auto& word : words) {
+    index << word << '\0';
+    bigEndian(index, 0);
+    bigEndian(index, 10);
+  }
+  index.close();
+  Dictionary dictionary;
+  assert(dictionary.open("Spelling") && dictionary.buildIndex());
+  const auto primary = dictionary.sourcePath();
+  assert(dictionary.open("Zeta"));
+  Dictionary::Suggestions results;
+  using Result = Dictionary::LookupResult;
+  assert(dictionary.findSimilar(primary, " boook! ", results) == Result::Found);
+  assert(dictionary.sourcePath() == primary && results.count == 6);
+  const char* expected[] = {"book", "brook", "books", "cook", "hook", "look"};
+  for (size_t i = 0; i < results.count; ++i) {
+    assert(std::string(results.items[i].word) == expected[i]);
+    assert(results.items[i].distance == (i < 2 ? 1 : 2));
+  }
+  assert(dictionary.findSimilar(primary, "a1000x", results) == Result::Found &&
+         std::string(results.items[0].word) == "a1000");
+  assert(dictionary.findSimilar(primary, "z1599x", results) == Result::Found &&
+         std::string(results.items[0].word) == "z1599");
+  assert(dictionary.findSimilar(primary, "BOOK", results) == Result::Found);
+  for (size_t i = 0; i < results.count; ++i) assert(std::string(results.items[i].word) != "book");
+  assert(dictionary.findSimilar(primary, std::string(1000, 'b'), results) == Result::NotFound && results.count == 0);
+  failNextTestAllocation = true;
+  assert(dictionary.findSimilar(primary, "boook", results) == Result::LowMemory);
+  HalFile::faultRead = true;
+  assert(dictionary.findSimilar(primary, "boook", results) == Result::ReadError);
+  HalFile::faultRead = false;
+  fs::remove(stem + ".qidx");
+  assert(dictionary.findSimilar(primary, "boook", results) == Result::NotFound);
 }
 
 int main() {
@@ -73,6 +120,8 @@ int main() {
   HalFile::faultDirectory = "dictionaries";
   assert(!find(primary, "absent") && result == Dictionary::LookupResult::ReadError);
   assert(find(primary, "book") && definition.find("late") != std::string::npos);
+  HalFile::faultDirectory.clear();
+  checkSuggestions();
   fs::remove("dictionaries/Primary/words.idx");
   assert(!find(primary, "book") && result == Dictionary::LookupResult::ReadError);
   const std::string cache = "/books/one";

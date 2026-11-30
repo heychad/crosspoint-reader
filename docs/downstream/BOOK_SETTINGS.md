@@ -399,3 +399,15 @@ The history screen retains 50 short labels and file offsets. It reads the full
 word and source on selection. Host tests cover the newest-50 limit, UTF-8,
 old cache files, duplicate removal, missing sources, failed writes and renames,
 and Back navigation. Touch handling and SD latency still need a device check.
+
+### Spelling suggestions
+
+After the installed dictionaries have been searched, **Did you mean?** offers
+up to six nearby headwords from the preferred dictionary. Choose a word to
+open its definition and record it as a suggestion in Lookup History. Back
+dismisses the choices. Inside a definition, Back keeps the original passage.
+Reopening a history entry with a recorded source looks up that exact entry.
+
+The reader checks at most three index samples (768 entries), ranks by byte
+edit distance, and shows repeated headwords once. Device timing is pending.
+[CrossInk stable dictionary lookup](https://github.com/uxjulia/CrossInk/blob/v2.0.0/src/util/Dictionary.cpp)

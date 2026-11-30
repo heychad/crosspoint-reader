@@ -566,19 +566,20 @@ bool Dictionary::openSynonyms(LookupSession& session) {
 // the descent is identical and only the file pair differs. The descent lands on
 // the last sample strictly below the target, so a run of entries sharing the
 // word starts after it and the caller's scan sees all of them.
-uint32_t Dictionary::bisectSamples(HalFile& sidecar, HalFile& source, uint32_t sampleCount, const char* target) {
+uint32_t Dictionary::bisectSamples(HalFile& sidecar, HalFile& source, uint32_t sampleCount, const char* target,
+                                   uint32_t* sample) {
   uint32_t startByte = 0;
+  if (sample) *sample = UINT32_MAX;
   if (sampleCount == 0) return startByte;  // no usable sidecar: scan from the start
 
   uint32_t lo = 0;
   uint32_t hi = sampleCount - 1;
   while (lo < hi) {
-    const uint32_t mid = (lo + hi + 1) / 2;
+    const uint32_t mid = lo + (hi - lo + 1) / 2;
     uint32_t offset = 0;
     if (!readSampleOffset(sidecar, mid, &offset) || !source.seekSet(offset) ||
         readWordInto(source, wordBuf, sizeof(wordBuf)) < 0) {
-      lo = 0;  // unreadable sample: abandon the descent and scan from the start
-      break;
+      return 0;  // Ordinary lookup can still scan from the beginning.
     }
     // Strictly less than the target: a headword can be listed several times
     // (one entry per part of speech) and that run of equal words may start
@@ -591,7 +592,8 @@ uint32_t Dictionary::bisectSamples(HalFile& sidecar, HalFile& source, uint32_t s
       hi = mid - 1;
     }
   }
-  readSampleOffset(sidecar, lo, &startByte);
+  if (!readSampleOffset(sidecar, lo, &startByte)) return 0;
+  if (sample) *sample = lo;
   return startByte;
 }
 
@@ -1080,4 +1082,100 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     return true;
   }
   return false;
+}
+
+namespace {
+// CrossInk v2.0.0 scores byte edits with an early exit once every path exceeds the cutoff.
+int suggestionDistance(const std::string& query, const char* candidate, int length, int cutoff, uint16_t* row) {
+  const int n = static_cast<int>(query.size());
+  if (std::abs(n - length) > cutoff) return cutoff + 1;
+  for (int j = 0; j <= length; ++j) row[j] = j;
+  for (int i = 1; i <= n; ++i) {
+    int previous = row[0];
+    int minimum = row[0] = i;
+    for (int j = 1; j <= length; ++j) {
+      const int above = row[j];
+      row[j] = query[i - 1] == candidate[j - 1] ? previous : 1 + std::min({previous, above, int(row[j - 1])});
+      minimum = std::min(minimum, int(row[j]));
+      previous = above;
+    }
+    if (minimum > cutoff) return cutoff + 1;
+  }
+  return row[length];
+}
+
+void retainSuggestion(Dictionary::Suggestions& out, const char* word, size_t length, int score) {
+  size_t position = 0;
+  while (position < out.count && out.items[position].distance <= score) ++position;
+  if (position == out.items.size()) return;
+  // Native StarDict merges definitions that share a headword.
+  for (size_t i = 0; i < out.count; ++i)
+    if (strcmp(out.items[i].word, word) == 0) return;
+  if (out.count < out.items.size()) ++out.count;
+  std::move_backward(out.items.begin() + position, out.items.begin() + out.count - 1, out.items.begin() + out.count);
+  memcpy(out.items[position].word, word, length + 1);
+  out.items[position].distance = static_cast<uint16_t>(score);
+}
+}  // namespace
+
+Dictionary::LookupResult Dictionary::findSimilar(const std::string& primary, const std::string& query,
+                                                 Suggestions& out) {
+  out.count = 0;
+  if (primary != basePath && !openResolved(primary)) return LookupResult::ReadError;
+  const auto heap = HalMemory::getDefaultHeap();
+  if (heap.largestBlockBytes <= query.size() || heap.freeBytes < DEFINITION_HEAP_HEADROOM_BYTES + query.size() + 1)
+    return LookupResult::LowMemory;
+  const auto target = cleanWord(query.c_str());
+  if (target.empty()) return LookupResult::NotFound;
+  const auto distanceLimit = std::max<size_t>(2, target.size() / 3 + 1);
+  if (target.size() > sizeof(wordBuf) - 1 + distanceLimit) return LookupResult::NotFound;
+  LookupSession session;
+  if (!openSession(session)) return LookupResult::ReadError;
+  if (!session.sampleCount) return session.qidx && session.idxSize ? LookupResult::ReadError : LookupResult::NotFound;
+  if (session.entryCount == 0 || session.entryCount > session.idxSize / 9 ||
+      session.sampleCount != 1 + (session.entryCount - 1) / SAMPLE_INTERVAL ||
+      session.qidx.fileSize() < SIDECAR_HEADER_BYTES + session.sampleCount * sizeof(uint32_t))
+    return LookupResult::ReadError;
+  uint32_t center;
+  uint32_t start = bisectSamples(session.qidx, session.idx, session.sampleCount, target.c_str(), &center);
+  if (center == UINT32_MAX || start >= session.idxSize) return LookupResult::ReadError;
+  if (center && !readSampleOffset(session.qidx, center - 1, &start)) return LookupResult::ReadError;
+  uint32_t end = session.idxSize;
+  if (session.sampleCount - center > 2 && !readSampleOffset(session.qidx, center + 2, &end))
+    return LookupResult::ReadError;
+  if (start >= end || end > session.idxSize || !session.idx.seekSet(start)) return LookupResult::ReadError;
+
+  auto row = makeUniqueNoThrow<uint16_t[]>(sizeof(wordBuf));
+  if (!row) return LookupResult::LowMemory;
+  size_t bytesLeft = end - start, length = 0, suffixLeft = 0;
+  uint32_t entries = 0;
+  std::array<char, 256> bytes;
+  unsigned chunks = 0;
+  while (bytesLeft) {
+    if (++chunks % 64 == 0) delay(1);
+    const auto n = std::min(bytesLeft, bytes.size());
+    if (session.idx.read(bytes.data(), n) != static_cast<int>(n)) return LookupResult::ReadError;
+    bytesLeft -= n;
+    for (size_t i = 0; i < n; ++i) {
+      if (suffixLeft) {
+        if (--suffixLeft == 0) length = 0;
+        continue;
+      }
+      if (bytes[i]) {
+        if (length < sizeof(wordBuf) - 1) wordBuf[length] = bytes[i];
+        if (length < sizeof(wordBuf)) ++length;
+        continue;
+      }
+      if (++entries > 3 * SAMPLE_INTERVAL) return LookupResult::ReadError;
+      suffixLeft = 8;
+      if (!length || length >= sizeof(wordBuf)) continue;
+      wordBuf[length] = '\0';
+      if (StringUtils::asciiCaseCmp(wordBuf, target.c_str()) == 0) continue;
+      const int cutoff = out.count < out.items.size() ? distanceLimit : out.items.back().distance;
+      const int score = suggestionDistance(target, wordBuf, length, cutoff, row.get());
+      if (score <= cutoff) retainSuggestion(out, wordBuf, length, score);
+    }
+  }
+  if (suffixLeft || length) return LookupResult::ReadError;
+  return out.count ? LookupResult::Found : LookupResult::NotFound;
 }
