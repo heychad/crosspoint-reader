@@ -128,7 +128,8 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **F1 history recording.** Initial and nested EPUB lookups record the word, match type, and source in the book’s cache. Back and read failures leave history alone.
 - [x] **F1 history screen.** The EPUB menu lists the newest 50 lookups across the current and older CrossInk book caches. Tap to reopen a definition. Hold to delete one occurrence after confirmation. Device validation is pending.
 - [x] **F2 spelling suggestions.** After a miss, choose a nearby headword from the preferred dictionary. The same picker works inside a definition. Device response time is pending.
-- [ ] **Dictionaries.** Add independent dictionary font controls (F3), preparation tools (F4), and cancellation during fallback search.
+- [x] **F3 global dictionary font.** Choose an installed family and size for definitions. The book resumes with its reading font. Physical font switching is pending.
+- [ ] **Dictionaries.** Finish F3 per-book font overrides and migration, add preparation tools (F4), and support cancellation during fallback search.
 - [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
 - [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.

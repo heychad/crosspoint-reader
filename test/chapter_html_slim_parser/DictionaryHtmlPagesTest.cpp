@@ -37,7 +37,7 @@ class DictionaryHtmlPagesTest : public ::testing::Test {
       ESP.freeHeap = freeHeap;
       ESP.maxAllocHeap = maxAllocHeap;
     };
-    EXPECT_FALSE(buildDictionaryHtmlPages(renderer, definition, 160, 16, pages));
+    EXPECT_FALSE(buildDictionaryHtmlPages(renderer, definition, 160, 16, pages, 0));
     EXPECT_TRUE(pages.empty());
     EXPECT_EQ(renderer.fontPreparations, 1u);
     EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
@@ -45,8 +45,10 @@ class DictionaryHtmlPagesTest : public ::testing::Test {
 };
 
 TEST_F(DictionaryHtmlPagesTest, SmallDefinitionKeepsStyledPages) {
-  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one <b>two</b> three</p>", 160, 64, pages));
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one <b>two</b> three</p>", 160, 64, pages, 37));
   ASSERT_EQ(pages.size(), 1u);
+  EXPECT_TRUE(renderer.preparedAdvances.count({37, 0, 'o'}));
+  EXPECT_FALSE(renderer.preparedAdvances.count({0, 0, 'o'}));
   EXPECT_FALSE(pages.front()->elements.empty());
   EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
 }
@@ -61,7 +63,7 @@ TEST_F(DictionaryHtmlPagesTest, FragmentationStopsBeforePreparingAnotherParagrap
 
 TEST_F(DictionaryHtmlPagesTest, LowEntryHeapAvoidsStartingParser) {
   ESP.freeHeap = 60 * 1024;
-  EXPECT_FALSE(buildDictionaryHtmlPages(renderer, "<p>one two three</p>", 160, 16, pages));
+  EXPECT_FALSE(buildDictionaryHtmlPages(renderer, "<p>one two three</p>", 160, 16, pages, 0));
   EXPECT_TRUE(pages.empty());
   EXPECT_EQ(renderer.fontPreparations, 0u);
 }
@@ -69,7 +71,7 @@ TEST_F(DictionaryHtmlPagesTest, LowEntryHeapAvoidsStartingParser) {
 TEST_F(DictionaryHtmlPagesTest, PageCountLimitAlsoStopsParsing) {
   std::string definition;
   for (int i = 0; i < 100; ++i) definition += "<p>one two three four five six seven eight</p>";
-  EXPECT_FALSE(buildDictionaryHtmlPages(renderer, definition, 160, 16, pages));
+  EXPECT_FALSE(buildDictionaryHtmlPages(renderer, definition, 160, 16, pages, 0));
   EXPECT_TRUE(pages.empty());
   EXPECT_LT(renderer.fontPreparations, 100u);
   EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <string>
 
 #include "activities/UiListActivity.h"
 
@@ -10,13 +11,16 @@ class EnumSelectionActivity final : public UiListActivity {
  public:
   EnumSelectionActivity(GfxRenderer& renderer, MappedInputManager& input, StrId title, std::span<const StrId> labels,
                         int selected);
+  EnumSelectionActivity(GfxRenderer& renderer, MappedInputManager& input, StrId title,
+                        std::span<const std::string> labels, int selected);
   void onEnter() override;
 
  private:
   StrId title;
   std::span<const StrId> labels;
+  std::span<const std::string> textLabels;
   int initialSelection;
-  int listCount() const override { return static_cast<int>(labels.size()); }
+  int listCount() const override { return static_cast<int>(labels.size() + textLabels.size()); }
   const char* headerTitle() const override { return I18N.get(title); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;

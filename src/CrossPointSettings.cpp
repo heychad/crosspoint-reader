@@ -122,7 +122,7 @@ crossinkimport::ApplyResult CrossPointSettings::importCrossInkSettings(
                       DeserializationOption::NestingLimit(16)) ||
       !proposed.is<JsonObjectConst>())
     return crossinkimport::ApplyResult::Unavailable;
-  for (const char* key : {"sdFontFamilyName", "dictionaryName", "keyboardLayouts", "bleRemotes"})
+  for (const char* key : {"sdFontFamilyName", "dictionaryFont", "dictionaryName", "keyboardLayouts", "bleRemotes"})
     proposed.as<JsonObject>().remove(key);
   toJson(proposed);
   if (proposed.overflowed()) return crossinkimport::ApplyResult::Unavailable;
@@ -311,6 +311,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
     doc["sdFontFamilyName"] = sdFontFamilyName;
   }
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, save manually
+  if (dictionarySdFontFamilyName[0]) doc["dictionaryFont"] = dictionarySdFontFamilyName;
+  doc["dictionaryFontSize"] = dictionaryFontPointSize;
   if (dictionaryName[0] != '\0') {
     doc["dictionaryName"] = dictionaryName;
   }
@@ -541,6 +543,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   }
   if (storedFontFamily != STORED_NOTOSANS) needsResave = true;
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, load manually
+  const char* dictionaryFont = doc["dictionaryFont"] | "";
+  copyToField(dictionarySdFontFamilyName,
+              strlen(dictionaryFont) < sizeof(dictionarySdFontFamilyName) ? dictionaryFont : "",
+              sizeof(dictionarySdFontFamilyName));
+  dictionaryFontPointSize = doc["dictionaryFontSize"] | static_cast<uint8_t>(0);
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
   // Language -- stored as code string for stability across enum reorders.
   if (doc["language"].is<const char*>()) {

@@ -411,3 +411,16 @@ Reopening a history entry with a recorded source looks up that exact entry.
 The reader checks at most three index samples (768 entries), ranks by byte
 edit distance, and shows repeated headwords once. Device timing is pending.
 [CrossInk stable dictionary lookup](https://github.com/uxjulia/CrossInk/blob/v2.0.0/src/util/Dictionary.cpp)
+
+### Dictionary font
+
+With a dictionary and an SD font installed, open **Settings → Reader →
+Dictionary font** to choose a family for definitions. **Dictionary font size**
+sets its point size. **Use reading font** follows the open book’s family.
+If the book uses an SD font, its definitions can use that family at a different
+size. **Use reading size** follows the book’s point size.
+
+The definition viewer applies the same font to styled entries, plain text,
+and word selection. Closing the viewer reloads the book font. If the selected
+dictionary font cannot load, the viewer uses the reading font. Choosing a
+dictionary font for one book and importing old per-book choices are pending.

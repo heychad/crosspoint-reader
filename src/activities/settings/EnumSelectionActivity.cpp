@@ -8,6 +8,10 @@ EnumSelectionActivity::EnumSelectionActivity(GfxRenderer& renderer, MappedInputM
                                              std::span<const StrId> labels, int selected)
     : UiListActivity("EnumSelection", renderer, input), title(title), labels(labels), initialSelection(selected) {}
 
+EnumSelectionActivity::EnumSelectionActivity(GfxRenderer& renderer, MappedInputManager& input, StrId title,
+                                             std::span<const std::string> labels, int selected)
+    : UiListActivity("EnumSelection", renderer, input), title(title), textLabels(labels), initialSelection(selected) {}
+
 void EnumSelectionActivity::onEnter() {
   UiListActivity::onEnter();
   nav.reset(std::clamp(initialSelection, 0, std::max(0, listCount() - 1)));
@@ -22,8 +26,8 @@ void EnumSelectionActivity::activateIndex(int index) {
 void EnumSelectionActivity::provideRow(void* context, uint16_t index, freeink::ui::ListItem& item) {
   const auto* self = static_cast<EnumSelectionActivity*>(context);
   item = {};
-  if (index >= self->labels.size()) return;
-  item.label = I18N.get(self->labels[index]);
+  if (index >= self->listCount()) return;
+  item.label = self->textLabels.empty() ? I18N.get(self->labels[index]) : self->textLabels[index].c_str();
   item.actionValue = static_cast<int16_t>(index);
 }
 

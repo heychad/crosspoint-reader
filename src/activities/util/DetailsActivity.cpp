@@ -53,7 +53,7 @@ void DetailsActivity::layoutDescription() {
   pages.clear();
   laidOutRect = descriptionRect;
   if (!buildDictionaryHtmlPages(renderer, spec.description, static_cast<uint16_t>(descriptionRect.width),
-                                static_cast<uint16_t>(descriptionRect.height), pages) ||
+                                static_cast<uint16_t>(descriptionRect.height), pages, SETTINGS.getReaderFontId()) ||
       pages.empty()) {
     LOG_INF("DETAILS", "Styled description unavailable; using plain text");
     pages.clear();

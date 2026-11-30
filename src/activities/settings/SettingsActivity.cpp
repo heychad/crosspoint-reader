@@ -527,25 +527,27 @@ void SettingsActivity::toggleSelectedSetting() {
         SETTINGS.saveToFile();
         rebuildSettings();
       };
+      if (totalValues > OptionPopup::maxOptions()) {
+        auto picker =
+            setting.enumStringValues.empty()
+                ? makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, setting.nameId, setting.enumLabels(),
+                                                           cur)
+                : makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, setting.nameId,
+                                                           std::span<const std::string>{setting.enumStringValues}, cur);
+        if (!picker) {
+          LOG_ERR("SETTINGS", "OOM: enum selection");
+          return;
+        }
+        startActivityForResult(std::move(picker), [onSelect = std::move(onSelect)](const ActivityResult& result) {
+          if (!result.isCancelled) onSelect(std::get<MenuResult>(result.data).action);
+        });
+        return;
+      }
       if (!setting.enumStringValues.empty()) {
         optionPopup.show(setting.nameId, setting.enumStringValues, cur, std::move(onSelect));
       } else {
-        const auto enumLabels = setting.enumLabels();
-        if (enumLabels.size() > static_cast<size_t>(OptionPopup::maxOptions())) {
-          auto picker =
-              makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, setting.nameId, enumLabels, cur);
-          if (!picker) {
-            LOG_ERR("SETTINGS", "OOM: enum selection");
-            return;
-          }
-          startActivityForResult(std::move(picker), [onSelect = std::move(onSelect)](const ActivityResult& result) {
-            const auto* selected = std::get_if<MenuResult>(&result.data);
-            if (!result.isCancelled && selected) onSelect(selected->action);
-          });
-          return;
-        }
-        optionPopup.show(setting.nameId, enumLabels.data(), static_cast<int>(enumLabels.size()), cur,
-                         std::move(onSelect));
+        const auto labels = setting.enumLabels();
+        optionPopup.show(setting.nameId, labels.data(), static_cast<int>(labels.size()), cur, std::move(onSelect));
       }
       requestUpdate();
       return;

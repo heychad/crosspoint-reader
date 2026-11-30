@@ -35,7 +35,7 @@ class ClipSelectionActivity final : public Activity {
   // The definition viewer retains these pages until this child exits.
   ClipSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                         std::span<const std::unique_ptr<Page>> borrowedPages, int marginLeft, int marginTop,
-                        Selection selection, int initialX = -1, int initialY = -1);
+                        Selection selection, int initialX, int initialY, int definitionFontId);
 
   void onEnter() override;
   void loop() override;

@@ -132,15 +132,16 @@ struct FontCacheManager {
 struct Renderer {
   FontCacheManager cache;
   FontCacheManager* getFontCacheManager() { return &cache; }
-  int getTextAdvanceX(int, const char* text, EpdFontFamily::Style) const {
+  int getTextAdvanceX(int fontId, const char* text, EpdFontFamily::Style) const {
+    assert(fontId == 37);
     const auto* ptr = reinterpret_cast<const unsigned char*>(text);
     int width = 0;
     while (*ptr) { utf8NextCodepoint(&ptr); ++width; }
     return width;
   }
-  void ensureSdCardFontReady(int, const char*, int) { cache.released = false; }
+  void ensureSdCardFontReady(int fontId, const char*, int) { assert(fontId == 37); cache.released = false; }
   int getSpaceWidth(int, EpdFontFamily::Style) const { return 1; }
-  int getLineHeight(int, float) const { return 10; }
+  int getLineHeight(int fontId, float) const { assert(fontId == 37); return 10; }
 };
 struct Settings {
   bool touchReaderControls = true;
@@ -216,11 +217,12 @@ struct DictionarySuggestionsActivity {
 };
 struct ClipSelectionActivity {
 ''' + selection + r'''
-  template<typename... Args> explicit ClipSelectionActivity(Args&&...) {}
+  ClipSelectionActivity(Renderer&, MappedInputManager&, std::span<const std::unique_ptr<Page>>, int, int, Selection, int, int, int fontId) { assert(fontId == 37); }
 };
 bool styledAvailable = false;
 bool buildDictionaryHtmlPages(Renderer& renderer, const std::string&, uint16_t, uint16_t,
-                               std::vector<std::unique_ptr<Page>>& pages) {
+                               std::vector<std::unique_ptr<Page>>& pages, int fontId) {
+  assert(fontId == 37);
   renderer.cache.released = false;
   if (!styledAvailable) return false;
   for (int i = 0; i < 4; ++i) pages.push_back(std::make_unique<Page>());
@@ -228,6 +230,7 @@ bool buildDictionaryHtmlPages(Renderer& renderer, const std::string&, uint16_t, 
 }
 std::string htmlToPlainText(const std::string& text, char) { return text; }
 struct DictionaryDefinitionActivity {
+  int definitionFontId = 37;
   struct PlainSelectionLine;
 ''' + structs + r'''
   Renderer renderer;

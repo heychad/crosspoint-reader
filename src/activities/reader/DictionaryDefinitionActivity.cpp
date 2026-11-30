@@ -19,6 +19,7 @@
 #include "DictionarySuggestionsActivity.h"
 #include "HapticFeedback.h"
 #include "ReaderUtils.h"
+#include "SdCardFontSystem.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -142,7 +143,11 @@ bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::str
 }
 
 void DictionaryDefinitionActivity::onEnter() {
+  RenderLock lock;
   Activity::onEnter();
+  hasFontOverride =
+      SETTINGS.dictionarySdFontFamilyName[0] || (SETTINGS.dictionaryFontPointSize && SETTINGS.sdFontFamilyName[0]);
+  definitionFontId = hasFontOverride ? sdFontSystem.activateDictionaryFont(renderer) : SETTINGS.getReaderFontId();
   initialLayoutFailed = !prepareDefinition(content);
   if (initialLayoutFailed) {
     content.lines.clear();
@@ -176,6 +181,10 @@ void DictionaryDefinitionActivity::onExit() {
   Activity::onExit();
   if (auto* fcm = renderer.getFontCacheManager()) {
     fcm->releaseSdFontCaches();
+  }
+  if (hasFontOverride) {
+    content.releasePayload();
+    sdFontSystem.restoreBookFont(renderer);
   }
 }
 
@@ -212,7 +221,7 @@ bool DictionaryDefinitionActivity::layoutHtmlPages(Definition& next) {
     return false;
   }
   if (!buildDictionaryHtmlPages(renderer, definition, static_cast<uint16_t>(body.width),
-                                static_cast<uint16_t>(body.height), pages)) {
+                                static_cast<uint16_t>(body.height), pages, definitionFontId)) {
     return false;
   }
   definition.clear();
@@ -249,7 +258,7 @@ bool DictionaryDefinitionActivity::wrapText(Definition& next) {
   lines.clear();
   if (!reserveLines(next, definition.size() / 32 + 8)) return false;
 
-  const int fontId = SETTINGS.getReaderFontId();
+  const int fontId = definitionFontId;
   // SD-card fonts: merge every definition codepoint into the persistent
   // advance table up front. Otherwise each unseen codepoint measured below
   // falls back to an on-demand glyph load from SD (8-slot overflow ring).
@@ -512,7 +521,7 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
 
 bool DictionaryDefinitionActivity::buildPlainSelectionPages() {
   // Only the selection window gets packed word arenas; the definition keeps its cheap line spans.
-  const int fontId = SETTINGS.getReaderFontId();
+  const int fontId = definitionFontId;
   const int lineHeight = renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
   const int pageCount = std::min<int>(SELECTION_PAGE_WINDOW, content.totalPages - content.selectionPage);
   const size_t scratchBytes =
@@ -595,8 +604,8 @@ void DictionaryDefinitionActivity::startSelection(const int x, const int y) {
                          std::min<size_t>(SELECTION_PAGE_WINDOW, content.pages.size() - content.selectionPage));
   }
   const auto body = bodyArea();
-  auto selection =
-      makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, pages, body.x, body.y, content.selection, x, y);
+  auto selection = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, pages, body.x, body.y,
+                                                            content.selection, x, y, definitionFontId);
   if (!selection) {
     LOG_ERR("DICT", "OOM: definition selection (%u bytes)", static_cast<unsigned>(sizeof(ClipSelectionActivity)));
     lookup->selectionPages.clear();
@@ -778,7 +787,7 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   // Body: two-pass draw inside a prewarm scope (same pattern as the reader's
   // renderContents) so SD-card font glyphs load from SD in one batch instead
   // of one on-demand overflow read per character on every page turn.
-  const int fontId = SETTINGS.getReaderFontId();
+  const int fontId = definitionFontId;
   const BodyArea body = bodyArea();
   auto* fcm = renderer.getFontCacheManager();
   auto scope = fcm->createPrewarmScope();

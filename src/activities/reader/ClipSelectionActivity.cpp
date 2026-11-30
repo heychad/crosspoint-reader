@@ -60,7 +60,7 @@ ClipSelectionActivity::ClipSelectionActivity(GfxRenderer& renderer, MappedInputM
 ClipSelectionActivity::ClipSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                              std::span<const std::unique_ptr<Page>> borrowedPages, const int marginLeft,
                                              const int marginTop, const Selection selection, const int initialX,
-                                             const int initialY)
+                                             const int initialY, const int definitionFontId)
     : Activity("ClipSelection", renderer, mappedInput),
       borrowedPages(borrowedPages),
       initialSelection(selection),
@@ -68,7 +68,9 @@ ClipSelectionActivity::ClipSelectionActivity(GfxRenderer& renderer, MappedInputM
       marginTop(marginTop),
       initialX(initialX),
       initialY(initialY),
-      mode(Mode::DefinitionLookup) {}
+      mode(Mode::DefinitionLookup) {
+  fontId = definitionFontId;
+}
 
 void ClipSelectionActivity::onEnter() {
   RenderLock lock;
@@ -77,7 +79,7 @@ void ClipSelectionActivity::onEnter() {
   std::string dictionaryPath;
   lookupAvailable =
       mode == Mode::DefinitionLookup || DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath);
-  fontId = SETTINGS.getReaderFontId();
+  if (mode != Mode::DefinitionLookup) fontId = SETTINGS.getReaderFontId();
   lineHeight = renderer.getLineHeight(fontId);
   const bool extracted = extractWords();
   if (!extracted && mode == Mode::DefinitionLookup) {

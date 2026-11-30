@@ -37,6 +37,8 @@ class DictionaryDefinitionActivity final : public Activity {
  private:
   // One wrapped display line: a byte span of `definition`. Wrapping keeps
   // lines under the screen width, so uint16_t length is ample.
+  int definitionFontId = 0;
+  bool hasFontOverride = false;
   struct PlainSelectionLine;
 
   struct Line {

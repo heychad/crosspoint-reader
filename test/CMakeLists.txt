@@ -201,6 +201,7 @@ add_test(NAME ClipSelectionTouch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 add_test(NAME ReaderActivityCapability COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_activity_capability.py)
 add_test(NAME PanicRegisterCapture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_panic_register_capture.py)
 
+add_test(NAME dictionary_font_controls COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dictionary_fallback/test_font_controls.py)
 add_test(NAME dictionary_history_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dictionary_fallback/test_replay.py)
 add_test(NAME dictionary_fallback COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dictionary_fallback/test_fallback.py)
 add_test(NAME recursive_dictionary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_recursive_dictionary.py)

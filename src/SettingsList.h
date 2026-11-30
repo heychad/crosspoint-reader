@@ -163,6 +163,59 @@ inline SettingInfo buildFontSizeSetting(const SdCardFontRegistry* registry) {
   return s;
 }
 
+inline SettingInfo buildDictionaryFontFamilySetting(const SdCardFontRegistry& registry) {
+  SettingInfo s;
+  s.nameId = StrId::STR_DICTIONARY_FONT;
+  s.type = SettingType::ENUM;
+  s.key = "dictionaryFont";
+  s.category = StrId::STR_CAT_READER;
+  s.enumStringValues.emplace_back(tr(STR_USE_READER_FONT));
+  for (const auto& family : registry.getFamilies()) {
+    if (s.enumStringValues.size() == 255) break;
+    if (!family.name.empty() && family.name.size() < sizeof(SETTINGS.dictionarySdFontFamilyName))
+      s.enumStringValues.push_back(family.name);
+  }
+  s.valueGetter = [names = s.enumStringValues] {
+    const auto it = std::find(names.begin() + 1, names.end(), SETTINGS.dictionarySdFontFamilyName);
+    return static_cast<uint8_t>(it == names.end() ? 0 : it - names.begin());
+  };
+  s.valueSetter = [names = s.enumStringValues](uint8_t index) {
+    if (index >= names.size()) return;
+    strcpy(SETTINGS.dictionarySdFontFamilyName, index ? names[index].c_str() : "");
+    if (!index) SETTINGS.dictionaryFontPointSize = 0;
+  };
+  return s;
+}
+
+inline SettingInfo buildDictionaryFontSizeSetting(const SdCardFontRegistry& registry) {
+  SettingInfo s;
+  s.nameId = StrId::STR_DICTIONARY_FONT_SIZE;
+  s.type = SettingType::ENUM;
+  s.key = "dictionaryFontSize";
+  s.category = StrId::STR_CAT_READER;
+  const char* family =
+      SETTINGS.dictionarySdFontFamilyName[0] ? SETTINGS.dictionarySdFontFamilyName : SETTINGS.sdFontFamilyName;
+  std::vector<uint8_t> sizes{0};
+  s.enumStringValues.emplace_back(tr(STR_USE_READER_FONT_SIZE));
+  if (*family && registry.findFamily(family)) {
+    for (auto pt : readerFontPointSizes(&registry, family)) {
+      if (pt && sizes.size() < 255) {
+        sizes.push_back(pt);
+        s.enumStringValues.push_back(std::to_string(pt) + " pt");
+      }
+    }
+  }
+  s.valueGetter = [sizes] {
+    if (sizes.size() == 1 || !SETTINGS.dictionaryFontPointSize) return uint8_t{0};
+    const auto nearest = snapToNearestPointSize(sizes.data() + 1, sizes.size() - 1, SETTINGS.dictionaryFontPointSize);
+    return static_cast<uint8_t>(std::find(sizes.begin() + 1, sizes.end(), nearest) - sizes.begin());
+  };
+  s.valueSetter = [sizes](uint8_t index) {
+    if (index < sizes.size()) SETTINGS.dictionaryFontPointSize = sizes[index];
+  };
+  return s;
+}
+
 // Build the dictionary selection setting dynamically from the folders discovered
 // under /dictionaries. "None" plus one option per dictionary; the selected folder
 // name persists in SETTINGS.dictionaryName (saved/loaded manually in
@@ -422,7 +475,11 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
     // Insert at the end of the Reader category (just before the first Controls entry).
     auto it =
         std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.category == StrId::STR_CAT_CONTROLS; });
-    v.insert(it, buildDictionarySetting(*dictionaries));
+    it = v.insert(it, buildDictionarySetting(*dictionaries));
+    if (registry && registry->getFamilyCount()) {
+      it = v.insert(it + 1, buildDictionaryFontFamilySetting(*registry));
+      v.insert(it + 1, buildDictionaryFontSizeSetting(*registry));
+    }
   }
   return v;
 }

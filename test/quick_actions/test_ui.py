@@ -61,6 +61,7 @@ main=r'''
 #include <HalFrontlight.h>
 #include <HalTiltSensor.h>
 #include "activities/reader/QuickActionsActivity.h"
+#include <vector>
 #include "activities/settings/EnumSelectionActivity.h"
 #include <CrossPointSettings.h>
 using A=readershortcuts::Action;
@@ -90,6 +91,10 @@ int main(){
  const int last=static_cast<int>(A::Count)-1;
  EnumSelectionActivity lastChoice(r,input,StrId::STR_QUICK_ACTIONS,readershortcuts::ACTION_LABELS,last);lastChoice.onEnter();
  assert(lastChoice.highlight()==last);lastChoice.tap(last);assert(lastChoice.selected==last);
+ std::vector<std::string> families(20,"Serif");families.back()="Last family";
+ EnumSelectionActivity fontChoice(r,input,StrId::STR_QUICK_ACTIONS,std::span<const std::string>{families},19);fontChoice.onEnter();
+ assert(fontChoice.highlight()==19 && std::strcmp(fontChoice.row(19).label,"Last family")==0);
+ fontChoice.tap(19);assert(fontChoice.finished && fontChoice.selected==19);
  EnumSelectionActivity cancelled(r,input,StrId::STR_QUICK_ACTIONS,readershortcuts::ACTION_LABELS,0);cancelled.onEnter();cancelled.back();assert(cancelled.finished && cancelled.selected==-1);
  SETTINGS.readerQuickActions={};
  QuickActionsActivity chooseSaved(r,input,QuickActionsActivity::Mode::Configure,all);chooseSaved.onEnter();chooseSaved.tap(0);
