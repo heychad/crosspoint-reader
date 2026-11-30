@@ -111,18 +111,24 @@ def settings_inventory(ref):
     delta = json.loads((path.parent / 'RC3_SETTINGS_DELTA.json').read_text())
     if delta['base_reference'] != inventory['reference']:
         raise ValueError('RC3 settings delta does not match the reviewed base')
-    ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', delta['reference'], ref],
-                              cwd=ROOT, capture_output=True)
-    if ancestor.returncode == 0:
-        inventory['reference'] = delta['reference']
-        inventory['source_blobs'].update(delta['source_blobs'])
-        inventory['groups'].extend(delta['groups'])
-    elif ancestor.returncode != 1:
-        # An RC2-only checkout can still audit its older tags.
-        prior = subprocess.run(['git', 'merge-base', '--is-ancestor', ref, inventory['reference']],
-                               cwd=ROOT, capture_output=True)
-        if prior.returncode != 0:
-            raise ValueError('Cannot resolve settings audit ancestry. Fetch both release references.')
+    stable = json.loads((path.parent / 'STABLE_2_0_SETTINGS_DELTA.json').read_text())
+    if stable['base_reference'] != delta['reference']:
+        raise ValueError('Stable settings delta does not match the reviewed RC3 tree')
+    # Stable was published from v1.6.1. Its tree delta was reviewed against RC3
+    # even though RC3 is not a Git ancestor of the stable release.
+    def ancestor_status(base, tip):
+        return subprocess.run(['git', 'merge-base', '--is-ancestor', base, tip],
+                              cwd=ROOT, capture_output=True).returncode
+
+    stable_applies = ancestor_status(stable['reference'], ref) == 0
+    rc_status = ancestor_status(delta['reference'], ref)
+    if stable_applies or rc_status == 0:
+        for step in ([delta, stable] if stable_applies else [delta]):
+            inventory['reference'] = step['reference']
+            inventory['source_blobs'].update(step['source_blobs'])
+            inventory['groups'].extend(step['groups'])
+    elif rc_status != 1 and ancestor_status(ref, inventory['reference']) != 0:
+        raise ValueError('Cannot resolve settings audit ancestry. Fetch both release references.')
     allowed = {'mapped', 'conditional', 'partial', 'open', 'later',
                'board-excluded', 'preserve-native', 'skip'}
     counts = Counter()

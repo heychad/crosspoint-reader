@@ -24,6 +24,20 @@ reuses stable’s exact-path lookup for adjacent contents entries during the
 linear chapter scan. Other improvements to out-of-order entries and metadata
 I/O require separate comparison.
 
+### Community shortlist
+
+Refresh this list when checking the upstream tags before a firmware batch.
+Open issues and pull requests inform the choice. Integration starts from a
+tagged release unless Chad picks an exception.
+
+| Pick | What matters on Chad’s reader |
+| --- | --- |
+| Recommend next | CrossInk stable’s word-hold choices and dictionary fallback directly affect the clipping and lookup workflow. [Release notes](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0) |
+| Compare on hardware | CrossPoint’s 2.1.0rc X4 Pro display changes address text residue. Compare tap-to-settled-text time and ghosting on the same pages with matching antialiasing settings. [Release notes](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc) |
+| Watch | The proposal to prepare upcoming EPUB text pages in PSRAM targets repeated forward page turns. Track its review and eventual release. [PR 4645](https://github.com/crosspoint-reader/crosspoint-reader/pull/4645) |
+| Watch | An X4 Pro owner reported slow or inconsistent clipping selection on stock 2.0.0. Compare the reported interaction with the fork during the next clipping check. [Issue 4660](https://github.com/crosspoint-reader/crosspoint-reader/issues/4660) |
+| Research only | InkPaper is an experimental Rust reader for this exact board with a desktop simulator. A useful comparison would measure the same EPUB and typography on both readers. [InkPaper](https://github.com/OueslatiGhaith/inkpaper) |
+
 ## Release channels
 
 Chad selected stable releases and tagged release candidates on November 11,
@@ -139,7 +153,7 @@ stay in place. Offline comparisons use the previous remote-specific refs,
 falling back to local tags only before the first refresh. Review a new tag before changing the
 comparison baseline.
 
-The default snapshot compares stable v2.0.0 with v1.6.1 and checks the 160 previously classified RC catalog/save keys for drift. The
+The default snapshot compares stable v2.0.0 with v1.6.1 and checks 161 catalog/save keys for drift, including the open word-hold setting. The
 [RC2 inventory](RC2_SETTINGS_INVENTORY.json) covers 157 keys and the
 [RC3 delta](RC3_SETTINGS_DELTA.json) classifies the three additions. Explicit
 RC2 comparisons use the original inventory. RC3 also moves focus and guide
@@ -149,8 +163,9 @@ the existing saved values.
 Changed reviewed source files require a new semantic audit, including changes
 to defaults, enum values, nested codecs, or behavior with the same key names.
 Matching hashes mean the reviewed sources are unchanged, not that every
-preference migrates or that device validation is complete. The inventory records compatible paragraph-indent policies and the remaining
-font/spacing limits; no selected key remains classified Open.
+preference migrates or that device validation is complete. The [stable delta](STABLE_2_0_SETTINGS_DELTA.json) records the open
+`wordHoldAction` key. The stable audit still flags `lib/Epub/Epub/ParsedText.cpp`
+for a semantic review of layout behavior.
 Use the [development process](DEVELOPMENT_PROCESS.md) for verification depth.
 Keep the known device-tested revision available for rollback.
 

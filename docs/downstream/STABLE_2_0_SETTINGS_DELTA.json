@@ -1,0 +1,24 @@
+{
+  "reference": "2cdd6117568c8877c3180d5fac8d5b20e55d1ac7",
+  "base_reference": "0b939f41ec22c0d647a5c65ec5126141cbe7e565",
+  "source_blobs": {
+    "src/SettingsList.cpp": "dfe2e7afae1d0c6134838bb496b1468c140e5437",
+    "src/SettingsList.h": "000c6c760be7fe4031aad395db55d2d83ed10dfb",
+    "src/CrossPointSettings.cpp": "dbd7673fc35275555f64e3aa0b17ab67700de2ad",
+    "src/CrossPointSettings.h": "d08457198cc4ae5c57b24b1ff635fe57d1c65b2f",
+    "src/util/ReaderStatusBarConfig.h": "9932db7b33e033b9c060872e83792985892dc11d"
+  },
+  "groups": [
+    {
+      "handling": "open",
+      "keys": [
+        "wordHoldAction"
+      ],
+      "behavior": "CrossInk stable supports Lookup, Clip, and Ask after a word hold. A book can override the global choice. The fork currently opens its selection toolbar.",
+      "evidence": [
+        "docs/downstream/FEATURE_PARITY.md",
+        "docs/downstream/UPSTREAM_STRATEGY.md"
+      ]
+    }
+  ]
+}

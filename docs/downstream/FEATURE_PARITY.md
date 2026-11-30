@@ -102,8 +102,8 @@ and [CrossInk RC3](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0-rc3).
 ## Full X4 Pro parity after the first release scope
 
 The 28 rows above track the original release. On November 30 Chad prioritized
-full X4 Pro parity ahead of further personal features. The previously deferred
-items below now belong to the parity backlog. Nearby device-to-device sync
+full X4 Pro parity ahead of further personal features. This list tracks eligible community features for comparison. The previously
+deferred items remain choices for Chad to promote into a firmware batch. Nearby device-to-device sync
 remains the explicit skip. A checkbox here requires the complete behavior
 on this fork; a source or host check alone covers only its stated scope.
 

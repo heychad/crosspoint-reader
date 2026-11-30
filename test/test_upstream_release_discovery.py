@@ -1,6 +1,7 @@
 """Check stable/RC discovery against two remotes with colliding tag names."""
 
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -54,6 +55,41 @@ class UpstreamReleaseDiscovery(unittest.TestCase):
                 self.assertEqual(snapshot.git('status', '--porcelain'), '')
                 with self.assertRaises(ValueError):
                     snapshot.upstream_revisions('crossink', ['nightly'], False, False)
+
+    def test_squashed_stable_release_extends_rc_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / 'repo'
+            base = repository(repo, [])
+            docs = repo / 'docs/downstream'
+            docs.mkdir(parents=True)
+            with patch.object(snapshot, 'ROOT', repo):
+                def commit(text):
+                    (repo / 'catalog').write_text(text)
+                    snapshot.git('add', 'catalog')
+                    snapshot.git('-c', 'commit.gpgsign=false', 'commit', '-qm', text)
+                    return snapshot.revision('HEAD')
+
+                def inventory(name, revision, previous):
+                    group = {'handling': 'open', 'keys': [name], 'behavior': name, 'evidence': ['catalog']}
+                    return {'reference': revision, 'base_reference': previous, 'schema_version': 1,
+                            'source_blobs': {'catalog': snapshot.git('rev-parse', revision + ':catalog')},
+                            'groups': [group]}
+
+                rc2 = commit('rc2')
+                rc3 = commit('rc3')
+                snapshot.git('checkout', '--detach', base)
+                stable = commit('stable')
+                for filename, data in [
+                    ('RC2_SETTINGS_INVENTORY.json', inventory('two', rc2, base)),
+                    ('RC3_SETTINGS_DELTA.json', inventory('three', rc3, rc2)),
+                    ('STABLE_2_0_SETTINGS_DELTA.json', inventory('stable', stable, rc3)),
+                ]:
+                    (docs / filename).write_text(json.dumps(data))
+                for revision, expected in [(rc2, 1), (rc3, 2), (stable, 3)]:
+                    result = snapshot.settings_inventory(revision)
+                    self.assertEqual(result['catalog_and_save_keys'], expected)
+                    self.assertEqual(result['changed_sources'], [])
+                self.assertEqual(snapshot.settings_inventory(commit('next'))['changed_sources'], ['catalog'])
 
     def test_remote_ownership_and_peeled_commits(self):
         with tempfile.TemporaryDirectory() as tmp:
