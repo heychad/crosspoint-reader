@@ -72,6 +72,11 @@ class HalFile : public Print {
     return ok;
   }
   size_t fileSize() const { return data_ ? data_->bytes.size() : 0; }
+  size_t size() const { return fileSize(); }
+  size_t position() const { return cursor_; }
+  bool seek(size_t pos) { return pos <= fileSize() && seekSet(pos); }
+  bool seekCur(int64_t delta) { return seek(static_cast<size_t>(static_cast<int64_t>(cursor_) + delta)); }
+  bool available() const { return cursor_ < fileSize(); }
   uint64_t fileSize64() const { return fileSize(); }
   bool isDirectory() const { return data_ && data_->directory; }
   size_t getName(char* output, size_t size) const {

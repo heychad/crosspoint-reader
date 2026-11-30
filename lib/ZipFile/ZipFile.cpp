@@ -330,6 +330,28 @@ bool ZipFile::getInflatedFileSize(const char* filename, size_t* size) {
   return true;
 }
 
+bool ZipFile::getStoredFileRange(const char* filename, StoredRange& range) {
+  const ScopedOpenClose archive{*this};
+  FileStatSlim stat{};
+  if (!archive || !loadFileStatSlim(filename, &stat) || stat.method != ZIP_METHOD_STORED ||
+      stat.compressedSize != stat.uncompressedSize || !file.seek(stat.localHeaderOffset))
+    return false;
+  uint8_t header[30];
+  if (file.read(header, sizeof(header)) != sizeof(header) || readLe32(header) != 0x04034b50 ||
+      (readLe16(header + 6) & 1) || readLe16(header + 8) != ZIP_METHOD_STORED)
+    return false;
+  const size_t nameLength = strlen(filename);
+  char name[256];
+  if (nameLength >= sizeof(name) || readLe16(header + 26) != nameLength ||
+      file.read(name, nameLength) != static_cast<int>(nameLength) || memcmp(name, filename, nameLength))
+    return false;
+  const uint64_t offset = uint64_t(stat.localHeaderOffset) + sizeof(header) + nameLength + readLe16(header + 28);
+  if (offset + stat.uncompressedSize > zipDetails.centralDirOffset || offset + stat.uncompressedSize > file.size())
+    return false;
+  range = {static_cast<uint32_t>(offset), stat.uncompressedSize};
+  return true;
+}
+
 int ZipFile::fillUncompressedSizes(std::deque<SizeTarget>& targets, std::deque<uint32_t>& sizes) {
   if (targets.empty()) {
     return 0;

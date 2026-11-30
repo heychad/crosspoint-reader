@@ -47,6 +47,8 @@ class Epub {
   // User-presentable reason the encrypted-entry accessor could not be opened.
   std::string protectionError;
   ReferencePageMap referencePages;
+  uint32_t optimizerIndexOffset = 0;
+  uint16_t optimizerImageCount = 0;
 
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
@@ -66,6 +68,8 @@ class Epub {
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
   void loadReferencePages();
+  void loadOptimizerImageIndex();
+  bool seedOptimizerImageCache(const char* href, int width, int height, const char* destination) const;
   const ReferencePageMap& getReferencePages() const { return referencePages; }
   bool loadMetadata(std::string& title, std::string& author, std::string* series = nullptr,
                     std::string* genre = nullptr, std::optional<float>* seriesIndex = nullptr);

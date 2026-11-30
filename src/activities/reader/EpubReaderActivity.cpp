@@ -526,9 +526,15 @@ bool EpubReaderActivity::loadBook() {
 #endif
 
   ImageBlock::clearRenderFailures();
-  ImageBlock::setExtractor(epub.get(), [](void* ctx, const char* src, const char* dest) {
-    return static_cast<Epub*>(ctx)->extractItemToFile(src, dest);
-  });
+  epub->loadOptimizerImageIndex();
+  ImageBlock::setExtractor(
+      epub.get(),
+      [](void* ctx, const char* src, const char* dest) {
+        return static_cast<Epub*>(ctx)->extractItemToFile(src, dest);
+      },
+      [](void* ctx, const char* href, int w, int h, const char* dest) {
+        return static_cast<Epub*>(ctx)->seedOptimizerImageCache(href, w, h, dest);
+      });
 
   epub->setupCacheDir();
 

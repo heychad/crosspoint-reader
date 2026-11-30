@@ -24,9 +24,12 @@
 void* ImageBlock::extractCtx = nullptr;
 ImageBlock::ExtractFn ImageBlock::extractFn = nullptr;
 
-void ImageBlock::setExtractor(void* ctx, ExtractFn fn) {
+ImageBlock::SeedFn ImageBlock::seedFn = nullptr;
+
+void ImageBlock::setExtractor(void* ctx, ExtractFn fn, SeedFn seed) {
   extractCtx = ctx;
   extractFn = fn;
+  seedFn = seed;
 }
 
 namespace {
@@ -391,7 +394,9 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
 
   // Try to render from cache first
   std::string cachePath = getCachePath(imagePath);
-  if (renderFromCache(renderer, cachePath, x, y, width, height)) {
+  if (renderFromCache(renderer, cachePath, x, y, width, height) ||
+      (seedFn && !srcPath.empty() && seedFn(extractCtx, srcPath.c_str(), width, height, cachePath.c_str()) &&
+       renderFromCache(renderer, cachePath, x, y, width, height))) {
     renderer.preserveImagePolarity(x, y, width, height);
     return;  // Successfully rendered from cache
   }

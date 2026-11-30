@@ -67,6 +67,10 @@ class ZipFile {
   bool close();
   bool loadAllFileStatSlims();
   bool getInflatedFileSize(const char* filename, size_t* size);
+  struct StoredRange {
+    uint32_t offset, size;
+  };
+  bool getStoredFileRange(const char* filename, StoredRange& range);
   // Batch lookup: scan ZIP central dir once and fill sizes for matching targets.
   // targets must be sorted by (hash, len). sizes[target.index] receives uncompressedSize.
   // Returns number of targets matched.

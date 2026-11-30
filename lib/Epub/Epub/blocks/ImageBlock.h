@@ -33,7 +33,8 @@ class ImageBlock final : public Block {
   // this is render-loop code). Registered by the reader activity that owns the
   // Epub, cleared on its exit.
   using ExtractFn = bool (*)(void* ctx, const char* srcPath, const char* destPath);
-  static void setExtractor(void* ctx, ExtractFn fn);
+  using SeedFn = bool (*)(void* ctx, const char* href, int width, int height, const char* cachePath);
+  static void setExtractor(void* ctx, ExtractFn fn, SeedFn seed = nullptr);
 
   BlockType getType() override { return IMAGE_BLOCK; }
   bool isEmpty() override { return false; }
@@ -50,4 +51,5 @@ class ImageBlock final : public Block {
 
   static void* extractCtx;
   static ExtractFn extractFn;
+  static SeedFn seedFn;
 };

@@ -20,6 +20,7 @@ WEB = ROOT / "src/network/html"
 parser = argparse.ArgumentParser()
 parser.add_argument("browser")
 parser.add_argument("--embedded", action="store_true")
+parser.add_argument("--reader", type=Path)
 args = parser.parse_args()
 
 fixture = r'''
@@ -192,7 +193,11 @@ with tempfile.TemporaryDirectory() as workspace:
             browser.wait(timeout=10)
             server.shutdown()
     result = json.loads(data)
-    check_image_cache(base64.b64decode(result['epub'], validate=True))
+    epub = base64.b64decode(result['epub'], validate=True)
+    check_image_cache(epub)
+    if args.reader:
+        (work/'image.epub').write_bytes(epub)
+        subprocess.run([args.reader, work/'image.epub', 'valid'], check=True)
     (work/'locations.json').write_text(result['locations'])
     (work/'read.cpp').write_text(driver)
     includes = ['test/reference_pages/stubs', 'lib/Epub', 'test/chapter_html_slim_parser/stubs',

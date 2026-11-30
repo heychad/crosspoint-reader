@@ -17,5 +17,6 @@ find_program(OPTIMIZER_TEST_BROWSER NAMES chromium chromium-browser google-chrom
   PATHS "/Applications/Google Chrome.app/Contents/MacOS")
 if(OPTIMIZER_TEST_BROWSER)
   add_test(NAME EpubOptimizerReferencePages
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_optimizer_browser.py "${OPTIMIZER_TEST_BROWSER}")
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_optimizer_browser.py "${OPTIMIZER_TEST_BROWSER}"
+            --reader $<TARGET_FILE:OptimizerImageTest>)
 endif()
