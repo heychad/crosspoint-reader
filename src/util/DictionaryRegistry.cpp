@@ -2,8 +2,10 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 #include "StringUtils.h"
@@ -18,16 +20,22 @@ constexpr const char* DICT_ROOTS[] = {"/dictionaries", "/.dictionaries"};
 
 // Find the single .idx stem inside one dictionary folder. Returns false when
 // the folder holds no .idx or more than one distinct stem (ambiguous).
-bool findStem(const char* folderPath, std::string& stemOut) {
+bool findStem(const char* folderPath, std::string& stemOut, bool& readError) {
   auto dir = Storage.open(folderPath);
-  if (!dir || !dir.isDirectory()) return false;
+  if (!dir || !dir.isDirectory()) {
+    readError |= Storage.lookupPath(folderPath) != HalStorage::PathStatus::Missing;
+    return false;
+  }
 
   dir.rewindDirectory();
   char name[128];
   char foundStem[128];
   foundStem[0] = '\0';
   for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
-    entry.getName(name, sizeof(name));
+    if (!entry.getName(name, sizeof(name))) {
+      readError = true;
+      return false;
+    }
     // Skip macOS metadata files (AppleDouble resource forks)
     if (entry.isDirectory() || strncmp(name, "._", 2) == 0) continue;
 
@@ -43,12 +51,23 @@ bool findStem(const char* folderPath, std::string& stemOut) {
     foundStem[sizeof(foundStem) - 1] = '\0';
   }
 
+  if (dir.hasError()) {
+    readError = true;
+    return false;
+  }
   if (foundStem[0] == '\0') return false;
 
   // Require dictionary data next to the index, so folders holding only an
   // .idx never surface as selectable dictionaries that fail at lookup time.
   const std::string base = std::string(folderPath) + "/" + foundStem;
-  if (!Storage.exists((base + ".dict").c_str()) && !Storage.exists((base + ".dict.dz").c_str())) {
+  const auto plain = Storage.lookupPath((base + ".dict").c_str());
+  if (plain != HalStorage::PathStatus::Present) {
+    const auto compressed = Storage.lookupPath((base + ".dict.dz").c_str());
+    if (compressed == HalStorage::PathStatus::Present) {
+      stemOut = foundStem;
+      return true;
+    }
+    readError |= plain == HalStorage::PathStatus::Failed || compressed == HalStorage::PathStatus::Failed;
     LOG_DBG("DREG", "Skipping %s: no .dict or .dict.dz", folderPath);
     return false;
   }
@@ -62,6 +81,7 @@ bool findStem(const char* folderPath, std::string& stemOut) {
 void discover(std::vector<DictionaryEntry>& out) {
   out.clear();
   out.reserve(8);
+  bool readError = false;
 
   for (const char* dictRoot : DICT_ROOTS) {
     auto rootDir = Storage.open(dictRoot);
@@ -73,12 +93,12 @@ void discover(std::vector<DictionaryEntry>& out) {
     rootDir.rewindDirectory();
     char name[128];
     for (auto entry = rootDir.openNextFile(); entry; entry = rootDir.openNextFile()) {
-      entry.getName(name, sizeof(name));
+      if (!entry.getName(name, sizeof(name))) continue;
       if (!entry.isDirectory() || name[0] == '.') continue;
 
       std::string folderPath = std::string(dictRoot) + "/" + name;
       std::string stem;
-      if (!findStem(folderPath.c_str(), stem)) continue;
+      if (!findStem(folderPath.c_str(), stem, readError)) continue;
 
       DictionaryEntry e;
       e.name = name;
@@ -100,14 +120,76 @@ bool resolveBasePath(const char* folderName, std::string& basePathOut) {
   // prefixes so a crafted value cannot escape the dictionary roots.
   if (folderName[0] == '.' || strpbrk(folderName, "/\\") != nullptr) return false;
 
+  bool readError = false;
   for (const char* dictRoot : DICT_ROOTS) {
     std::string folderPath = std::string(dictRoot) + "/" + folderName;
     std::string stem;
-    if (!findStem(folderPath.c_str(), stem)) continue;
+    if (!findStem(folderPath.c_str(), stem, readError)) {
+      if (readError) return false;
+      continue;
+    }
     basePathOut = folderPath + "/" + stem;
     return true;
   }
   return false;
+}
+
+ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&&, void*), void* context) {
+  struct Folder {
+    char name[128]{};
+    unsigned root = 0;
+  };
+  const auto less = [](const Folder& a, const Folder& b) {
+    const int order = StringUtils::asciiCaseCmp(a.name, b.name);
+    return order == 0 ? a.root < b.root : order < 0;
+  };
+  // Keep the next eight names in order. Larger collections need another directory scan,
+  // but only the folders actually searched incur index and definition I/O.
+  auto batch = makeUniqueNoThrow<std::array<Folder, 8>>();
+  if (!batch) {
+    LOG_ERR("DREG", "Cannot allocate %u bytes for dictionary scan", static_cast<unsigned>(sizeof(*batch)));
+    return ScanResult::LowMemory;
+  }
+  Folder after;
+  bool readError = false;
+  for (;;) {
+    size_t count = 0;
+    for (unsigned root = 0; root < std::size(DICT_ROOTS); ++root) {
+      auto dir = Storage.open(DICT_ROOTS[root]);
+      if (!dir || !dir.isDirectory()) {
+        readError |= Storage.lookupPath(DICT_ROOTS[root]) != HalStorage::PathStatus::Missing;
+        continue;
+      }
+      dir.rewindDirectory();
+      for (auto file = dir.openNextFile(); file; file = dir.openNextFile()) {
+        if (!file.isDirectory()) continue;
+        Folder candidate;
+        candidate.root = root;
+        if (!file.getName(candidate.name, sizeof(candidate.name))) {
+          readError = true;
+          continue;
+        }
+        if (!candidate.name[0] || candidate.name[0] == '.' || !less(after, candidate)) continue;
+        auto pos = std::lower_bound(batch->begin(), batch->begin() + count, candidate, less);
+        if (pos == batch->end() || (pos != batch->begin() + count && !less(candidate, *pos))) continue;
+        if (count < batch->size()) ++count;
+        std::move_backward(pos, batch->begin() + count - 1, batch->begin() + count);
+        *pos = candidate;
+      }
+      readError |= dir.hasError();
+    }
+    for (size_t i = 0; i < count; ++i) {
+      const auto& folder = (*batch)[i];
+      std::string path = std::string(DICT_ROOTS[folder.root]) + "/" + folder.name;
+      std::string stem;
+      if (!findStem(path.c_str(), stem, readError)) continue;
+      path += "/" + stem;
+      if (StringUtils::asciiCaseCmp(path.c_str(), primaryPath.c_str()) != 0 && visit(std::move(path), context))
+        return ScanResult::Complete;
+    }
+    if (count < batch->size()) return readError ? ScanResult::ReadError : ScanResult::Complete;
+    after = batch->back();
+  }
 }
 
 }  // namespace DictionaryRegistry

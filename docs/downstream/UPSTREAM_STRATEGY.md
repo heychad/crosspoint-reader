@@ -31,7 +31,7 @@ tagged release unless Chad picks an exception.
 
 | Pick | What matters on Chad’s reader |
 | --- | --- |
-| Recommend next | CrossInk stable’s dictionary fallback can use another installed dictionary when the selected one has no entry. The word-hold choices are built. [Release notes](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0) |
+| Built | CrossInk stable’s word-hold choices and dictionary fallback are in the personal build. A missing word can open a definition from another installed dictionary. [Release notes](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0) |
 | Compare on hardware | CrossPoint 2.1.0rc applies antialiasing as the X4 Pro text page draws, removing the later text pass. Images retain grayscale. Compare tap-to-settled-text time and ghosting on the same pages with matching antialiasing settings. [Release notes](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc) |
 | Watch | The proposal to prepare upcoming EPUB text pages in PSRAM targets repeated forward page turns. Track its review and eventual release. [PR 4645](https://github.com/crosspoint-reader/crosspoint-reader/pull/4645) |
 | Watch | An X4 Pro owner reported slow or inconsistent clipping selection on stock 2.0.0. Compare the reported interaction with the fork during the next clipping check. [Issue 4660](https://github.com/crosspoint-reader/crosspoint-reader/issues/4660) |

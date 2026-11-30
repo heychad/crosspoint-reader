@@ -57,7 +57,8 @@ void DictionaryWordSelectActivity::performLookup() {
   std::string definition;
   std::string headword;
   Dictionary::LookupResult result = Dictionary::LookupResult::NotFound;
-  const bool found = ok && dict.lookup(lookupText.c_str(), definition, headword, &result);
+  std::string primary = dict.sourcePath();
+  const bool found = ok && dict.lookupFrom(primary, lookupText.c_str(), definition, headword, result, true);
 
   if (found) {
     {
@@ -67,7 +68,7 @@ void DictionaryWordSelectActivity::performLookup() {
     }
     auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(headword),
                                                                     std::move(definition), dict.definitionsAreHtml());
-    if (!activity || !activity->enableLookup(dict, std::move(lookupText))) {
+    if (!activity || !activity->enableLookup(dict, std::move(lookupText), std::move(primary))) {
       LOG_ERR("DICT", "OOM: definition activity");
       popup = Popup::Error;
       popupMsg = StrId::STR_DICT_LOW_MEMORY;

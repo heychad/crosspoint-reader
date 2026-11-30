@@ -26,7 +26,7 @@ class DictionaryDefinitionActivity final : public Activity {
         content{.headword = std::move(headword), .text = std::move(definition)},
         htmlDefinition(htmlDefinition) {}
 
-  bool enableLookup(Dictionary& dictionary, std::string&& query);
+  bool enableLookup(Dictionary& dictionary, std::string&& query, std::string&& primaryPath);
 
   void onEnter() override;
   void onExit() override;
@@ -75,6 +75,7 @@ class DictionaryDefinitionActivity final : public Activity {
   // Replay the original query: the displayed headword may be a stem or synonym.
   struct HistoryEntry {
     std::string query;
+    std::string source;
     int page = 0;
     int selectionPage = 0;
     ClipSelectionActivity::Selection selection;
@@ -86,6 +87,8 @@ class DictionaryDefinitionActivity final : public Activity {
     Dictionary& dictionary;  // Owned by the retained DictionaryWordSelectActivity parent.
     std::array<HistoryEntry, 16> history;
     size_t depth = 0;
+    std::string primaryPath;
+    std::string source;
     std::string query;
     std::string pendingWord;
     std::vector<std::unique_ptr<Page>> selectionPages;
@@ -104,7 +107,7 @@ class DictionaryDefinitionActivity final : public Activity {
   void showMessage(StrId message);
 
   Definition content;
-  const bool htmlDefinition;
+  bool htmlDefinition;
   std::unique_ptr<LookupState> lookup;
   StrId message = StrId::STR_DICT_NOT_FOUND;
   unsigned long messageTime = 0;

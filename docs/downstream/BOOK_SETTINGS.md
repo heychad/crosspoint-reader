@@ -352,3 +352,18 @@ with the global layout.
 The personal X4 Pro development build produced a 5,864,112-byte image and used
 113,764 bytes of static RAM. Test87 was 1,328 bytes smaller with the same static
 RAM usage. Runtime heap and touch response still need an on-device check.
+
+## Dictionary fallback
+
+A lookup starts with the dictionary selected for the book. When it has no
+entry, the reader tries the other installed dictionaries in folder-name order.
+If both dictionary roots contain the same folder name, the visible root comes
+first. A match shows its folder name in the definition header. Back reopens
+the definition from the same dictionary. The book’s preferred dictionary stays
+selected for the next lookup.
+
+An error reading the preferred dictionary is reported immediately. A damaged
+secondary dictionary can be skipped when a later one has the entry. A search
+that encounters an error and finds no match reports the error. Searching is
+synchronous and may take longer while building indexes for new dictionaries.
+First-lookup delay and header legibility still need an X4 Pro check.

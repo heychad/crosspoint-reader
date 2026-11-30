@@ -22,4 +22,8 @@ void discover(std::vector<DictionaryEntry>& out);
 // Returns false if the folder holds no usable dictionary in either root.
 bool resolveBasePath(const char* folderName, std::string& basePathOut);
 
+enum class ScanResult { Complete, ReadError, LowMemory };
+// The visitor returns true after finding a match. A failed scan may still yield usable entries.
+ScanResult visitFallbacks(std::string primaryPath, bool (*visit)(std::string&& basePath, void* context), void* context);
+
 }  // namespace DictionaryRegistry

@@ -161,6 +161,17 @@ struct MappedInputManager {
 struct Dictionary {
   enum class LookupResult { Found, NotFound, LowMemory, ReadError, Decompress };
   std::map<uint32_t, std::string> entries;
+  std::string activeSource = "Primary";
+  bool styled = false;
+  bool secondaryPlain = false;
+  const std::string& sourcePath() const { return activeSource; }
+  bool definitionsAreHtml() const { return styled && !(secondaryPlain && activeSource == "Secondary"); }
+  bool lookupFrom(const std::string& path, const char* word, std::string& text, std::string& headword,
+                  LookupResult& result, bool fallback) {
+    activeSource = path;
+    if (fallback && std::strcmp(word, "alias") == 0) activeSource = "Secondary";
+    return lookup(word, text, headword, &result);
+  }
   bool failRead = false;
   unsigned failuresRemaining = 0;
   LookupResult failure = LookupResult::ReadError;
@@ -246,6 +257,7 @@ int main() {
   dictionary.entries = {{10, "first entry one two three four five six"}, {20, "other definition"}};
   DictionaryDefinitionActivity view;
   view.lookup = std::make_unique<DictionaryDefinitionActivity::LookupState>(dictionary);
+  view.lookup->primaryPath = view.lookup->source = dictionary.sourcePath();
   view.lookup->query = "same";
   view.content.headword = "same";
   view.content.text = dictionary.entries.at(10);
@@ -263,6 +275,8 @@ int main() {
   view.navigateDefinition(false);
   assert(view.lookup->depth == 1 && view.content.text == dictionary.entries.at(20));
   assert(view.content.text == "other definition");
+  assert(view.lookup->source == "Secondary" && view.lookup->history[0].source == "Primary");
+  assert(dictionary.sourcePath() == view.lookup->source);
   dictionary.failRead = true;
   view.navigateDefinition(true);
   assert(view.finished && view.lookup->depth == 1);
@@ -277,6 +291,7 @@ int main() {
   assert(view.lookup->depth == 0 && view.content.currentPage == 1);
   assert(view.message == StrId::STR_DICT_NOT_FOUND);
   assert(view.content.text == dictionary.entries.at(10) && view.content.selection.valid && !view.finished);
+  assert(view.lookup->source == "Primary" && dictionary.sourcePath() == "Primary");
   // A transient read/inflate failure restores the current entry without pushing history.
   for (auto failure : {Dictionary::LookupResult::ReadError, Dictionary::LookupResult::LowMemory,
                        Dictionary::LookupResult::Decompress}) {
@@ -324,7 +339,7 @@ int main() {
   view.navigateDefinition(true);
   assert(view.content.text == dictionary.entries.at(20));
   // Back must exit if the original styled position cannot be restored.
-  view.htmlDefinition = styledAvailable = true;
+  view.htmlDefinition = dictionary.styled = styledAvailable = true;
   view.content.text = dictionary.entries.at(10);
   assert(view.prepareDefinition(view.content));
   view.lookup->pendingWord = "alias";
@@ -348,8 +363,19 @@ int main() {
   view.navigateDefinition(false);
   view.navigateDefinition(true);
   assert(view.content.pages.empty());
+  view.lookup->source = view.lookup->primaryPath = dictionary.activeSource = "Primary";
+  dictionary.secondaryPlain = true;
+  view.content = {};
+  view.content.text = dictionary.entries.at(10);
+  assert(view.prepareDefinition(view.content));
+  view.lookup->pendingWord = "alias";
+  view.navigateDefinition(false);
+  assert(!view.htmlDefinition && view.lookup->source == "Secondary" && view.content.pages.empty());
+  view.navigateDefinition(true);
+  assert(view.htmlDefinition && view.lookup->source == "Primary" && !view.content.pages.empty());
+  dictionary.secondaryPlain = false;
   // The plain adapter keeps byte ranges, CJK character boundaries, line positions, and page boundaries.
-  view.htmlDefinition = false;
+  view.htmlDefinition = dictionary.styled = false;
   view.content = {};
   view.content.text = "one two\n你好世\nthree four\nfive six\nseven eight\nnine ten\neleven";
   assert(view.prepareDefinition(view.content));
@@ -476,7 +502,7 @@ int main() {
 
 dictionary_source = (ROOT / "src/util/Dictionary.cpp").read_text()
 lookup_methods = "\n".join(block(dictionary_source, name) for name in (
-    "std::string Dictionary::cleanWord", "void Dictionary::stemVariants", "bool Dictionary::lookup"
+    "std::string Dictionary::cleanWord", "void Dictionary::stemVariants", "bool Dictionary::lookup("
 ))
 lookup_harness = r'''
 #include <algorithm>

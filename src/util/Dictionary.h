@@ -94,6 +94,7 @@ class Dictionary {
   // Resolve the dictionary folder and validate its files. Rejects
   // dictionaries with 64-bit index offsets (idxoffsetbits=64 in .ifo).
   bool open(const char* folderName);
+  const std::string& sourcePath() const { return basePath; }
   bool isOpen() const { return !basePath.empty(); }
 
   // True when the .qidx sidecar (or the .sidx sidecar of a present .syn) is
@@ -138,11 +139,15 @@ class Dictionary {
   bool readDefinition(const DictLocation& location, std::string& out, LookupResult* outResult = nullptr,
                       bool append = false, bool* exceedsLimit = nullptr);
 
+  // Paths come from the open dictionary or the installed dictionary registry.
+  bool lookupFrom(const std::string& source, const char* word, std::string& definition, std::string& headword,
+                  LookupResult& result, bool allowFallback);
   static std::string cleanWord(const char* word);
 
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
 
  private:
+  bool openResolved(std::string path);
   static constexpr uint32_t SAMPLE_INTERVAL = 256;
 
   // Longest "<basePath><suffix>" the lookup path builds, rounded up. basePath is

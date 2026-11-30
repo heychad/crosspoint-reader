@@ -19,6 +19,7 @@
 #include "ReaderUtils.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
 
@@ -123,10 +124,15 @@ struct DictionaryDefinitionActivity::PlainSelectionLine {
 };
 
 // cppcheck-suppress constParameterReference // the lookup state holds the dictionary by non-const reference
-bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query) {
+bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::string&& query,
+                                                std::string&& primaryPath) {
   lookup = makeUniqueNoThrow<LookupState>(dictionary);
   if (!lookup) LOG_ERR("DICT", "OOM: lookup history (%u bytes)", static_cast<unsigned>(sizeof(LookupState)));
-  if (lookup) lookup->query = std::move(query);
+  if (lookup) {
+    lookup->query = std::move(query);
+    lookup->primaryPath = std::move(primaryPath);
+    lookup->source = dictionary.sourcePath();
+  }
   return lookup != nullptr;
 }
 
@@ -360,8 +366,14 @@ void DictionaryDefinitionActivity::showMessage(const StrId nextMessage) {
 bool DictionaryDefinitionActivity::restoreCurrentDefinition(const bool styled) {
   const int page = content.currentPage;
   auto result = Dictionary::LookupResult::Found;
-  if (!lookup->dictionary.lookup(lookup->query.c_str(), content.text, content.headword, &result) ||
-      !prepareDefinition(content, !styled) || styled != !content.pages.empty() || page >= content.totalPages) {
+  if (!lookup->dictionary.lookupFrom(lookup->source, lookup->query.c_str(), content.text, content.headword, result,
+                                     false)) {
+    LOG_ERR("DICT", "Cannot reopen current definition");
+    finish();
+    return false;
+  }
+  htmlDefinition = lookup->dictionary.definitionsAreHtml();
+  if (!prepareDefinition(content, !styled) || styled != !content.pages.empty() || page >= content.totalPages) {
     LOG_ERR("DICT", "Cannot recover current definition after failed lookup");
     finish();
     return false;
@@ -391,7 +403,8 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   Definition next;
   auto result = Dictionary::LookupResult::Found;
   const char* word = back ? lookup->history[lookup->depth - 1].query.c_str() : lookup->pendingWord.c_str();
-  const bool found = lookup->dictionary.lookup(word, next.text, next.headword, &result);
+  const auto& source = back ? lookup->history[lookup->depth - 1].source : lookup->primaryPath;
+  const bool found = lookup->dictionary.lookupFrom(source, word, next.text, next.headword, result, !back);
   const auto recover = [this, back, styled, &next](const StrId error) {
     lookup->pendingWord.clear();
     next.releasePayload();
@@ -422,6 +435,7 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
     }
     return;
   }
+  htmlDefinition = lookup->dictionary.definitionsAreHtml();
   const bool forcePlain = back && !lookup->history[lookup->depth - 1].styled;
   if (!prepareDefinition(next, forcePlain)) {
     recover(StrId::STR_DICT_LOW_MEMORY);
@@ -435,6 +449,7 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
       return;
     }
     lookup->query = std::move(previous.query);
+    lookup->source = std::move(previous.source);
     next.currentPage = previous.page;
     next.selectionPage = previous.selectionPage;
     next.selection = previous.selection;
@@ -442,6 +457,8 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   } else {
     auto& previous = lookup->history[lookup->depth++];
     previous.query = std::move(lookup->query);
+    previous.source = std::move(lookup->source);
+    lookup->source = lookup->dictionary.sourcePath();
     lookup->query = std::move(lookup->pendingWord);
     previous.page = content.currentPage;
     previous.selectionPage = content.selectionPage;
@@ -698,8 +715,25 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   if (totalPages > 1) {
     snprintf(counter, sizeof(counter), "%d/%d", currentPage + 1, totalPages);
   }
+  const char* subtitle = counter[0] ? counter : nullptr;
+  std::string sourceLabel;
+  if (lookup && lookup->source != lookup->primaryPath) {
+    const auto stem = lookup->source.rfind('/');
+    if (stem != std::string::npos && stem > 0) {
+      const auto folder = lookup->source.rfind('/', stem - 1);
+      if (folder != std::string::npos) {
+        const auto name = lookup->source.substr(folder + 1, stem - folder - 1);
+        sourceLabel = renderer.truncatedText(SMALL_FONT_ID, name.c_str(), contentWidth / 4);
+        if (counter[0]) {
+          sourceLabel += " · ";
+          sourceLabel += counter;
+        }
+        if (!sourceLabel.empty()) subtitle = sourceLabel.c_str();
+      }
+    }
+  }
   GUI.drawHeader(renderer, Rect{contentX, contentY + metrics.topPadding, contentWidth, metrics.headerHeight},
-                 content.headword.c_str(), counter[0] ? counter : nullptr);
+                 content.headword.c_str(), subtitle);
 
   // Body: two-pass draw inside a prewarm scope (same pattern as the reader's
   // renderContents) so SD-card font glyphs load from SD in one batch instead

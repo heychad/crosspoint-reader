@@ -250,6 +250,11 @@ bool Dictionary::open(const char* folderName) {
     return false;
   }
 
+  return openResolved(std::move(resolved));
+}
+
+bool Dictionary::openResolved(std::string resolved) {
+  basePath.clear();
   if (!Storage.exists((resolved + ".idx").c_str())) {
     LOG_ERR("DICT", "%s.idx missing (compressed .idx.gz is not supported)", resolved.c_str());
     return false;
@@ -278,7 +283,7 @@ bool Dictionary::open(const char* folderName) {
   // here and reused by every lookup, so a lookup never grows a container on the
   // heap. A failure is reported instead of aborting: the lookup would abort
   // later on the same starved heap.
-  entryList = makeUniqueNoThrow<DictEntryList>();
+  if (!entryList) entryList = makeUniqueNoThrow<DictEntryList>();
   if (!entryList) {
     LOG_ERR("DICT", "Out of memory for the %u byte entry list", static_cast<unsigned>(sizeof(DictEntryList)));
     return false;
@@ -286,6 +291,47 @@ bool Dictionary::open(const char* folderName) {
 
   basePath = std::move(resolved);
   return true;
+}
+
+bool Dictionary::lookupFrom(const std::string& source, const char* word, std::string& definition, std::string& headword,
+                            LookupResult& result, bool allowFallback) {
+  if (source.empty()) {
+    result = LookupResult::ReadError;
+    return false;
+  }
+  const auto search = [&](const std::string& path) {
+    if (path != basePath) {
+      if (!openResolved(path)) {
+        result = LookupResult::ReadError;
+        return false;
+      }
+      IndexResult index = IndexResult::Ok;
+      if (needsIndex() && !buildIndex([](void*) { delay(1); }, nullptr, &index)) {
+        basePath.clear();
+        result = index == IndexResult::LowMemory ? LookupResult::LowMemory : LookupResult::ReadError;
+        return false;
+      }
+    }
+    return lookup(word, definition, headword, &result);
+  };
+  if (search(source)) return true;
+  if (!allowFallback || result != LookupResult::NotFound) return false;
+
+  // Keep the first secondary failure if the later dictionaries also have no match.
+  LookupResult failure = LookupResult::NotFound;
+  auto tryNext = [&](std::string&& path) {
+    if (search(path)) return true;
+    if (failure == LookupResult::NotFound) failure = result;
+    return false;
+  };
+  const auto scan = DictionaryRegistry::visitFallbacks(
+      source, [](std::string&& path, void* ctx) { return (*static_cast<decltype(tryNext)*>(ctx))(std::move(path)); },
+      &tryNext);
+  if (result == LookupResult::Found) return true;
+  if (failure == LookupResult::NotFound && scan != DictionaryRegistry::ScanResult::Complete)
+    failure = scan == DictionaryRegistry::ScanResult::LowMemory ? LookupResult::LowMemory : LookupResult::ReadError;
+  result = failure;
+  return false;
 }
 
 bool Dictionary::buildPath(char* buf, size_t bufSize, const char* suffix) const {

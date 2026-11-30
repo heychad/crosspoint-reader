@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+constexpr int O_WRITE = 1, O_CREAT = 2, O_TRUNC = 4;
+namespace fs = std::filesystem;
+
+class HalFile {
+ public:
+  HalFile() = default;
+  HalFile(fs::path path, const char* mode) : path_(std::move(path)) {
+    directory_ = fs::is_directory(path_);
+    if (!directory_) file_.reset(std::fopen(path_.c_str(), mode));
+  }
+  explicit operator bool() const { return directory_ || file_ != nullptr; }
+  bool isDirectory() const { return directory_; }
+  void rewindDirectory() { iterator_ = fs::directory_iterator(path_); }
+  HalFile openNextFile() {
+    if (iterator_ == fs::directory_iterator{}) return {};
+    const auto next = iterator_->path();
+    ++iterator_;
+    return {next, "rb"};
+  }
+  bool hasError() const { return path_ == faultDirectory; }
+  size_t getName(char* out, size_t size) const {
+    const auto name = path_.filename().string();
+    if (name.size() >= size) return 0;
+    std::memcpy(out, name.c_str(), name.size() + 1);
+    return name.size();
+  }
+  int read() { return std::fgetc(file_.get()); }
+  int read(void* out, size_t size) { return std::fread(out, 1, size, file_.get()); }
+  size_t write(const void* bytes, size_t size) { return std::fwrite(bytes, 1, size, file_.get()); }
+  size_t position() const { return std::ftell(file_.get()); }
+  size_t fileSize() const { return fs::file_size(path_); }
+  bool seekSet(size_t offset) { return std::fseek(file_.get(), offset, SEEK_SET) == 0; }
+  void close() { file_.reset(); }
+  static inline fs::path faultDirectory;
+
+ private:
+  struct Close {
+    void operator()(FILE* file) const { std::fclose(file); }
+  };
+  fs::path path_;
+  bool directory_ = false;
+  fs::directory_iterator iterator_;
+  std::unique_ptr<FILE, Close> file_;
+};
+
+struct HalStorage {
+  enum class PathStatus { Missing, Present, Failed };
+  bool exists(const char* path) { return fs::exists(fs::path(path).relative_path()); }
+  PathStatus lookupPath(const char* path) { return exists(path) ? PathStatus::Present : PathStatus::Missing; }
+  HalFile open(const char* path, int flags = 0) { return {fs::path(path).relative_path(), flags ? "wb" : "rb"}; }
+  bool openFileForRead(const char*, const std::string& path, HalFile& out) {
+    out = open(path.c_str());
+    return static_cast<bool>(out);
+  }
+  bool openFileForWrite(const char*, const std::string& path, HalFile& out) {
+    out = open(path.c_str(), O_WRITE);
+    return static_cast<bool>(out);
+  }
+  bool remove(const char* path) { return fs::remove(fs::path(path).relative_path()); }
+};
+inline HalStorage Storage;
