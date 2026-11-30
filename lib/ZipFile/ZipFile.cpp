@@ -100,9 +100,11 @@ bool ZipFile::loadAllFileStatSlims() {
 
     FileStatSlim fileStat = {};
 
-    file.seekCur(6);
+    file.seekCur(4);
+    file.read(&fileStat.flags, 2);
     file.read(&fileStat.method, 2);
-    file.seekCur(8);
+    file.seekCur(4);
+    file.read(&fileStat.crc32, 4);
     file.read(&fileStat.compressedSize, 4);
     file.read(&fileStat.uncompressedSize, 4);
     uint16_t nameLen, m, k;
@@ -200,7 +202,9 @@ bool ZipFile::loadFileStatSlim(const char* filename, FileStatSlim* fileStat) {
         return false;
       }
       if (memcmp(itemName, filename, nameLen) == 0) {
+        fileStat->flags = readLe16(header + 8);
         fileStat->method = readLe16(header + 10);
+        fileStat->crc32 = readLe32(header + 16);
         fileStat->compressedSize = readLe32(header + 20);
         fileStat->uncompressedSize = readLe32(header + 24);
         fileStat->localHeaderOffset = readLe32(header + 42);
@@ -228,7 +232,7 @@ long ZipFile::getDataOffset(const FileStatSlim& fileStat) {
   uint8_t pLocalHeader[localHeaderSize];
   const uint64_t fileOffset = fileStat.localHeaderOffset;
 
-  file.seek(fileOffset);
+  if (!file.seek(fileOffset)) return -1;
   const size_t read = file.read(pLocalHeader, localHeaderSize);
 
   if (read != localHeaderSize) {
@@ -330,15 +334,17 @@ bool ZipFile::getInflatedFileSize(const char* filename, size_t* size) {
   return true;
 }
 
-bool ZipFile::getStoredFileRange(const char* filename, StoredRange& range) {
+bool ZipFile::getCheckedEntry(const char* filename, CheckedEntry& entry) {
   const ScopedOpenClose archive{*this};
   FileStatSlim stat{};
-  if (!archive || !loadFileStatSlim(filename, &stat) || stat.method != ZIP_METHOD_STORED ||
-      stat.compressedSize != stat.uncompressedSize || !file.seek(stat.localHeaderOffset))
+  if (!archive || !loadFileStatSlim(filename, &stat) || (stat.flags & 1) ||
+      (stat.method != ZIP_METHOD_STORED && stat.method != ZIP_METHOD_DEFLATED) ||
+      (stat.method == ZIP_METHOD_STORED && stat.compressedSize != stat.uncompressedSize) ||
+      !file.seek(stat.localHeaderOffset))
     return false;
   uint8_t header[30];
   if (file.read(header, sizeof(header)) != sizeof(header) || readLe32(header) != 0x04034b50 ||
-      (readLe16(header + 6) & 1) || readLe16(header + 8) != ZIP_METHOD_STORED)
+      readLe16(header + 6) != stat.flags || readLe16(header + 8) != stat.method)
     return false;
   const size_t nameLength = strlen(filename);
   char name[256];
@@ -346,9 +352,9 @@ bool ZipFile::getStoredFileRange(const char* filename, StoredRange& range) {
       file.read(name, nameLength) != static_cast<int>(nameLength) || memcmp(name, filename, nameLength))
     return false;
   const uint64_t offset = uint64_t(stat.localHeaderOffset) + sizeof(header) + nameLength + readLe16(header + 28);
-  if (offset + stat.uncompressedSize > zipDetails.centralDirOffset || offset + stat.uncompressedSize > file.size())
+  if (offset + stat.compressedSize > zipDetails.centralDirOffset || offset + stat.compressedSize > file.size())
     return false;
-  range = {static_cast<uint32_t>(offset), stat.uncompressedSize};
+  entry = {static_cast<uint32_t>(offset), stat.uncompressedSize, stat.crc32, stat.method == ZIP_METHOD_STORED};
   return true;
 }
 
@@ -507,7 +513,7 @@ bool ZipFile::readFileToStream(const char* filename, Print& out, const size_t ch
   const long fileOffset = getDataOffset(fileStat);
   if (fileOffset < 0) return false;
 
-  file.seek(fileOffset);
+  if (!file.seek(fileOffset)) return false;
   const auto deflatedDataSize = fileStat.compressedSize;
   const auto inflatedDataSize = fileStat.uncompressedSize;
 
@@ -521,14 +527,15 @@ bool ZipFile::readFileToStream(const char* filename, Print& out, const size_t ch
 
     size_t remaining = inflatedDataSize;
     while (remaining > 0) {
-      const size_t dataRead = file.read(buffer, remaining < chunkSize ? remaining : chunkSize);
-      if (dataRead == 0) {
+      const size_t requested = std::min(remaining, chunkSize);
+      const auto dataRead = file.read(buffer, requested);
+      if (dataRead <= 0 || static_cast<size_t>(dataRead) > requested) {
         LOG_ERR("ZIP", "Could not read more bytes");
         free(buffer);
         return false;
       }
 
-      if (out.write(buffer, dataRead) != dataRead) {
+      if (out.write(buffer, dataRead) != static_cast<size_t>(dataRead)) {
         free(buffer);
         if (allowEarlyStop) return true;  // sink has what it needs
         LOG_ERR("ZIP", "Failed to write all output bytes to stream");

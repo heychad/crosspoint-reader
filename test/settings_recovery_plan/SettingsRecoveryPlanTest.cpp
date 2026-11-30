@@ -447,7 +447,10 @@ TEST(SettingsJsonAllocator, CountsBothAllocationsDuringGrowth) {
   ASSERT_NE(original, nullptr);
   original[0] = 'x';
   // Each allocation fits by itself, but both cannot coexist within the cap.
-  EXPECT_EQ(allocator.reallocate(original, 8000), nullptr);
+  EXPECT_EQ(allocator.reallocate(original, 9500), nullptr);
+  const auto used = allocator.bytesInUse();
+  EXPECT_EQ(allocator.reallocate(original, 8000), original);
+  EXPECT_EQ(allocator.bytesInUse(), used);
   EXPECT_EQ(original[0], 'x');
   EXPECT_LE(allocator.peakBytes(), settingsrecovery::SettingsJsonAllocator::LIMIT);
   allocator.deallocate(original);

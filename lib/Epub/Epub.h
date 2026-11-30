@@ -1,6 +1,6 @@
 #pragma once
-
 #include <ContentProtection.h>
+#include <HalMemory.h>
 #include <Print.h>
 
 #include <memory>
@@ -47,6 +47,7 @@ class Epub {
   // User-presentable reason the encrypted-entry accessor could not be opened.
   std::string protectionError;
   ReferencePageMap referencePages;
+  HalMemory::PsramBuffer optimizerLegacyIndex;
   uint32_t optimizerIndexOffset = 0;
   uint16_t optimizerImageCount = 0;
 

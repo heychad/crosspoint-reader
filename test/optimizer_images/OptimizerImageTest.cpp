@@ -1,6 +1,7 @@
 #include <Epub.h>
 #include <HalStorage.h>
 #include <Txt.h>
+#include <esp_heap_caps.h>
 
 #include <cassert>
 #include <cstdlib>
@@ -16,7 +17,7 @@ extern "C" uint32_t uzlib_crc32(const void*, unsigned int, uint32_t) { std::abor
 bool Txt::isTxtOrMd(std::string_view path) { return path.ends_with(".txt") || path.ends_with(".md"); }
 
 int main(int argc, char** argv) {
-  assert(argc == 3);
+  assert(argc == 3 || argc == 4);
   std::ifstream input(argv[1], std::ios::binary);
   const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input), {}};
   assert(!bytes.empty());
@@ -25,6 +26,20 @@ int main(int argc, char** argv) {
   assert(Storage.openFileForWrite("test", epub.filepath, book));
   assert(book.write(bytes.data(), bytes.size()) == bytes.size() && book.close());
   const char* destination = "/cache.pxc";
+  if (argc == 4) {
+    // Compare a released reference file including its little-endian dimensions.
+    std::ifstream reference(argv[3], std::ios::binary);
+    const std::vector<uint8_t> expected{std::istreambuf_iterator<char>(reference), {}};
+    assert(expected.size() >= 4);
+    epub.loadOptimizerImageIndex();
+    assert(epub.seedOptimizerImageCache("OPS/cover.jpg", expected[0] | expected[1] << 8, expected[2] | expected[3] << 8,
+                                        destination));
+    HalFile result;
+    assert(Storage.openFileForRead("test", destination, result) && result.size() == expected.size());
+    std::vector<uint8_t> actual(expected.size());
+    assert(result.read(actual.data(), actual.size()) == static_cast<int>(actual.size()) && actual == expected);
+    return 0;
+  }
   const auto seed = [&](int w = 65, const char* href = "OPS/cover.jpg") {
     return epub.seedOptimizerImageCache(href, w, 129, destination);
   };
@@ -37,6 +52,19 @@ int main(int argc, char** argv) {
   if (std::string_view(argv[2]) == "fallback") {
     assert(!seed() && !Storage.exists(destination) && !Storage.exists("/cache.pxc.optimizer.tmp"));
     return 0;
+  }
+  if (epub.optimizerLegacyIndex) {
+    // Fail each external-RAM allocation in turn, including JSON growth and
+    // the final lookup table. No old index can survive a failed reload.
+    bool recovered = false;
+    for (size_t allowance = 0; allowance < 1024 && !recovered; ++allowance) {
+      psramAllocationsBeforeFailure = allowance;
+      epub.loadOptimizerImageIndex();
+      recovered = epub.optimizerImageCount != 0;
+      if (!recovered) assert(!epub.optimizerLegacyIndex && !seed() && !Storage.exists(destination));
+    }
+    psramAllocationsBeforeFailure = SIZE_MAX;
+    assert(recovered && epub.optimizerLegacyIndex);
   }
   const std::string temporary = "/cache.pxc.optimizer.tmp";
   for (int fault = 0; fault < 4; ++fault) {
