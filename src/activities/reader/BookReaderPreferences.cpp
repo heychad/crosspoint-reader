@@ -59,6 +59,8 @@ bool readLegacyLocked(void* raw) {
   static_assert(sizeof(preview.dictionaryFont) == sizeof(context.settings.preferences.dictionaryFont));
   memcpy(context.settings.preferences.dictionaryFont, preview.dictionaryFont, sizeof(preview.dictionaryFont));
   context.settings.preferences.dictionaryFontSize = preview.dictionaryFontSize;
+  static_assert(ReaderPreferences::GUIDE_READING_BIT == (1U << 22));
+  context.settings.preferences.guideReading = preview.guideReading;
   context.settings.preferences.indexingMethod = preview.indexingMethod;
   static_assert(ReaderPreferences::VERTICAL_MARGIN_BIT == (1U << 18));
   context.settings.preferences.verticalMargin = preview.verticalMargin;

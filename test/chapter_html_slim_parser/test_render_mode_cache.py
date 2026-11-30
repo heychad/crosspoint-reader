@@ -66,12 +66,16 @@ struct Section {
 int main() {
   ReaderRenderSpec original; original.viewportWidth=480;original.viewportHeight=800;
   auto signature=readerRenderSpecSignature(original);
+  for (bool guide : {false,true}) {
   for(auto indent : {ParagraphIndentMode::FixedSpaces,ParagraphIndentMode::Book,ParagraphIndentMode::Force}) {
   for (auto mode : {EpubRenderMode::Default, EpubRenderMode::Balanced, EpubRenderMode::Light}) {
-    ReaderRenderSpec spec=original;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
+    ReaderRenderSpec spec=original;spec.guideReadingEnabled=guide;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
     assert(written.file.bytes.size()==HEADER_SIZE);Storage.saved=written.file.bytes;
     Storage.saved[0]=SECTION_FILE_VERSION;
     Section match;assert(match.loadSectionFile(spec));assert(match.pageCount==2);assert(!match.cleared);
+    ReaderRenderSpec otherGuide=spec;otherGuide.guideReadingEnabled=!guide;
+    assert(readerRenderSpecSignature(spec)!=readerRenderSpecSignature(otherGuide));
+    Section guideMismatch;assert(!guideMismatch.loadSectionFile(otherGuide));assert(!guideMismatch.cleared);
     ReaderRenderSpec other=spec;other.renderMode=mode==EpubRenderMode::Light?EpubRenderMode::Default:EpubRenderMode::Light;
     Section mismatch;assert(!mismatch.loadSectionFile(other));assert(!mismatch.cleared);
     ReaderRenderSpec otherIndent=spec;otherIndent.paragraphIndentMode=indent==ParagraphIndentMode::Book?ParagraphIndentMode::Force:ParagraphIndentMode::Book;
@@ -99,7 +103,9 @@ int main() {
     const uint32_t wrapped=UINT32_MAX-3;
     memcpy(Storage.saved.data()+HEADER_SIZE-4,&wrapped,4);
     Section invalid;assert(!invalid.loadSectionFile(spec) && invalid.cleared && !invalid.partial_);
+    Section guidePartial;assert(!guidePartial.loadSectionFile(otherGuide));
     Section otherPartial;assert(!otherPartial.loadSectionFile(otherIndent));
+  }
   }
   }
 }

@@ -32,8 +32,9 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING,  StrId::STR_WORD_SPACING,          StrId::STR_CHARACTER_SPACING,
     StrId::STR_EXTRA_SPACING, StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_INDENT_STYLE,
     StrId::STR_ALIGNMENT,     StrId::STR_MARGIN_HORIZONTAL,     StrId::STR_MARGIN_VERTICAL};
-constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
-                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW};
+constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS,
+                                        StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
+                                        StrId::STR_TEXT_AA_NO_PREVIEW};
 constexpr StrId INDENT_STYLE_IDS[] = {StrId::STR_FIXED_SPACES, StrId::STR_BOOK_S_STYLE, StrId::STR_FORCE_INDENT};
 
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
@@ -555,6 +556,9 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
 
 void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
+    case StyleRow::GuideDots:
+      SETTINGS.guideReadingEnabled = !SETTINGS.guideReadingEnabled;
+      break;
     case StyleRow::FocusReading:
       SETTINGS.focusReadingEnabled = !SETTINGS.focusReadingEnabled;
       break;
@@ -577,6 +581,8 @@ void TextSettingsActivity::confirmStyleRow(int row) {
 
 bool TextSettingsActivity::styleRowChecked(int row) const {
   switch (static_cast<StyleRow>(row)) {
+    case StyleRow::GuideDots:
+      return SETTINGS.guideReadingEnabled;
     case StyleRow::FocusReading:
       return SETTINGS.focusReadingEnabled;
     case StyleRow::Hyphenation:

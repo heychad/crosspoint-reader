@@ -504,6 +504,13 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
       flushDecorations();
     }
   }
+  if (guideDotCount != 0) {
+    const int dotY = y + rubyShift + ascender - renderer.getFontAscenderSize(fontId);
+    for (uint16_t i = 0; i < guideDotCount; ++i) {
+      renderer.drawText(fontId, x + guideDotPositions[i], dotY, "·", true, EpdFontFamily::REGULAR,
+                        BidiUtils::BidiBaseDir::LTR, tracking);
+    }
+  }
   flushDecorations();
 }
 
@@ -544,10 +551,10 @@ bool TextBlock::serialize(HalFile& file) const {
 
   if (!writeLineStyle(file, blockStyle)) return false;
 
-  // Per-word fonts: a flag, then the font table and one slot per word.
-  const uint8_t hasWordFonts = wordFontData ? 1 : 0;
-  if (!serialization::tryWritePod(file, hasWordFonts)) return false;
-  if (hasWordFonts) {
+  // Optional payloads follow in flag order: word fonts, then guide-dot positions.
+  const uint8_t flags = (wordFontData ? 1 : 0) | (guideDotCount ? 2 : 0);
+  if (!serialization::tryWritePod(file, flags)) return false;
+  if (wordFontData) {
     const size_t size = sizeof(int32_t) * MAX_WORD_FONTS + numWords;
     if (file.write(wordFontData.get(), size) != size) {
       LOG_ERR("TXB", "Serialization failed: word fonts");
@@ -555,6 +562,11 @@ bool TextBlock::serialize(HalFile& file) const {
     }
   }
 
+  if (guideDotCount) {
+    const size_t bytes = guideDotCount * sizeof(int16_t);
+    if (!serialization::tryWritePod(file, guideDotCount) || file.write(guideDotPositions.get(), bytes) != bytes)
+      return false;
+  }
   return true;
 }
 
@@ -631,13 +643,13 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
 
   if (!readLineStyle(file, block->blockStyle)) return nullptr;
 
-  uint8_t hasWordFonts = 0;
-  if (!serialization::tryReadPod(file, hasWordFonts)) return nullptr;
-  if (hasWordFonts > 1) {
-    LOG_ERR("TXB", "Deserialization failed: bad word font flag %u", hasWordFonts);
+  uint8_t flags = 0;
+  if (!serialization::tryReadPod(file, flags)) return nullptr;
+  if (flags > 3) {
+    LOG_ERR("TXB", "Deserialization failed: invalid line flags %u", flags);
     return nullptr;
   }
-  if (hasWordFonts) {
+  if (flags & 1) {
     const size_t size = sizeof(int32_t) * MAX_WORD_FONTS + wc;
     block->wordFontData = makeUniqueNoThrow<uint8_t[]>(size);
     if (!block->wordFontData || file.read(block->wordFontData.get(), size) != size) {
@@ -658,5 +670,13 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
     }
   }
 
+  if (flags & 2) {
+    uint16_t count;
+    if (!serialization::tryReadPod(file, count) || count == 0 || count >= wc) return nullptr;
+    const size_t bytes = count * sizeof(int16_t);
+    auto positions = makeUniqueNoThrow<int16_t[]>(count);
+    if (!positions || file.read(positions.get(), bytes) != bytes) return nullptr;
+    block->setGuideDots(std::move(positions), count);
+  }
   return block;
 }

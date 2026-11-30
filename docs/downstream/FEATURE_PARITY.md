@@ -135,7 +135,8 @@ chapter. Neither change has been checked on the physical reader.
 - [x] **F4 Mac preparation.** Expand compressed StarDict files and build the X4 Pro’s native word and synonym indexes before copying a dictionary to the card. [Command](../dictionary.md#prepare-on-a-mac)
 - [x] **F4 desktop lookup and merge.** Search a prepared dictionary on the Mac. Combine dictionaries with separate definitions for shared headwords and preserve synonym targets across sources. Native reader lookup passed on the host. [Commands](../dictionary.md#prepare-on-a-mac)
 - [x] **Dictionary search cancellation.** Back stops indexing or fallback search. Canceling a nested lookup restores the current definition and page. On-device gesture timing is pending.
-- [ ] **Reading layout.** Complete and verify Focus Reading with guide dots (A6), automatic page turning (A7), and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
+- [x] **A6 EPUB guide dots.** Toggle dots in Text Settings → Style or in the open book’s text menu. Dots affect wrapping and preserve clipping text and source offsets. Per-book settings can import a CrossInk guide-dot override. Section caches rebuild once for v85.
+- [ ] **Reading layout.** Verify Focus Reading and guide dots together on the X4 Pro, finish the guide-dot shortcut (A6), and check automatic page turning (A7) and stable and publisher page numbers (A8). Check ruled lines, text darkness, and the stable release’s changes to selections at higher character spacing.
 - [x] **E6 OpenType CFF fonts.** The personal X4 Pro profile enables CrossInk stable’s FreeType CFF driver. The host renderer opens the OpenDyslexic OTF fixture and renders visible and replacement glyphs. Hardware validation is pending.
 - [ ] **Fonts and device presentation.** Verify custom boot images (E3), the font pack (E5), font-engine parity (E6), the frontlight schedule (E7), date formats and the non-reader status bar (E8), and the device name (E9).
 - [ ] **Companion tools.** Compare the status-bar web editor (D2), advanced EPUB optimizer (D3), and Web Serial transfer (D4) against the released versions and verify the reader side of each.
@@ -162,7 +163,7 @@ stage and are retained for history; their status statements are not current.
 | Quick Actions | Configurable menu and trigger ownership | Not yet ported |
 | Quick Lock | Lock/unlock gestures and sleep behavior | Not yet ported |
 | Typography | Lexend Deca, Bitter, Inter, supplemental/music glyphs, font sizing and TTF options | CrossPoint has fonts/TTF support; semantic comparison pending |
-| Reading modes | Focus Reading, guide dots, forced paragraph indents | Focus Reading baseline; other behavior not yet compared/ported |
+| Reading modes | Focus Reading, guide dots, forced paragraph indents | Focus Reading and guide-dot layout implemented. Guide-dot shortcut and device comparison pending. |
 | Rendering modes | CrossInk default/balanced/light/safe rendering and indexing controls | Not yet compared/ported; preserve current upstream parser improvements |
 | Pagination | Publisher page markers and optimizer-generated stable reference pages | Not yet ported |
 | Reader menus | Five-tab menu, previews, per-book overrides and reset to global | CrossPoint toolbar exists; CrossInk behavior not yet ported |
@@ -288,8 +289,7 @@ corresponding Home values and the additional side/power and chord values for
 Home, Rotate 180°, Select Chapter, and Cycle Auto Turn.
 
 The subsequent batch adds the independent page-gesture toggle and direct
-network-mode entry points described below. Guide dots remain in the Later
-scope; Nearby stays skipped. This earlier checkpoint left A2, A9, and G3 open; the later [RC catalog audit](RC_SHORTCUT_AUDIT.md) closes selected X4 Pro mapping coverage. The current G3 row above records the later selected-scope completion.
+network-mode entry points described below. The later A6 checkpoint adds guide-dot layout. Its shortcut is pending. Nearby stays skipped. This earlier checkpoint left A2, A9, and G3 open; the later [RC catalog audit](RC_SHORTCUT_AUDIT.md) closes selected X4 Pro mapping coverage. The current G3 row above records the later selected-scope completion.
 
 The mapping follow-up passed 41 focused input, navigation, and migration checks
 and the X4 Pro firmware build (120.34 seconds). It has not been tested on the

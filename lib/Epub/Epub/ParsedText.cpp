@@ -570,11 +570,14 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
   // All token pushes funnel through here: the arena append is the only
   // fallible step, and a failed append drops the token without touching the
   // parallel arrays (they must stay in lockstep with words).
+  bool firstToken = true;
   const auto pushStyledToken = [&](std::string_view token, const EpdFontFamily::Style style, const bool continues,
                                    const bool noSpaceBefore, const uint8_t focusBoundary, const uint32_t tokenOffset,
                                    const bool padRuby) {
     WordStore::StoredWord stored;
     if (!storeWord(token, stored)) return;
+    const bool spaced = firstToken && !words.empty() && !continues && !noSpaceBefore;
+    firstToken = false;
     words.push_back(stored);
     // Small caps share the style byte's high bit with the discretionary-hyphen flag, so it
     // rides in the size slot instead.
@@ -585,7 +588,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
     wordLinkIds.push_back(linkId);
     wordSizeSlots.push_back(
         static_cast<uint8_t>(sizeSlot | ((style & EpdFontFamily::SMALL_CAPS) ? TextBlock::SMALL_CAPS_SLOT_FLAG : 0) |
-                             (hasSourceText ? 0 : SYNTHETIC_WORD_FLAG)));
+                             (hasSourceText ? 0 : SYNTHETIC_WORD_FLAG) | (spaced ? GUIDE_BOUNDARY : 0)));
     pushVisibleOffset(tokenOffset);
     if (padRuby && !rubyTexts.empty()) {
       rubyTexts.push_back("");
@@ -938,8 +941,14 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
     // pointer tables (~8 B per live chunk) instead of per-word iteration.
     std::vector<const char*> segments;
     std::vector<size_t> segmentLens;
-    segments.reserve(wordStore.chunkCount());
-    segmentLens.reserve(wordStore.chunkCount());
+    const size_t segmentCount = wordStore.chunkCount() + guideReadingEnabled;
+    segments.reserve(segmentCount);
+    segmentLens.reserve(segmentCount);
+    if (guideReadingEnabled) {
+      segments.push_back("·");
+      segmentLens.push_back(sizeof("·"));
+      styleMask |= 0x01;
+    }
     for (size_t i = 0; i < wordStore.chunkCount(); ++i) {
       const char* data = wordStore.chunkData(i);
       if (!data) continue;  // retired chunk
@@ -953,6 +962,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
     }
   }
 
+  guideDotWidth = guideReadingEnabled ? renderer.getTextAdvanceX(fontId, "·", EpdFontFamily::REGULAR) : 0;
   const int pageWidth = viewportWidth;
   auto wordWidths = calculateWordWidths(renderer, fontId);
 
@@ -1072,7 +1082,8 @@ int ParsedText::calculateRubyExtraEndOffset(const size_t lineStartIdx, const siz
 }
 
 int ParsedText::wordFontId(const size_t wordIndex, const int blockFontId) const {
-  const uint8_t slot = wordSizeSlots[wordIndex] & ~(TextBlock::SMALL_CAPS_SLOT_FLAG | SYNTHETIC_WORD_FLAG);
+  const uint8_t slot =
+      wordSizeSlots[wordIndex] & ~(TextBlock::SMALL_CAPS_SLOT_FLAG | SYNTHETIC_WORD_FLAG | GUIDE_BOUNDARY);
   return slot == 0 || sizeSlotFontIds[slot] == 0 ? blockFontId : sizeSlotFontIds[slot];
 }
 
@@ -1206,6 +1217,20 @@ std::vector<uint16_t> ParsedText::calculateWordWidths(const GfxRenderer& rendere
   return wordWidths;
 }
 
+bool ParsedText::hasGuideGap(size_t left, size_t right) const {
+  // CrossInk retains dots only between forward-adjacent source tokens after BiDi reordering.
+  return guideReadingEnabled && left + 1 == right && (wordSizeSlots[right] & GUIDE_BOUNDARY) != 0;
+}
+
+int ParsedText::wordGap(const GfxRenderer& renderer, int fontId, uint32_t left, uint32_t right,
+                        EpdFontFamily::Style style, bool dotted) const {
+  const int ordinary = renderer.getSpaceAdvance(fontId, left, right, style);
+  const int scaled = scaleSpace(ordinary, wordSpacingPercent);
+  if (!dotted) return scaled;
+  return renderer.getSpaceAdvance(fontId, left, 0xb7, style) + guideDotWidth +
+         renderer.getSpaceAdvance(fontId, 0xb7, right, EpdFontFamily::REGULAR) + scaled - ordinary;
+}
+
 std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, const int fontId, const int pageWidth,
                                                   std::vector<uint16_t>& wordWidths, std::vector<bool>& continuesVec,
                                                   std::vector<bool>& noSpaceBeforeVec) {
@@ -1254,9 +1279,8 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
       } else if (j > static_cast<size_t>(i) && noSpaceBeforeVec[j]) {
         gap = blockStyle.characterSpacing;
       } else if (j > static_cast<size_t>(i)) {
-        gap = scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(wordAt(j - 1)), firstCodepoint(wordAt(j)),
-                                                  getWordStyleAt(j - 1)),
-                         wordSpacingPercent);
+        gap = wordGap(renderer, fontId, lastCodepoint(wordAt(j - 1)), firstCodepoint(wordAt(j)), getWordStyleAt(j - 1),
+                      hasGuideGap(j - 1, j));
       }
 
       // Calculate extraStartOffset for the first word on the line (i) (protect left margin)
@@ -1369,9 +1393,8 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
         spacing = blockStyle.characterSpacing;
       } else if (!isFirstWord) {
         spacing =
-            scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(wordAt(currentIndex - 1)),
-                                                firstCodepoint(wordAt(currentIndex)), getWordStyleAt(currentIndex - 1)),
-                       wordSpacingPercent);
+            wordGap(renderer, fontId, lastCodepoint(wordAt(currentIndex - 1)), firstCodepoint(wordAt(currentIndex)),
+                    getWordStyleAt(currentIndex - 1), hasGuideGap(currentIndex - 1, currentIndex));
       }
       const int candidateWidth = spacing + wordWidths[currentIndex];
 
@@ -1525,7 +1548,7 @@ bool ParsedText::hyphenateWordAtIndex(const size_t wordIndex, const int availabl
   // remainder fully regular.
   wordFocusBoundary.insert(wordFocusBoundary.begin() + wordIndex + 1, focusBoundaryAfter(focusBoundary, chosenOffset));
   wordLinkIds.insert(wordLinkIds.begin() + wordIndex + 1, wordLinkIds[wordIndex]);
-  wordSizeSlots.insert(wordSizeSlots.begin() + wordIndex + 1, wordSizeSlots[wordIndex]);
+  wordSizeSlots.insert(wordSizeSlots.begin() + wordIndex + 1, wordSizeSlots[wordIndex] & ~GUIDE_BOUNDARY);
   wordFocusBoundary[wordIndex] = focusBoundaryBefore(focusBoundary, chosenOffset);
   // Invariant: a boundary is always strictly inside its token, so an all-bold part carries BOLD in
   // its style with boundary 0 and nothing downstream special-cases boundary == size.
@@ -1624,6 +1647,9 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   int lineWordWidthSum = 0;
   size_t actualGapCount = 0;
   int totalNaturalGaps = 0;
+  const auto gapSlots = [&](size_t left, size_t right) {
+    return 1 + (hasGuideGap(left, right) && !CjkBreaks::isNoBreakBeforeCjkPunctuation(firstCodepoint(wordAt(right))));
+  };
 
   for (size_t wordIdx = 0; wordIdx < lineWordCount; wordIdx++) {
     lineWordWidthSum += wordWidths[lastBreakAt + wordIdx];
@@ -1632,7 +1658,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     const bool isStretchableSpace =
         lineWords[wordIdx] == " " && wordIdx + 1 < lineWordCount && continuesVec[boundaryIdx + 1];
     if (TokenBoundary::isJustifiableGap(continuesVec[boundaryIdx], isStretchableSpace)) {
-      actualGapCount++;
+      actualGapCount += gapSlots(boundaryIdx - 1, boundaryIdx);
     }
     if (continuesVec[boundaryIdx]) {
       totalNaturalGaps +=
@@ -1642,9 +1668,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       totalNaturalGaps += blockStyle.characterSpacing;
     } else {
       totalNaturalGaps +=
-          scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx - 1]),
-                                              firstCodepoint(lineWords[wordIdx]), lineWordStyles[wordIdx - 1]),
-                     wordSpacingPercent);
+          wordGap(renderer, fontId, lastCodepoint(lineWords[wordIdx - 1]), firstCodepoint(lineWords[wordIdx]),
+                  lineWordStyles[wordIdx - 1], hasGuideGap(boundaryIdx - 1, boundaryIdx));
     }
   }
 
@@ -1674,6 +1699,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   const bool willReorder =
       shouldResolveVisualOrder && BidiUtils::computeVisualWordOrder(lineWords, blockStyle.isRtl, visualOrderScratch);
 
+  int dotJustifyExtra = justifyExtra;
   std::vector<int16_t> lineXPos;
   lineXPos.reserve(lineWordCount);
 
@@ -1729,12 +1755,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         reorderedGapCount++;
         reorderedNaturalGaps += blockStyle.characterSpacing;
       } else if (wordIdx > 0 && !reorderedContinuesScratch[wordIdx]) {
-        reorderedGapCount++;
-        reorderedNaturalGaps +=
-            scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(reorderedWordsScratch[wordIdx - 1]),
-                                                firstCodepoint(reorderedWordsScratch[wordIdx]),
-                                                reorderedStylesScratch[wordIdx - 1]),
-                       wordSpacingPercent);
+        reorderedGapCount +=
+            gapSlots(lastBreakAt + visualOrderScratch[wordIdx - 1], lastBreakAt + visualOrderScratch[wordIdx]);
+        reorderedNaturalGaps += wordGap(
+            renderer, fontId, lastCodepoint(reorderedWordsScratch[wordIdx - 1]),
+            firstCodepoint(reorderedWordsScratch[wordIdx]), reorderedStylesScratch[wordIdx - 1],
+            hasGuideGap(lastBreakAt + visualOrderScratch[wordIdx - 1], lastBreakAt + visualOrderScratch[wordIdx]));
       } else if (wordIdx > 0 && reorderedContinuesScratch[wordIdx]) {
         if (reorderedWordsScratch[wordIdx] == " " && wordIdx + 1 < reorderedWidthsScratch.size() &&
             reorderedContinuesScratch[wordIdx + 1]) {
@@ -1752,6 +1778,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                                           ? computeJustifyExtra(reorderedSpare, reorderedGapCount)
                                           : 0;
 
+    dotJustifyExtra = reorderedJustifyExtra;
     const int justifyContribution = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
                                         ? reorderedJustifyExtra * static_cast<int>(reorderedGapCount)
                                         : 0;
@@ -1795,12 +1822,13 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         const bool nextNoSpace = reorderedNoSpaceBeforeScratch[wordIdx + 1];
         int gap = nextNoSpace
                       ? blockStyle.characterSpacing
-                      : scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(reorderedWordsScratch[wordIdx]),
-                                                            firstCodepoint(reorderedWordsScratch[wordIdx + 1]),
-                                                            reorderedStylesScratch[wordIdx]),
-                                   wordSpacingPercent);
+                      : wordGap(renderer, fontId, lastCodepoint(reorderedWordsScratch[wordIdx]),
+                                firstCodepoint(reorderedWordsScratch[wordIdx + 1]), reorderedStylesScratch[wordIdx],
+                                hasGuideGap(lastBreakAt + visualOrderScratch[wordIdx],
+                                            lastBreakAt + visualOrderScratch[wordIdx + 1]));
         if (effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
-          gap += reorderedJustifyExtra;
+          gap += reorderedJustifyExtra *
+                 gapSlots(lastBreakAt + visualOrderScratch[wordIdx], lastBreakAt + visualOrderScratch[wordIdx + 1]);
         }
         xpos += gap;
       }
@@ -1843,13 +1871,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
           if (wordIdx + 1 < lineWordCount) {
             nextNoSpace = noSpaceBeforeVec[lastBreakAt + wordIdx + 1];
             gap = nextNoSpace ? blockStyle.characterSpacing
-                              : scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx]),
-                                                                    firstCodepoint(lineWords[wordIdx + 1]),
-                                                                    lineWordStyles[wordIdx]),
-                                           wordSpacingPercent);
+                              : wordGap(renderer, fontId, lastCodepoint(lineWords[wordIdx]),
+                                        firstCodepoint(lineWords[wordIdx + 1]), lineWordStyles[wordIdx],
+                                        hasGuideGap(lastBreakAt + wordIdx, lastBreakAt + wordIdx + 1));
           }
           if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
-            gap += justifyExtra;
+            gap += justifyExtra * gapSlots(lastBreakAt + wordIdx, lastBreakAt + wordIdx + 1);
           }
           xpos -= gap;
         }
@@ -1886,13 +1913,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
           if (wordIdx + 1 < lineWordCount) {
             nextNoSpace = noSpaceBeforeVec[lastBreakAt + wordIdx + 1];
             gap = nextNoSpace ? blockStyle.characterSpacing
-                              : scaleSpace(renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx]),
-                                                                    firstCodepoint(lineWords[wordIdx + 1]),
-                                                                    lineWordStyles[wordIdx]),
-                                           wordSpacingPercent);
+                              : wordGap(renderer, fontId, lastCodepoint(lineWords[wordIdx]),
+                                        firstCodepoint(lineWords[wordIdx + 1]), lineWordStyles[wordIdx],
+                                        hasGuideGap(lastBreakAt + wordIdx, lastBreakAt + wordIdx + 1));
           }
           if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine) {
-            gap += justifyExtra;
+            gap += justifyExtra * gapSlots(lastBreakAt + wordIdx, lastBreakAt + wordIdx + 1);
           }
           xpos += wordWidths[lastBreakAt + wordIdx] + gap;
         }
@@ -1994,12 +2020,37 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     sourceRanges.push_back({start, end});
   }
 
+  const auto attachGuideDots = [&](TextBlock& block) {
+    if (!guideReadingEnabled || lineWordCount < 2) return true;
+    const auto logical = [&](size_t i) { return lastBreakAt + (willReorder ? visualOrderScratch[i] : i); };
+    size_t count = 0;
+    for (size_t i = 1; i < lineWordCount; ++i) count += hasGuideGap(logical(i - 1), logical(i));
+    if (!count) return true;
+    auto positions = makeUniqueNoThrow<int16_t[]>(count);
+    if (!positions) return false;
+    size_t next = 0;
+    for (size_t i = 1; i < lineWordCount; ++i) {
+      if (!hasGuideGap(logical(i - 1), logical(i))) continue;
+      const auto rightCp = firstCodepoint(lineWords[i]);
+      const int ordinary =
+          renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[i - 1]), rightCp, getWordStyleAt(logical(i - 1)));
+      const int afterDot = renderer.getSpaceAdvance(fontId, 0xb7, rightCp, EpdFontFamily::REGULAR) +
+                           (scaleSpace(ordinary, wordSpacingPercent) - ordinary) / 2 +
+                           (CjkBreaks::isNoBreakBeforeCjkPunctuation(rightCp) ? 0 : dotJustifyExtra);
+      const int dotX = lineXPos[i] > lineXPos[i - 1] ? lineXPos[i] - afterDot - guideDotWidth
+                                                     : lineXPos[i] + wordWidths[logical(i)] + afterDot;
+      positions[next++] = static_cast<int16_t>(dotX);
+    }
+    block.setGuideDots(std::move(positions), count);
+    return true;
+  };
+
   if (!lineHasFocusSplit) {
     // TextBlock flattens the vectors into its arena; they stay owned here and die at return.
     auto block = makeUniqueNoThrow<TextBlock>(lineWords, lineXPos, lineWordStyles, std::vector<uint8_t>{},
                                               std::vector<uint16_t>{}, blockStyle, std::move(lineRubyTexts),
                                               std::move(lineLinks), sourceRanges, paragraphStartWord);
-    if (!block || !block->valid() || !attachWordFonts(*block)) {
+    if (!block || !block->valid() || !attachWordFonts(*block) || !attachGuideDots(*block)) {
       LOG_ERR("PTX", "Dropping line: TextBlock or arena allocation failed");
       // Latch through the same flag as addWord() OOM: the caller releases the
       // consumed words right after this returns, so without it the section
@@ -2033,7 +2084,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   auto block =
       makeUniqueNoThrow<TextBlock>(lineWords, lineXPos, lineWordStyles, outBoundaries, outSplitX, blockStyle,
                                    std::move(lineRubyTexts), std::move(lineLinks), sourceRanges, paragraphStartWord);
-  if (!block || !block->valid() || !attachWordFonts(*block)) {
+  if (!block || !block->valid() || !attachWordFonts(*block) || !attachGuideDots(*block)) {
     LOG_ERR("PTX", "Dropping line: TextBlock or arena allocation failed");
     droppedWords = true;  // see the non-focus branch above
     return;

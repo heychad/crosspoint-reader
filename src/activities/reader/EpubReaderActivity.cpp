@@ -1829,6 +1829,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::WORD_SPACING:
     case EpubReaderMenuActivity::MenuAction::CHARACTER_SPACING:
     case EpubReaderMenuActivity::MenuAction::TEXT_AA:
+    case EpubReaderMenuActivity::MenuAction::GUIDE_DOTS:
     case EpubReaderMenuActivity::MenuAction::FOCUS_READING:
     case EpubReaderMenuActivity::MenuAction::SCREEN_MARGIN:
     case EpubReaderMenuActivity::MenuAction::VERTICAL_MARGIN:
@@ -3589,8 +3590,8 @@ void EpubReaderActivity::renderStatusBar() {
 // ---------------------------------------------------------------------------
 
 namespace {
-constexpr StrId kTextRowNames[] = {StrId::STR_FONT, StrId::STR_FONT_SIZE, StrId::STR_LINE_SPACING,
-                                   StrId::STR_PARA_ALIGNMENT, StrId::STR_FOCUS_READING};
+constexpr StrId kTextRowNames[] = {StrId::STR_FONT,           StrId::STR_FONT_SIZE,     StrId::STR_LINE_SPACING,
+                                   StrId::STR_PARA_ALIGNMENT, StrId::STR_FOCUS_READING, StrId::STR_GUIDE_DOTS};
 constexpr StrId kAlignIds[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                StrId::STR_BOOK_S_STYLE};
 constexpr int kTextRowCount = static_cast<int>(std::size(kTextRowNames));
@@ -3922,6 +3923,7 @@ void EpubReaderActivity::renderOverlay() {
     model.rowValue = [this](int i) { return textRowValue(i); };
     model.rowCheckbox = [](void*, int i, freeink::ui::ListItem& item) {
       if (i == 4) GUI.setCheckboxRow(item, SETTINGS.focusReadingEnabled);
+      if (i == 5) GUI.setCheckboxRow(item, SETTINGS.guideReadingEnabled);
     };
   } else {
     model.panelTitle = tr(STR_TOOL_MORE);
@@ -4063,9 +4065,9 @@ void EpubReaderActivity::handleOverlayInput() {
     if (overlay == Overlay::Text) {
       if (panelIndex == 0) {
         openFontFamilyPicker(true);
-      } else if (panelIndex == 4) {
-        // Focus Reading is a genuine on/off: a tap toggles and applies live.
-        SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;
+      } else if (panelIndex == 4 || panelIndex == 5) {
+        auto& setting = panelIndex == 4 ? SETTINGS.focusReadingEnabled : SETTINGS.guideReadingEnabled;
+        setting = !setting;
         applyTextSettingLive();
       } else {
         // Open the selected text control.

@@ -179,6 +179,11 @@ bool decodeBookSettings(const uint8_t* bytes, size_t length, BookSettingsPreview
   }
   map(13, 7, 1);
   map(15, 13, 1);
+  if ((mask & (1UL << 16)) && old[16] <= 1) {
+    result.guideReading = old[16];
+    result.nativeMask |= 1UL << 22;
+    result.unmappedMask &= ~(1UL << 16);
+  }
   result.extraFlags = flags & ~1;
   if ((flags & 8) && result.dictionaryFont[0]) {
     result.nativeMask |= 1UL << 21;

@@ -61,6 +61,7 @@ constexpr TextControl TEXT_CONTROLS[] = {
     {MA::CHARACTER_SPACING, StrId::STR_CHARACTER_SPACING, &CrossPointSettings::characterSpacing, CHARACTER_SPACING,
      nullptr, 5},
     {MA::TEXT_AA, StrId::STR_TEXT_AA, &CrossPointSettings::textAntiAliasing},
+    {MA::GUIDE_DOTS, StrId::STR_GUIDE_DOTS, &CrossPointSettings::guideReadingEnabled},
     {MA::FOCUS_READING, StrId::STR_FOCUS_READING, &CrossPointSettings::focusReadingEnabled},
     {MA::SCREEN_MARGIN, StrId::STR_MARGIN_HORIZONTAL, &CrossPointSettings::screenMargin, nullptr, nullptr, 146, 5},
     {MA::VERTICAL_MARGIN, StrId::STR_MARGIN_VERTICAL, &CrossPointSettings::screenMarginVertical, nullptr, nullptr, 146,
@@ -137,6 +138,7 @@ EpubReaderMenuActivity::Tab EpubReaderMenuActivity::tabForAction(MenuAction acti
     case MenuAction::WORD_SPACING:
     case MenuAction::CHARACTER_SPACING:
     case MenuAction::TEXT_AA:
+    case MenuAction::GUIDE_DOTS:
     case MenuAction::FOCUS_READING:
       return Tab::Font;
     case MenuAction::LAYOUT_SETTINGS:

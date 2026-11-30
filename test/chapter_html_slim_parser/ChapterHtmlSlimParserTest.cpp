@@ -2530,6 +2530,26 @@ TEST_P(ClippingParagraphTest, CachedBlocksSeparateAdjacentParagraphs) {
   EXPECT_EQ(parseToParagraphText(GetParam()), "one\ntwo");
 }
 
+TEST_F(ChapterHtmlSlimParserTest, GuideDotSettingReachesTheRenderedParagraph) {
+  parser.setTextSpacing(0, 100, true);
+  parser.beginParse();
+  ChapterHtmlSlimParser::startElement(&parser, "p", nullptr);
+  ChapterHtmlSlimParser::characterData(&parser, "one two", 7);
+  ChapterHtmlSlimParser::endElement(&parser, "p");
+  ASSERT_TRUE(parser.currentPage);
+  ASSERT_FALSE(parser.currentPage->elements.empty());
+  const auto& line = static_cast<const PageLine&>(*parser.currentPage->elements.front());
+  line.getBlock()->render(renderer, 0, 0, 0);
+  const auto dots = std::count_if(renderer.textDraws.begin(), renderer.textDraws.end(),
+                                  [](const auto& draw) { return draw.text == "·"; });
+  EXPECT_EQ(dots, 1);
+}
+
+TEST_F(ChapterHtmlSlimParserTest, GuideDotsPreserveTextAcrossInlineMarkupAndCachedPages) {
+  parser.setTextSpacing(0, 100, true);
+  EXPECT_EQ(parseToParagraphText("<p>read<em>ing</em>, now</p><p>次の章</p>"), "reading, now\n次の章");
+}
+
 TEST_F(ChapterHtmlSlimParserTest, TextBetweenBlocksStaysInItsOwnParagraph) {
   EXPECT_EQ(parseToParagraphText("<p>one</p>two<div>three</div>"), "one\ntwo\nthree");
 }

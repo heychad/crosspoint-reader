@@ -44,7 +44,7 @@ struct {const char*get(StrId id){return id==StrId::STR_PERCENT_VALUE_FORMAT?"%u%
 struct CrossPointSettings {
  enum {SCREEN_MARGIN_MIN=5,SCREEN_MARGIN_MAX=150,SCREEN_MARGIN_STEP=1,
  WORD_SPACING_MIN=50,WORD_SPACING_MAX=200,WORD_SPACING_STEP=25};
- uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,
+ uint8_t lineHeightPercent=120,wordSpacing=100,characterSpacing=2,textAntiAliasing=0,focusReadingEnabled=0,guideReadingEnabled=0,
  screenMargin=5,screenMarginVertical=5,paragraphAlignment=0,hyphenationEnabled=0,extraParagraphSpacing=0,
  paragraphIndentSpaces=0,paragraphIndentMode=0,embeddedStyle=0,imageRendering=0;
  float getReaderLineCompression() const;
@@ -110,6 +110,7 @@ int main(){
   {A::CHARACTER_SPACING,&CrossPointSettings::characterSpacing,5,0,1},
   {A::TEXT_AA,&CrossPointSettings::textAntiAliasing,0,0,1},
   {A::FOCUS_READING,&CrossPointSettings::focusReadingEnabled,0,0,1},
+  {A::GUIDE_DOTS,&CrossPointSettings::guideReadingEnabled,0,0,1},
   {A::SCREEN_MARGIN,&CrossPointSettings::screenMargin,146,5,1},
   {A::VERTICAL_MARGIN,&CrossPointSettings::screenMarginVertical,146,5,1},
   {A::ALIGNMENT,&CrossPointSettings::paragraphAlignment,5,0,1},

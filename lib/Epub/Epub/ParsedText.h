@@ -52,7 +52,10 @@ class ParsedText {
   // resolves each slot's font before layout.
   std::vector<uint8_t> wordSizeSlots;
   static constexpr uint8_t MAX_SIZE_SLOTS = TextBlock::MAX_WORD_FONTS + 1;
-  // Layout-only flag; generated text has no portable book source coordinates.
+  // A real inter-word gap, retained across token splitting.
+  static constexpr uint8_t GUIDE_BOUNDARY = 0x20;
+  static_assert(MAX_SIZE_SLOTS <= GUIDE_BOUNDARY);
+  // Generated text has no portable book source coordinates.
   static constexpr uint8_t SYNTHETIC_WORD_FLAG = 0x40;
   static_assert(MAX_SIZE_SLOTS <= SYNTHETIC_WORD_FLAG);
   static_assert((SYNTHETIC_WORD_FLAG & TextBlock::SMALL_CAPS_SLOT_FLAG) == 0);
@@ -118,6 +121,11 @@ class ParsedText {
   bool extraParagraphSpacing;
   bool hyphenationEnabled;
   bool focusReadingEnabled;
+  bool guideReadingEnabled = false;
+  int guideDotWidth = 0;
+  bool hasGuideGap(size_t left, size_t right) const;
+  int wordGap(const GfxRenderer& renderer, int fontId, uint32_t left, uint32_t right, EpdFontFamily::Style style,
+              bool dotted) const;
   bool isNaturalAlign;
   bool hasRtlWord;
   bool droppedWords = false;
@@ -178,6 +186,7 @@ class ParsedText {
         isNaturalAlign(false),
         hasRtlWord(false) {}
   ~ParsedText() = default;
+  void setGuideReading(bool enabled) { guideReadingEnabled = enabled; }
 
   void addWord(std::string word, EpdFontFamily::Style fontStyle, bool underline = false, bool attachToPrevious = false,
                uint32_t visibleTextOffset = 0, uint8_t linkId = 0, uint8_t sizeSlot = 0, bool noSpaceBefore = false,

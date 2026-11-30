@@ -621,6 +621,7 @@ void ChapterHtmlSlimParser::layoutCurrentBlock(const bool includeLastLine) {
     applyTopSpacing();
     layoutDropCapLines(layoutFontId, effectiveWidth, emitLine, includeLastLine);
   }
+  currentTextBlock->setGuideReading(guideReadingEnabled);
   currentTextBlock->layoutAndExtractLines(renderer, layoutFontId, effectiveWidth, emitLine, includeLastLine,
                                           characterSpacing, wordSpacingPercent, SIZE_MAX, &stopRequested);
   layoutParagraph = nullptr;
@@ -690,6 +691,7 @@ void ChapterHtmlSlimParser::layoutDropCapLines(
   blockStyle.textIndent = 0;
   blockStyle.textIndentDefined = true;
   blockStyle.marginLeft = static_cast<int16_t>(blockStyle.marginLeft + capWidth);
+  currentTextBlock->setGuideReading(guideReadingEnabled);
   currentTextBlock->layoutAndExtractLines(renderer, layoutFontId, static_cast<uint16_t>(effectiveWidth - capWidth),
                                           emitLine, includeLastLine, characterSpacing, wordSpacingPercent, lines,
                                           &stopRequested);
@@ -1260,6 +1262,7 @@ void ChapterHtmlSlimParser::finishTableRow() {
     lines.reserve(estimatedLines);
     tableLineVisibleOffsets.reserve(estimatedLines);
     const int cellFontId = prepareBlockFont(*tableRowCells[column], tableRowCells[column]->getBlockStyle().fontScale);
+    tableRowCells[column]->setGuideReading(guideReadingEnabled);
     tableRowCells[column]->layoutAndExtractLines(
         renderer, cellFontId,
         static_cast<uint16_t>(columnWidths[column] - tableRowCells[column]->getBlockStyle().paddingLeft -

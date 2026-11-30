@@ -63,6 +63,7 @@ class ChapterHtmlSlimParser {
   uint16_t viewportHeight;
   bool hyphenationEnabled;
   bool focusReadingEnabled;
+  bool guideReadingEnabled = false;
   EpubRenderMode renderMode = EpubRenderMode::Default;
   CssStyle resolveElementStyle(std::string_view tag, std::string_view classes, std::string_view id,
                                bool firstLetter = false) const;
@@ -329,7 +330,8 @@ class ChapterHtmlSlimParser {
         tocAnchors(std::move(tocAnchors)) {}
 
   ~ChapterHtmlSlimParser();
-  void setTextSpacing(const int8_t character, const uint8_t wordPercent) {
+  void setTextSpacing(const int8_t character, const uint8_t wordPercent, const bool guideReading = false) {
+    guideReadingEnabled = guideReading;
     characterSpacing = character;
     wordSpacingPercent = wordPercent;
   }

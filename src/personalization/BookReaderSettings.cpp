@@ -40,7 +40,8 @@ constexpr size_t LINE_HEIGHT = 1;
 constexpr size_t EMBEDDED_STYLE = 10;
 constexpr size_t FOCUS_READING = 13;
 constexpr size_t RENDER_MODE = 14;
-constexpr uint32_t SAFE_MODE_FIELDS = (1U << EMBEDDED_STYLE) | (1U << FOCUS_READING);
+constexpr uint32_t SAFE_MODE_FIELDS =
+    (1U << EMBEDDED_STYLE) | (1U << FOCUS_READING) | ReaderPreferences::GUIDE_READING_BIT;
 constexpr uint32_t SAFE_MODE_EXIT_FIELDS = SAFE_MODE_FIELDS | (1U << RENDER_MODE);
 }  // namespace
 
@@ -58,6 +59,7 @@ ReaderPreferences ReaderPreferences::capture(const CrossPointSettings& settings)
   result.dictionaryFont[sizeof(result.dictionaryFont) - 1] = 0;
   result.dictionaryFontSize = settings.dictionaryFontPointSize;
   result.indexingMethod = settings.indexingMethod;
+  result.guideReading = settings.guideReadingEnabled;
   result.verticalMargin = settings.screenMarginVertical;
   result.wordHoldAction = settings.wordHoldAction;
   result.paragraphIndentMode = settings.paragraphIndentMode;
@@ -74,6 +76,7 @@ void ReaderPreferences::apply(CrossPointSettings& settings, uint32_t mask) const
     settings.dictionaryFontPointSize = dictionaryFontSize;
   }
   if (mask & INDEXING_BIT) settings.indexingMethod = indexingMethod;
+  if (mask & GUIDE_READING_BIT) settings.guideReadingEnabled = guideReading;
   if (mask & VERTICAL_MARGIN_BIT) settings.screenMarginVertical = verticalMargin;
   if (mask & WORD_HOLD_BIT) settings.wordHoldAction = wordHoldAction;
   if (mask & INDENT_MODE_BIT) settings.paragraphIndentMode = paragraphIndentMode;
@@ -89,6 +92,7 @@ uint32_t ReaderPreferences::difference(const ReaderPreferences& other) const {
     mask |= DICTIONARY_FONT_BIT;
   if (indexingMethod != other.indexingMethod) mask |= INDEXING_BIT;
   if (verticalMargin != other.verticalMargin) mask |= VERTICAL_MARGIN_BIT;
+  if (guideReading != other.guideReading) mask |= GUIDE_READING_BIT;
   if (wordHoldAction != other.wordHoldAction) mask |= WORD_HOLD_BIT;
   if (paragraphIndentMode != other.paragraphIndentMode) mask |= INDENT_MODE_BIT;
   return mask;
@@ -102,6 +106,8 @@ void ReaderPreferences::write(JsonObject object, uint32_t mask, bool writeDictio
   }
   object.remove("lineHeight");
   if (mask & (1U << LINE_HEIGHT)) object["lineHeight"] = readerlinespacing::nearestPreset(values[LINE_HEIGHT]);
+  object.remove("guideReadingEnabled");
+  if (mask & GUIDE_READING_BIT) object["guideReadingEnabled"] = guideReading;
   object.remove("indexingMethod");
   object.remove("screenMarginVertical");
   object.remove("wordHoldAction");
@@ -168,6 +174,12 @@ bool ReaderPreferences::read(JsonObjectConst object, uint32_t& mask) {
     if (!name.is<const char*>() || strlen(name.as<const char*>()) >= sizeof(font)) return false;
     strcpy(font, name.as<const char*>());
     mask |= FONT_BIT;
+  }
+  const auto guide = object["guideReadingEnabled"];
+  if (!guide.isNull()) {
+    if (!guide.is<uint8_t>() || guide.as<uint8_t>() > 1) return false;
+    guideReading = guide.as<uint8_t>();
+    mask |= GUIDE_READING_BIT;
   }
   const auto indexing = object["indexingMethod"];
   const auto hold = object["wordHoldAction"];
@@ -274,14 +286,16 @@ void BookReaderSettingsScope::begin(CrossPointSettings& settings, const BookRead
 }
 
 void BookReaderSettingsScope::applySafeMode(CrossPointSettings& settings) {
-  safeModeUnderlying = {settings.embeddedStyle, settings.focusReadingEnabled};
+  safeModeUnderlying = {settings.embeddedStyle, settings.focusReadingEnabled, settings.guideReadingEnabled};
   settings.embeddedStyle = 0;
   settings.focusReadingEnabled = 0;
+  settings.guideReadingEnabled = 0;
 }
 
 void BookReaderSettingsScope::restoreSafeModeUnderlying(ReaderPreferences& preferences) const {
   preferences.values[EMBEDDED_STYLE] = safeModeUnderlying[0];
   preferences.values[FOCUS_READING] = safeModeUnderlying[1];
+  preferences.guideReading = safeModeUnderlying[2];
 }
 
 BookReaderSettings BookReaderSettingsScope::capture(CrossPointSettings& settings) {
@@ -293,6 +307,7 @@ BookReaderSettings BookReaderSettingsScope::capture(CrossPointSettings& settings
       // An edited Safe Mode control wins; restore only its unedited companions.
       if (!(changed & (1U << EMBEDDED_STYLE))) current.values[EMBEDDED_STYLE] = safeModeUnderlying[0];
       if (!(changed & (1U << FOCUS_READING))) current.values[FOCUS_READING] = safeModeUnderlying[1];
+      if (!(changed & ReaderPreferences::GUIDE_READING_BIT)) current.guideReading = safeModeUnderlying[2];
       current.apply(settings, SAFE_MODE_FIELDS & ~changed);
       safeMode = false;
       lastEffective = current;

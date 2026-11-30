@@ -27,7 +27,7 @@ class EpubRenderRecovery {
         next = Profile::Light;
         break;
       case EpubRenderMode::Light:
-        if (!current.embeddedStyle && !current.focusReadingEnabled) return false;
+        if (!current.embeddedStyle && !current.focusReadingEnabled && !current.guideReadingEnabled) return false;
         next = Profile::Safe;
         break;
       default:
@@ -61,6 +61,7 @@ class EpubRenderRecovery {
     if (profile == Profile::Safe) {
       spec.embeddedStyle = false;
       spec.focusReadingEnabled = false;
+      spec.guideReadingEnabled = false;
     }
   }
   std::optional<Profile> trial;

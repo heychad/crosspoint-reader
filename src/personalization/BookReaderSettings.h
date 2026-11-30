@@ -16,7 +16,8 @@ struct ReaderPreferences {
   static constexpr uint32_t INDENT_MODE_BIT = VERTICAL_MARGIN_BIT << 1U;
   static constexpr uint32_t WORD_HOLD_BIT = INDENT_MODE_BIT << 1U;
   static constexpr uint32_t DICTIONARY_FONT_BIT = WORD_HOLD_BIT << 1U;
-  static constexpr uint32_t ALL_FIELDS = (DICTIONARY_FONT_BIT << 1U) - 1U;
+  static constexpr uint32_t GUIDE_READING_BIT = DICTIONARY_FONT_BIT << 1U;
+  static constexpr uint32_t ALL_FIELDS = (GUIDE_READING_BIT << 1U) - 1U;
   std::array<uint8_t, FIELD_COUNT> values{};
   char font[32]{};
   char dictionary[32]{};
@@ -25,6 +26,7 @@ struct ReaderPreferences {
   uint8_t indexingMethod = 0;
   uint8_t verticalMargin = 5;
   uint8_t wordHoldAction = 0;
+  uint8_t guideReading = 0;
   uint8_t paragraphIndentMode = 0;
 
   static ReaderPreferences capture(const CrossPointSettings& settings);
@@ -66,7 +68,7 @@ class BookReaderSettingsScope {
   ReaderPreferences defaults;
   ReaderPreferences lastEffective;
   bool safeMode = false;
-  std::array<uint8_t, 2> safeModeUnderlying{};
+  std::array<uint8_t, 3> safeModeUnderlying{};
   void applySafeMode(CrossPointSettings& settings);
   void restoreSafeModeUnderlying(ReaderPreferences& preferences) const;
 };

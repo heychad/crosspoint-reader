@@ -55,6 +55,7 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
     CHARACTER_SPACING,
     TEXT_AA,
     FOCUS_READING,
+    GUIDE_DOTS,
     SCREEN_MARGIN,
     ALIGNMENT,
     HYPHENATION,
@@ -108,7 +109,7 @@ class EpubReaderMenuActivity final : public UiTabListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are rebuilt on tab changes (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
-  static constexpr size_t MAX_MENU_ITEMS = 56;
+  static constexpr size_t MAX_MENU_ITEMS = 57;
   freeink::ui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
   void buildMenuRowItems();
 

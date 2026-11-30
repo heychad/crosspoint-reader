@@ -75,6 +75,8 @@ class TextBlock final : public Block {
   const uint8_t* stylesArr = nullptr;
   const uint8_t* focusBoundaryArr = nullptr;  // null when !focusPresent
   const char* textArr = nullptr;
+  std::unique_ptr<int16_t[]> guideDotPositions;
+  uint16_t guideDotCount = 0;
   std::vector<std::string> rubyTexts;
   // Words sized apart from the line (CSS font-size spans): MAX_WORD_FONTS int32 font ids,
   // then one slot per word (0 = block font, n = font n-1). Null when every word uses the
@@ -101,6 +103,11 @@ class TextBlock final : public Block {
   TextBlock(const TextBlock&) = delete;
   TextBlock& operator=(const TextBlock&) = delete;
 
+  // Line-relative positions for decorative dots. Source words and selection ranges stay intact.
+  void setGuideDots(std::unique_ptr<int16_t[]> positions, uint16_t count) {
+    guideDotPositions = std::move(positions);
+    guideDotCount = count;
+  }
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   const BlockStyle& getBlockStyle() const { return blockStyle; }
   // The font this line was laid out in: a CSS font-size override, else the section font.

@@ -951,6 +951,31 @@ TEST_F(BookSettings, SavesLoadsAndResetsSparsePreferences) {
   EXPECT_EQ(saved.mask, 0U);
 }
 
+TEST_F(BookSettings, ImportsGuideDotsWithoutChangingGlobalSettingsOrLegacyFile) {
+  auto bytes = crossInkV10();
+  bytes[21] = 1;                // guideReadingEnabled in the v10 snapshot
+  bytes[bytes.size() - 2] = 1;  // override bit 16
+  const std::string path = std::string(CACHE) + "/reader_settings.bin";
+  put(path, bytes);
+  BookReaderSettings book;
+  BookReaderPreferences store;
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_NE(book.mask & ReaderPreferences::GUIDE_READING_BIT, 0u);
+  CrossPointSettings settings;
+  BookReaderSettingsScope scope;
+  scope.begin(settings, book);
+  EXPECT_EQ(settings.guideReadingEnabled, 1);
+  settings.guideReadingEnabled = 0;
+  ASSERT_TRUE(store.save(scope.capture(settings)));
+  scope.end(settings);
+  EXPECT_EQ(settings.guideReadingEnabled, 0);
+  ASSERT_TRUE(store.load(CACHE, "/book.epub", book));
+  EXPECT_EQ(book.mask & ReaderPreferences::GUIDE_READING_BIT, 0u);
+  std::string original;
+  ASSERT_TRUE(Storage.readFileToString("TEST", path, 256, original));
+  EXPECT_EQ(original, bytes);
+}
+
 TEST_F(BookSettings, LegacySettingsApplyWithoutWritingAndResetIsRemembered) {
   const std::string legacy = std::string(CACHE) + "/reader_settings.bin";
   const auto original = crossInkV10();
@@ -1174,6 +1199,7 @@ TEST_F(BookSettings, NativeSafeModeWithoutOtherOverridesPersistsAndValidates) {
 TEST(ReaderPreferenceScope, SafeModeRetainsUnderlyingValuesAndUnrelatedEdits) {
   CrossPointSettings settings;
   settings.focusReadingEnabled = 1;
+  settings.guideReadingEnabled = 1;
   BookReaderSettings book;
   book.safeMode = true;
   book.preferences = ReaderPreferences::capture(settings);
@@ -1182,11 +1208,13 @@ TEST(ReaderPreferenceScope, SafeModeRetainsUnderlyingValuesAndUnrelatedEdits) {
   scope.begin(settings, book);
   EXPECT_EQ(settings.embeddedStyle, 0);
   EXPECT_EQ(settings.focusReadingEnabled, 0);
+  EXPECT_EQ(settings.guideReadingEnabled, 0);
   settings.fontPointSize = 20;
   auto saved = scope.capture(settings);
   EXPECT_TRUE(saved.safeMode);
   EXPECT_EQ(saved.preferences.values[10], 1);
   EXPECT_EQ(saved.preferences.values[13], 1);
+  EXPECT_EQ(saved.preferences.guideReading, 1);
   EXPECT_EQ(saved.preferences.values[0], 20);
   EXPECT_EQ(saved.mask, book.mask | 1U);
   JsonDocument global;
@@ -1196,6 +1224,7 @@ TEST(ReaderPreferenceScope, SafeModeRetainsUnderlyingValuesAndUnrelatedEdits) {
   scope.end(settings);
   EXPECT_EQ(settings.embeddedStyle, 1);
   EXPECT_EQ(settings.focusReadingEnabled, 1);
+  EXPECT_EQ(settings.guideReadingEnabled, 1);
   EXPECT_EQ(settings.fontPointSize, 14);
 }
 

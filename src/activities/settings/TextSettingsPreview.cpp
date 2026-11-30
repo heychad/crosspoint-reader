@@ -51,6 +51,7 @@ void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, in
     ParsedText parsed(SETTINGS.hyphenationEnabled != 0, SETTINGS.focusReadingEnabled != 0, style,
                       SETTINGS.paragraphIndentSpaces, static_cast<ParagraphIndentMode>(SETTINGS.paragraphIndentMode),
                       SETTINGS.extraParagraphSpacing != 0);
+    parsed.setGuideReading(SETTINGS.guideReadingEnabled != 0);
     const char* end = paragraph;
     while (*end && *end != '\n') ++end;
     std::string word;
@@ -127,10 +128,12 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
                        .characterSpacing = SETTINGS.getCharacterSpacing(),
                        .wordSpacingPercent = SETTINGS.wordSpacing,
                        .focusReading = SETTINGS.focusReadingEnabled != 0,
+                       .guideReading = SETTINGS.guideReadingEnabled != 0,
                        .hyphenation = SETTINGS.hyphenationEnabled != 0};
   if (key != layout.key) {
     if (auto* fcm = renderer.getFontCacheManager()) {
       fcm->prewarmCache(fontId, text, SETTINGS.focusReadingEnabled ? 0x03 : 0x01);
+      if (key.guideReading) fcm->prewarmCache(fontId, "·", 0x01, true);
     }
     relayout(layout, renderer, fontId, textWidth, text);
     layout.key = key;
