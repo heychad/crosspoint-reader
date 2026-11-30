@@ -43,6 +43,32 @@ Sources: [stable display SDK](https://github.com/Free-Ink/freeink-sdk/tree/5e94f
 [RC3 text helper](https://github.com/Free-Ink/freeink-sdk/blob/9d5bba3ef02a1c35363ecadbb50ad0e1ac279653/libs/display/FreeInkDisplay/src/driver/X4ProTextAa.h),
 and [RC3 page scopes](https://github.com/uxjulia/CrossInk/blob/0b939f41ec22c0d647a5c65ec5126141cbe7e565/src/activities/reader/ReaderRefreshScope.h).
 
+### CrossPoint 2.1.0rc comparison
+
+The candidate SDK's recording-bus test observed one panel activation per
+ordinary antialiased text turn for SSD1677, UC8179, and the five tested UC8279
+variants. Its text antialiasing model matched the reference across 400 simulated
+pages under address and undefined-behavior sanitizers. Both results come from
+the SDK in isolation. Physical latency and ghosting still need comparison on
+the X4 Pro. [SDK bus test](https://github.com/Free-Ink/freeink-sdk/blob/de19f154ef0963879592f3baf6da68606122797c/libs/display/FreeInkDisplay/test/host/test_pro.cpp)
+
+The fork now presents a prepared full-grayscale image before returning to
+monochrome drawing. If it cannot allocate the grayscale buffer, it presents
+the intact monochrome page. Full-page grayscale also includes saved clipping
+highlights and status bars. The host tests cover full planes, short strips,
+and both allocation failures. [CrossPoint display changes](https://github.com/crosspoint-reader/crosspoint-reader/commit/5058eb43)
+
+The fork still pins the CrossPoint 2.0.0 SDK. The [candidate compatibility
+patch](../../scripts/freeink_patches/0006-crosspoint-2.1rc-sdk-compat.patch)
+applies to `de19f154`. It
+retains the candidate’s read-error flag, the fork’s SD read/write fault monitor,
+the mounted-volume query, and one checked TLS hostname call. The adapted
+sector-I/O and TLS methods passed host fault-injection tests under sanitizers.
+The candidate SDK’s five storage host binaries also passed under sanitizers,
+including the mounted-volume query before and after raw-card handoff. The
+complete firmware still needs a candidate-SDK build.
+The current firmware does not apply this candidate patch.
+
 ## Remapped EPUB page button
 
 The physical Up button can queue a remapped next or previous EPUB page on

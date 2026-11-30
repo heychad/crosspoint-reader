@@ -12,6 +12,7 @@ source = (root / "src/activities/reader/EpubReaderActivity.cpp").read_text()
 start = source.index("  if (tiledGrayscale) {", source.index("void EpubReaderActivity::renderContents("))
 end = source.index("  } else {\n    if (needsAnyGrayscale)", start)
 tiled_body = source[start:end] + "  }\n"
+store_failure = source[source.index("      if (!renderer.storeBwBuffer())", end):source.index("      const auto tBwStore", end)]
 
 fixtures = r"""
 #include <algorithm>
@@ -71,6 +72,9 @@ uint8_t reference(bool lsb, int y, int x) {
 struct GfxRenderer {
   enum Mode { BW, GRAYSCALE_LSB, GRAYSCALE_MSB };
   Mode mode = BW;
+  bool absolute = false, pending = false;
+  int monochromeDisplays = 0;
+  bool storeBwBuffer() const { return false; }
   uint8_t* target = nullptr;
   int first = 0, rows = 0;
   std::array<int, 2> uploadedRows{};
@@ -80,6 +84,7 @@ struct GfxRenderer {
   int getDisplayHeight() const { return HEIGHT; }
   void setRenderMode(Mode next) {
     assert(!target);
+    if (next == BW) pending = false;
     mode = next;
   }
   void beginStripTarget(uint8_t* buffer, int y, int count) {
@@ -90,14 +95,19 @@ struct GfxRenderer {
     rows = count;
   }
   void clearScreen(uint8_t color) {
-    assert(target && color == 0);
+    assert(target && color == (absolute ? 0xff : 0));
     std::fill_n(target, rows * WIDTH_BYTES, color);
   }
   void paint() {
     ++paints;
     for (int row = 0; row < rows; ++row)
-      for (int x = 0; x < WIDTH_BYTES; ++x)
-        target[row * WIDTH_BYTES + x] |= reference(mode == GRAYSCALE_LSB, first + row, x);
+      for (int x = 0; x < WIDTH_BYTES; ++x) {
+        const auto pixel = reference(mode == GRAYSCALE_LSB, first + row, x);
+        if (absolute)
+          target[row * WIDTH_BYTES + x] &= pixel;
+        else
+          target[row * WIDTH_BYTES + x] |= pixel;
+      }
   }
   void endStripTarget() { target = nullptr; }
   void waitRefreshComplete() {
@@ -116,7 +126,9 @@ struct GfxRenderer {
     ++uploads;
   }
   void displayGrayBuffer() {
-    assert(mode == BW && uploadedRows[0] == HEIGHT && uploadedRows[1] == HEIGHT);
+    assert(!absolute || (pending && mode == GRAYSCALE_MSB));
+    assert(uploadedRows[0] == HEIGHT && uploadedRows[1] == HEIGHT);
+    pending = false;
     ++grayDisplays;
   }
   void cleanupGrayscaleWithFrameBuffer() {
@@ -126,23 +138,42 @@ struct GfxRenderer {
   }
 };
 
+namespace ReaderUtils {
+void displayWithRefreshCycle(GfxRenderer& renderer, int&) {
+  assert(!renderer.pending && renderer.mode == GfxRenderer::BW && !renderer.target);
+  assert(std::all_of(renderer.blackAndWhite.begin(), renderer.blackAndWhite.end(), [](auto b) { return b == 0x9a; }));
+  ++renderer.monochromeDisplays;
+}
+}
+
 void render(GfxRenderer& renderer, bool overlapRefresh, bool combinedGrayscaleBase = false) {
+  const bool absoluteImageGrayscale = renderer.absolute;
+  int pagesUntilFullRefresh = 1;
   const bool tiledGrayscale = true;
   const auto t0 = millis(), tPrewarm = millis(), tBwRender = millis(), tDisplay = millis();
   const auto renderGrayscalePass = [&] { renderer.paint(); };
 """ + tiled_body + r"""
 }
 
-void check(int slots, size_t heap, bool overlap, bool scratch, int paints, int beforeWait, int uploads) {
+void failedFullFrameStore(GfxRenderer& renderer) {
+  const bool absoluteImageGrayscale = renderer.absolute;
+  int pagesUntilFullRefresh = 1;
+""" + store_failure + r"""
+}
+
+void check(int slots, size_t heap, bool overlap, bool scratch, int paints, int beforeWait, int uploads, bool absolute = false) {
   GfxRenderer renderer;
   renderer.blackAndWhite.fill(0x9a);
+  renderer.absolute = renderer.pending = absolute;
   HalMemory::slots = slots;
   ESP.heap = heap;
   allowHeap = scratch;
   render(renderer, overlap);
   assert(renderer.paints == paints && renderer.paintsBeforeWait == beforeWait);
   assert(renderer.uploads == uploads && renderer.grayDisplays == (uploads > 0));
-  assert(renderer.cleanups == 1 && !renderer.target && HalMemory::active == 0);
+  assert(renderer.cleanups == (uploads > 0 || overlap));
+  assert(renderer.monochromeDisplays == (absolute && !uploads));
+  assert(!renderer.pending && !renderer.target && HalMemory::active == 0);
 }
 
 int main() {
@@ -153,6 +184,16 @@ int main() {
   check(0, 200000, true, true, 2, 2, 2);  // Full planes from the existing heap path.
   check(0, 0, true, true, 12, 0, 12);     // Six strips per plane.
   check(0, 0, true, false, 0, 0, 0);      // Low-memory resync with no grayscale.
+  check(1, 0, false, true, 2, 1, 2, true);    // Absolute page in one reusable plane.
+  check(0, 0, false, true, 12, 0, 12, true);  // Absolute page in short strips.
+  check(0, 0, false, false, 0, 0, 0, true);   // No strip memory: present the intact B/W page.
+  for (bool absolute : {false, true}) {
+    GfxRenderer renderer;
+    renderer.blackAndWhite.fill(0x9a);
+    renderer.absolute = renderer.pending = absolute;
+    failedFullFrameStore(renderer);
+    assert(renderer.monochromeDisplays == absolute && !renderer.pending);
+  }
   display.controller = HalDisplay::Controller::Other;
   check(2, 0, true, true, 12, 0, 12);
   assert(HalMemory::slots == 2);

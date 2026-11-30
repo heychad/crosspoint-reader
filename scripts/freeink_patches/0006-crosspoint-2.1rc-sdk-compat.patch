@@ -1,0 +1,147 @@
+--- a/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp
++++ b/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp
+@@ -10,6 +10,21 @@
+ #include "driver/sdmmc_host.h"
+ #include "esp_heap_caps.h"
+ #include "sdmmc_cmd.h"
++
++#if FREEINK_DEVICE_X4PRO
++#include <atomic>
++
++namespace {
++std::atomic<bool> syncMonitorArmed{false};
++std::atomic<bool> syncMonitorFault{false};
++void noteSyncIoFailure() {
++  if (syncMonitorArmed.load(std::memory_order_relaxed)) syncMonitorFault.store(true, std::memory_order_relaxed);
++}
++}  // namespace
++
++extern "C" void crosspoint_sdmmc_monitor_arm() { syncMonitorArmed.store(true, std::memory_order_relaxed); }
++extern "C" bool crosspoint_sdmmc_monitor_healthy() { return !syncMonitorFault.load(std::memory_order_relaxed); }
++#endif
+
+ namespace freeink {
+
+@@ -164,11 +179,19 @@
+ // (PSRAM / arbitrary alignment), which makes sdmmc_read/write_sectors fail. Bounce
+ // through a DMA-capable buffer. (heap_caps_aligned_alloc via MALLOC_CAP_DMA.)
+ bool SdmmcBlockDevice::readSectors(Sector_t sector, uint8_t* dst, size_t ns) {
+-  if (!_card || !_dmaBuffer || !dst || ns == 0) return false;
++  if (!_card || !_dmaBuffer || !dst || ns == 0) {
++#if FREEINK_DEVICE_X4PRO
++    noteSyncIoFailure();
++#endif
++    return false;
++  }
+   while (ns > 0) {
+     const size_t count = ns > kMaxTransferSectors ? kMaxTransferSectors : ns;
+     const size_t bytes = count * kSectorSize;
+     if (sdmmc_read_sectors(static_cast<sdmmc_card_t*>(_card), _dmaBuffer, sector, count) != ESP_OK) {
++#if FREEINK_DEVICE_X4PRO
++      noteSyncIoFailure();
++#endif
+       _readError = true;
+       return false;
+     }
+@@ -181,12 +204,22 @@
+ }
+
+ bool SdmmcBlockDevice::writeSectors(Sector_t sector, const uint8_t* src, size_t ns) {
+-  if (!_card || !_dmaBuffer || !src || ns == 0) return false;
++  if (!_card || !_dmaBuffer || !src || ns == 0) {
++#if FREEINK_DEVICE_X4PRO
++    noteSyncIoFailure();
++#endif
++    return false;
++  }
+   while (ns > 0) {
+     const size_t count = ns > kMaxTransferSectors ? kMaxTransferSectors : ns;
+     const size_t bytes = count * kSectorSize;
+     memcpy(_dmaBuffer, src, bytes);
+-    if (sdmmc_write_sectors(static_cast<sdmmc_card_t*>(_card), _dmaBuffer, sector, count) != ESP_OK) return false;
++    if (sdmmc_write_sectors(static_cast<sdmmc_card_t*>(_card), _dmaBuffer, sector, count) != ESP_OK) {
++#if FREEINK_DEVICE_X4PRO
++      noteSyncIoFailure();
++#endif
++      return false;
++    }
+     sector += count;
+     src += bytes;
+     ns -= count;
+--- a/libs/hardware/SDCardManager/include/SDCardManager.h
++++ b/libs/hardware/SDCardManager/include/SDCardManager.h
+@@ -47,6 +47,9 @@
+   bool begin();
+   StartupError startupError() const { return startupError_; }
+   bool ready() const;
++  // Caller serializes storage access; zero means no mounted filesystem.
++  const FsVolume* mountedVolume() { return initialized ? &vol() : nullptr; }
++  uint8_t filesystemType() { return initialized ? vol().fatType() : 0; }
+   // Returns the total card capacity in bytes. Cached at begin(); 0 if not mounted.
+   uint64_t sdTotalBytes() const;
+   // Returns used space in bytes, cached with a 20-second TTL (freeClusterCount
+--- a/libs/network/SecureNet/src/SecureClient.cpp
++++ b/libs/network/SecureNet/src/SecureClient.cpp
+@@ -108,8 +108,13 @@
+   if (_insecure) {
+     wolfSSL_CTX_set_verify(ctx, WOLFSSL_VERIFY_NONE, nullptr);
+   } else if (_rootCA) {
+-    wolfSSL_CTX_load_verify_buffer(ctx, reinterpret_cast<const unsigned char*>(_rootCA),
+-                                   strlen(_rootCA), WOLFSSL_FILETYPE_PEM);
++    wolfSSL_CTX_set_verify(ctx, WOLFSSL_VERIFY_PEER, nullptr);
++    if (wolfSSL_CTX_load_verify_buffer(ctx, reinterpret_cast<const unsigned char*>(_rootCA),
++                                       strlen(_rootCA), WOLFSSL_FILETYPE_PEM) != WOLFSSL_SUCCESS) {
++      if (Serial) Serial.printf("[SecureClient] CA load failed (%s)\n", label);
++      stop();
++      return 0;
++    }
+   }
+   wolfSSL_SetIORecv(ctx, wcRecv);
+   wolfSSL_SetIOSend(ctx, wcSend);
+@@ -123,9 +128,12 @@
+   _ssl = ssl;
+   wolfSSL_SetIOReadCtx(ssl, &_transport);
+   wolfSSL_SetIOWriteCtx(ssl, &_transport);
++  if (!_insecure && wolfSSL_check_domain_name(ssl, host) != WOLFSSL_SUCCESS) {
++    if (Serial) Serial.printf("[SecureClient] hostname check setup failed (%s)\n", label);
++    stop();
++    return 0;
++  }
+   wolfSSL_UseSNI(ssl, WOLFSSL_SNI_HOST_NAME, host, strlen(host));
+-  // Chain verification alone accepts any certificate under the pinned root.
+-  if (!_insecure) wolfSSL_check_domain_name(ssl, host);
+ #if defined(WOLFSSL_TLS13) && defined(HAVE_CURVE25519)
+   // MEMFIX-PORT: pin the TLS 1.3 key_share to X25519. wolfSSL's default is a
+   // P-256 share, generated with fast-math bignums that WOLFSSL_SMALL_STACK
+--- a/libs/hardware/SDCardManager/test/host/stubs/SdFat.h
++++ b/libs/hardware/SDCardManager/test/host/stubs/SdFat.h
+@@ -139,6 +139,7 @@
+
+ class FsVolume {
+  public:
++  uint8_t fatType() const { return 32; }
+   bool begin(FsBlockDeviceInterface* device) {
+     if (fakeSd::volumeBeginFails && fakeSd::blockReadFails) {
+       uint8_t sector[512];
+--- a/libs/hardware/SDCardManager/test/host/test_sdmmc.cpp
++++ b/libs/hardware/SDCardManager/test/host/test_sdmmc.cpp
+@@ -52,6 +52,7 @@
+   failDeviceBegin = false;
+   assert(manager.begin());
+   assert(manager.startupError() == SDCardManager::StartupError::None);
++  assert(manager.mountedVolume() != nullptr && manager.filesystemType() == 32);
+   const auto startupDeviceEnds = deviceEnds;
+   for (int fault = 0; fault < 3; ++fault) {
+     fakeSd::rootOpenFails = fault == 0;
+@@ -84,9 +85,11 @@
+   fakeSd::blockReadFails = false;
+   assert(manager.begin());
+   assert(manager.startupError() == SDCardManager::StartupError::None);
++  assert(manager.mountedVolume() != nullptr && manager.filesystemType() == 32);
+   const auto stopped = deviceEnds;
+   assert(manager.detachFilesystemForRawAccess() != nullptr);
+   assert(!manager.ready() && fakeSd::volumeEnds == 2);
++  assert(manager.mountedVolume() == nullptr && manager.filesystemType() == 0);
+   assert(deviceEnds == stopped);  // raw owner keeps its transport alive
+   std::puts("SDMMC checked shutdown and raw-handoff tests passed");
+ }
