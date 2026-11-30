@@ -92,6 +92,21 @@ fewer bundled fonts could measure actual flash savings before changing
 the renderer or its implementation language. Page-turn latency needs its
 own measurement from input to settled ink.
 
+## A smaller personal build
+
+Chad is considering an EPUB-only build after parity. The first comparison
+would use the same CrossPoint code, with optional features disabled at build
+time. Compare image bytes, available heap, and the time from a tap until the
+text settles. Time ordinary pages, chapter boundaries, and illustrations
+separately. Keep the same EPUB, font, antialiasing, refresh cadence, and SD
+card for both builds. Confirm that progress and clippings survive a round trip.
+
+[InkPaper](https://github.com/OueslatiGhaith/inkpaper) is an experimental Rust
+reader for the X4 Pro with a simulator. A future comparison could start there
+or port one measured bottleneck while keeping FreeInk's display driver. A full
+rewrite would also need a plan for existing SD state, plugins, Wi-Fi sync, and
+upstream fixes. Hardware timing and compatibility are open questions.
+
 ## Remapped EPUB page button
 
 The physical Up button can queue a remapped next or previous EPUB page on
