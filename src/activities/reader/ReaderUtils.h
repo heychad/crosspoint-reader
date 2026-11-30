@@ -193,7 +193,7 @@ inline void displayWithRefreshCycle(const GfxRenderer& renderer, int& pagesUntil
 }
 
 // Display the B/W base of a page whose grayscale pass follows. Panels that
-// combine the base (Paper Mono) defer the activation so base + gray planes go
+// combine the base defer the activation so base + gray planes go
 // out as one waveform — displaying the base separately makes the gray pass
 // re-drive the whole text body (a visible flash). Other panels display
 // normally. Same refresh-cadence bookkeeping as displayWithRefreshCycle.
@@ -241,6 +241,14 @@ void renderAntiAliased(GfxRenderer& renderer, RenderFn&& renderFn) {
 
   renderer.restoreBwBuffer();
 }
+
+// Book page presentation enables the panel's reading waveform.
+struct ReaderRefreshScope {
+  ReaderRefreshScope() { display.setReaderRefresh(true); }
+  ~ReaderRefreshScope() { display.setReaderRefresh(false); }
+  ReaderRefreshScope(const ReaderRefreshScope&) = delete;
+  ReaderRefreshScope& operator=(const ReaderRefreshScope&) = delete;
+};
 
 struct BackNavCallback {
   void* ctx;

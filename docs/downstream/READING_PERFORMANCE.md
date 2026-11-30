@@ -48,8 +48,12 @@ and [RC3 page scopes](https://github.com/uxjulia/CrossInk/blob/0b939f41ec22c0d64
 The candidate SDK's recording-bus test observed one panel activation per
 ordinary antialiased text turn for SSD1677, UC8179, and the five tested UC8279
 variants. Its text antialiasing model matched the reference across 400 simulated
-pages under address and undefined-behavior sanitizers. Both results come from
-the SDK in isolation. Physical latency and ghosting still need comparison on
+pages under address and undefined-behavior sanitizers. With the fork’s EPUB
+reading scope and refresh helper calling the SDK through test adapters,
+the second turn used one activation on all three controller families. The
+first SSD1677 turn used two. The first UC8179 and UC8279 (variant 0x02)
+turns used one. The reader waveform was disabled on leaving the scope in
+both single- and dual-framebuffer host builds. Physical latency and ghosting still need comparison on
 the X4 Pro. [SDK bus test](https://github.com/Free-Ink/freeink-sdk/blob/de19f154ef0963879592f3baf6da68606122797c/libs/display/FreeInkDisplay/test/host/test_pro.cpp)
 
 The fork now presents a prepared full-grayscale image before returning to
@@ -58,16 +62,23 @@ the intact monochrome page. Full-page grayscale also includes saved clipping
 highlights and status bars. The host tests cover full planes, short strips,
 and both allocation failures. [CrossPoint display changes](https://github.com/crosspoint-reader/crosspoint-reader/commit/5058eb43)
 
-The fork still pins the CrossPoint 2.0.0 SDK. The [candidate compatibility
+The development branch pins the CrossPoint 2.1.0rc SDK. The [compatibility
 patch](../../scripts/freeink_patches/0006-crosspoint-2.1rc-sdk-compat.patch)
-applies to `de19f154`. It
-retains the candidate’s read-error flag, the fork’s SD read/write fault monitor,
+applies to `de19f154`. It retains the candidate’s read-error flag, the fork’s SD read/write fault monitor,
 the mounted-volume query, and one checked TLS hostname call. The adapted
 sector-I/O and TLS methods passed host fault-injection tests under sanitizers.
 The candidate SDK’s five storage host binaries also passed under sanitizers,
-including the mounted-volume query before and after raw-card handoff. The
-complete firmware still needs a candidate-SDK build.
-The current firmware does not apply this candidate patch.
+including the mounted-volume query before and after raw-card handoff.
+PlatformIO applies the three production changes on the X4 Pro. OPDS book,
+license, and cover downloads now ask for credentials for the resolved URL.
+A book download can retry once after a same-origin 401.
+
+The first integrated `x4pro-chad-test` build produced a 5,861,248-byte image
+and used 113,764 bytes of static RAM. The preceding build at `cf3c5799`
+produced 5,871,872 bytes and used 113,444 bytes of static RAM. The text
+driver can also allocate 576,000 bytes of PSRAM at runtime for the 800 × 480
+display. Compare tap-to-settled text, a first image page, and a return from
+the reader menu on hardware with the same EPUB, font, and refresh settings.
 
 ## Remapped EPUB page button
 

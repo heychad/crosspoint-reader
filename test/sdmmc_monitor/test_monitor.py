@@ -45,7 +45,7 @@ int sdmmc_write_sectors(sdmmc_card_t*,const void*,Sector_t,size_t){return calls+
 ''' + monitor + r'''
 namespace freeink {
 struct SdmmcBlockDevice {
- void* _card=nullptr;uint8_t* _dmaBuffer=nullptr;
+ bool _readError=false;void* _card=nullptr;uint8_t* _dmaBuffer=nullptr;
  static constexpr size_t kSectorSize=512,kMaxTransferSectors=8;
  bool readSectors(Sector_t,uint8_t*,size_t);bool writeSectors(Sector_t,const uint8_t*,size_t);
 };
@@ -56,7 +56,7 @@ int main(int argc,char** argv){
  freeink::SdmmcBlockDevice d;d._card=&card;d._dmaBuffer=dma;
  if(mode=="startup") {failAt=0;assert(!d.readSectors(0,buf,1));assert(crosspoint_sdmmc_monitor_healthy());crosspoint_sdmmc_monitor_arm();assert(crosspoint_sdmmc_monitor_healthy());}
  else {crosspoint_sdmmc_monitor_arm();assert(crosspoint_sdmmc_monitor_healthy());
-  if(mode=="read") {failAt=1;assert(!d.readSectors(0,buf,10));}
+  if(mode=="read") {failAt=1;assert(!d.readSectors(0,buf,10));assert(d._readError);}
   else if(mode=="write") {failAt=1;assert(!d.writeSectors(0,buf,10));}
   else if(mode=="invalid") {assert(!d.readSectors(0,nullptr,1));}
   else if(mode=="success") {assert(d.readSectors(0,buf,10));assert(d.writeSectors(0,buf,10));assert(crosspoint_sdmmc_monitor_healthy());return 0;}

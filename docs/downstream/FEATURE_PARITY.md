@@ -12,7 +12,8 @@ Source revisions:
 - This candidate excludes CrossPoint development merge `6bea3810`; the original branch preserves it.
 - Original CrossInk reference: `9914146eeae7b46b300f475a16c32426fc02ec1f` (v1.6.1).
 - CrossInk RC comparison: `0b939f41ec22c0d647a5c65ec5126141cbe7e565` (v2.0.0-rc3). The preceding settings inventory used `959e3d1575cf1cf49475c4c4546e49adadf4d477` (RC2).
-- FreeInk SDK: `5e94fe7480f019c89fbf691aef87523eb1b46704` (CrossPoint 2.0.0 stable pin).
+- Current CrossInk parity reference: `2cdd6117` (v2.0.0).
+- Development SDK: `de19f154ef0963879592f3baf6da68606122797c` (CrossPoint 2.1.0rc). Test86 uses `5e94fe74`. The [page-turn comparison](READING_PERFORMANCE.md#crosspoint-210rc-comparison) records the host results and pending device check.
 
 CrossInk RC2 was released November 12. Selected behavior and the 157-key settings
 inventory have been compared and checked; see [the RC2 audit](RC2_AUDIT.md).

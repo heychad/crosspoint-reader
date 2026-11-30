@@ -4,12 +4,12 @@ import os
 from pathlib import Path
 import subprocess
 
-SDK_REVISION = '5e94fe7480f019c89fbf691aef87523eb1b46704'
+SDK_REVISION = 'de19f154ef0963879592f3baf6da68606122797c'
 TARGET = Path('libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp')
-PATCH = Path('scripts/freeink_patches/0001-x4pro-sync-io-monitor.patch')
-ORIGINAL_SHA256 = 'db88b2009b85e7fcffcf53a2b355d92c32178b743dd9fb4f08eb93ee05eebba5'
-PATCHED_SHA256 = 'ac769da4210d39c21708ea4ce3a26f252ed522d0bdd7a2f07aaf40034fdd9201'
-PATCH_SHA256 = '734a9191a1ab91bfb875aefed67c56325f621c38f481fb9b15682394217a6cb8'
+PATCH = Path('scripts/freeink_patches/0006-crosspoint-2.1rc-sdk-compat.patch')
+ORIGINAL_SHA256 = 'a9ef2558b94d0ff5690b0ab00b2e5ef8eb95a6723952d7d52d2bcafae17bcb20'
+PATCHED_SHA256 = '3ceff0f3c6a678f5321ecb9b719001643d19a540694fc48f5d45ef12adf7b8b8'
+PATCH_SHA256 = '79322e4029497f801d22b807e360de456ad928ed93ebf101d30090b926bb2b03'
 
 
 def digest(path):
@@ -50,12 +50,13 @@ def apply_patch(project_dir, expected_revision=SDK_REVISION, *, target_path=TARG
     current = digest(target)
     if current not in (original_sha, patched_sha):
         raise RuntimeError('FreeInk SDMMC source contains unrecognized changes')
-    command = ['git', 'apply', '--check']
+    apply = ['git', 'apply', '--include=' + str(target_path)]
+    command = apply + ['--check']
     if current == patched_sha:
         command.append('--reverse')
     subprocess.run(command + [str(patch)], cwd=sdk, env=process_env, check=True, capture_output=True)
     if current == original_sha:
-        subprocess.run(['git', 'apply', str(patch)], cwd=sdk, env=process_env, check=True)
+        subprocess.run(apply + [str(patch)], cwd=sdk, env=process_env, check=True)
         if digest(target) != patched_sha:
             raise RuntimeError('Unexpected patched FreeInk SDMMC source')
 

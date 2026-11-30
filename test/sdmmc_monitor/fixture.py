@@ -19,8 +19,6 @@ def patched_source(config=patcher):
         return source.decode()
     if digest == config.ORIGINAL_SHA256:
         patch, expected = ROOT / config.PATCH, config.PATCH_SHA256
-    elif digest == getattr(config, 'PREVIOUS_PATCHED_SHA256', None):
-        patch, expected = ROOT / config.UPGRADE_PATCH, config.UPGRADE_PATCH_SHA256
     else:
         raise RuntimeError('FreeInk SDMMC source contains unrecognized changes')
     if hashlib.sha256(patch.read_bytes()).hexdigest() != expected:
@@ -31,7 +29,8 @@ def patched_source(config=patcher):
         target.write_bytes(source)
         env = os.environ.copy()
         env.pop('GIT_INDEX_FILE', None)
-        subprocess.run(['git', 'apply', str(patch)], cwd=tmp, env=env, check=True)
+        env['GIT_CEILING_DIRECTORIES'] = str(Path(tmp).resolve().parent)
+        subprocess.run(['git', 'apply', '--include=' + str(config.TARGET), str(patch)], cwd=tmp, env=env, check=True)
         result = target.read_bytes()
     if hashlib.sha256(result).hexdigest() != config.PATCHED_SHA256:
         raise RuntimeError('Unexpected patched FreeInk SDMMC source')

@@ -7,8 +7,8 @@ Checked November 30, 2026.
 | Source | Tagged release | How the fork uses it |
 | --- | --- | --- |
 | CrossPoint stable | [2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.0.0), `42d58daa` | Supported base for the X4 Pro and its plugins. |
-| CrossPoint candidate | [2.1.0rc](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc), `d2270389` | 107 upstream commits since the base. Adapt the first-line clipping fix from `4084e3af`. Compare the X4 Pro antialiasing/display and PSRAM rendering changes with the locally patched SDK before changing the pin. |
-| CrossInk stable | [v2.0.0](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0), `2cdd6117` | Current parity target. Its SDK pin is `f7fa9b68`. The CrossPoint RC pins `de19f154`; the fork still uses `5e94fe74` with its local patches. |
+| CrossPoint candidate | [2.1.0rc](https://github.com/crosspoint-reader/crosspoint-reader/releases/tag/2.1.0rc), `d2270389` | 107 upstream commits since the base. The fork uses its first-line clipping fix and its SDK for EPUB text antialiasing. Other PSRAM rendering changes remain under comparison. |
+| CrossInk stable | [v2.0.0](https://github.com/uxjulia/CrossInk/releases/tag/v2.0.0), `2cdd6117` | Current parity target. Its SDK pin is `f7fa9b68`. The fork uses the CrossPoint RC’s `de19f154` with the X4 Pro storage and TLS patches. |
 
 CrossInk stable and RC3 share v1.6.1 as their common ancestor. Stable was
 published on a separate line of history. Comparing the two tagged trees

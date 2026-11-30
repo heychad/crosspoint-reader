@@ -11,10 +11,10 @@ spec = importlib.util.spec_from_file_location('patch_freeink_sdmmc', ROOT / 'scr
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
 TARGET = Path('libs/network/SecureNet/src/SecureClient.cpp')
-PATCH = Path('scripts/freeink_patches/0003-verified-tls-hostname.patch')
-ORIGINAL_SHA256 = 'a3c8fb6cb2914cb2d6d550f2d2430622ea06841403a156a47c25ab59e17ef3e2'
-PATCHED_SHA256 = 'cf014789a783bb0abc599e92077ed2268ce23d993ed339ffa036a7aaf69860a9'
-PATCH_SHA256 = '9cafe9f6f7bcd244f919bd7507d60a6e18ce9f658a8df1c41a9b185c0b1e14f4'
+PATCH = patcher.PATCH
+ORIGINAL_SHA256 = 'd2c264bc2d235287f67cfcd550a71e4d7b6bee170c118cb6a646158cd8c3439f'
+PATCHED_SHA256 = '6ffae18760fc0e889b4a4a5f4762f200e36dc8d6b150f487baf958ab9ec77f7f'
+PATCH_SHA256 = patcher.PATCH_SHA256
 
 
 def apply_patch(project_dir, expected_revision=patcher.SDK_REVISION):
