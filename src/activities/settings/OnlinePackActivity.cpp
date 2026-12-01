@@ -5,8 +5,6 @@
 #include <WiFi.h>
 #include <strings.h>
 
-#include <string_view>
-
 #include "EnumSelectionActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -16,10 +14,7 @@
 
 namespace {
 using namespace assettransport;
-constexpr std::string_view version = CROSSPOINT_VERSION;
-constexpr auto channel = version.ends_with("-RC") || version.find("-rc+") != version.npos
-                             ? AssetCatalog::Channel::Rc
-                             : AssetCatalog::Channel::Stable;
+constexpr auto channel = channelForFirmware(CROSSPOINT_VERSION);
 AssetCatalog::Selection selection(const AssetCatalog::Catalog& catalog, size_t i) {
   AssetCatalog::Selection result;
   static_cast<AssetCatalog::Metadata&>(result) = catalog;

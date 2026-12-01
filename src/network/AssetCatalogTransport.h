@@ -4,8 +4,22 @@
 #include <AssetCompanionIndex.h>
 
 #include <memory>
+#include <string_view>
 
 namespace assettransport {
+// X4 Pro appends the board name after the upstream version. Personal test labels may mention RC fixes.
+constexpr AssetCatalog::Channel channelForFirmware(std::string_view version) {
+  using Channel = AssetCatalog::Channel;
+  constexpr std::string_view boardSuffix = "-x4pro";
+  if (version.ends_with(boardSuffix)) version.remove_suffix(boardSuffix.size());
+  if (version.ends_with("-RC") || version.find("-rc+") != version.npos) return Channel::Rc;
+  const auto rc = version.rfind("rc");
+  if (rc == 0 || rc == version.npos) return Channel::Stable;
+  const char before = version[rc - 1];
+  if (before != '-' && (before < '0' || before > '9')) return Channel::Stable;
+  // CrossPoint tags use 2.1.0rc and CrossInk uses v2.0.0-rc, -rc2, and -rc3.
+  return version.substr(rc + 2).find_first_not_of("0123456789") == version.npos ? Channel::Rc : Channel::Stable;
+}
 enum class Result { Ok, NotFound, Cancelled, Invalid, Memory, Network, WriteFailed };
 struct Cancel {
   bool (*poll)(void*) = nullptr;

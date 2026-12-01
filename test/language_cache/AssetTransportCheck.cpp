@@ -19,6 +19,15 @@ bool trustedtime::syncNow(uint32_t) { return true; }
 namespace {
 using namespace assettransport;
 using namespace faketransport;
+using Channel = AssetCatalog::Channel;
+static_assert(channelForFirmware("2.1.0rc-x4pro") == Channel::Rc);
+static_assert(channelForFirmware("v2.0.0-rc3-x4pro") == Channel::Rc);
+static_assert(channelForFirmware("v2.0.0-rc") == Channel::Rc);
+static_assert(channelForFirmware("2.0.0-RC-x4pro") == Channel::Rc);
+static_assert(channelForFirmware("2.0.0-rc+1234567-x4pro") == Channel::Rc);
+static_assert(channelForFirmware("2.0.0-chad.3-test65-rc3-fixes-x4pro") == Channel::Stable);
+static_assert(channelForFirmware("2.0.0-chad.3-test88-x4pro") == Channel::Stable);
+static_assert(channelForFirmware("2.0.0-x4pro") == Channel::Stable);
 std::string read(const char* path) {
   std::ifstream file(path, std::ios::binary);
   assert(file);
