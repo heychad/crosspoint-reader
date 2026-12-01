@@ -14,6 +14,17 @@ TEST(ProtectedPaths, CredentialStoresAreSensitive) {
   EXPECT_TRUE(isSensitivePath("/.CrossPoint/WIFI.json"));
 }
 
+TEST(ProtectedPaths, UsbPublicationFilesArePrivate) {
+  for (const auto access : {PathAccess::Read, PathAccess::Write, PathAccess::Remove}) {
+    for (const auto path : {"/.crosspoint/usb-upload.tmp", "/.crosspoint/USBRPL.ACT", "/.crosspoint/usbrpl.jrn",
+                            "/.crosspoint/USBRPL.DEL", "/.crosspoint/usbrpl.old"}) {
+      EXPECT_TRUE(isSensitivePath(path, access)) << path;
+    }
+  }
+  EXPECT_TRUE(isSensitivePath("/.crosspoint", PathAccess::Remove));
+  EXPECT_FALSE(isSensitivePath("/Books/usbrpl.epub", PathAccess::Write));
+}
+
 TEST(ProtectedPaths, SpellingVariantsCannotDodgeTheMatch) {
   EXPECT_TRUE(isSensitivePath("/.crosspoint/./wifi.json"));
   EXPECT_TRUE(isSensitivePath("//.crosspoint//wifi.json"));

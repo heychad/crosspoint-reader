@@ -15,6 +15,16 @@ class HalStorage {
     size_t pos = 0;
   };
   using MutationSnapshot = unsigned;
+  using MutationMarker = unsigned;
+  bool captureMutationMarker(unsigned& value) const {
+    value = generation;
+    return healthy;
+  }
+  bool mutationMarkerUnchanged(unsigned value) const { return healthy && value == generation; }
+  std::map<std::string, uint32_t> clusters;
+  uint32_t nextCluster = 2;
+  std::string failRenameSource, failRemovePath;
+  bool blockRecoveryRename = false;
   unsigned generation = 1;
   bool fail = false;
   std::vector<std::array<uint8_t, 32>> records;
@@ -27,10 +37,16 @@ class HalStorage {
   bool withStorageLock(bool (*operation)(void*), void* context) { return operation(context); }
   bool remove(const char* path) {
     ++generation;
+    if (failRemovePath == path) return false;
+    clusters.erase(path);
     return files.erase(path) != 0;
   }
   bool rename(const char* from, const char* to) {
-    if (renameFails || !files.count(from) || files.count(to)) return false;
+    if (renameFails || failRenameSource == from ||
+        (blockRecoveryRename && std::string(from).ends_with("/USBRPL.OLD")) || !files.count(from) || files.count(to))
+      return false;
+    clusters[to] = clusters[from];
+    clusters.erase(from);
     files.emplace(to, std::move(files.at(from)));
     files.erase(from);
     ++generation;
@@ -38,7 +54,8 @@ class HalStorage {
   }
   PathStatus lookupPath(const char* path) const {
     if (fail) return PathStatus::Failed;
-    if (std::string(path).starts_with("/Library/"))
+    if (std::string(path).starts_with("/Library/") || std::string(path).starts_with("/.crosspoint/usb-") ||
+        std::string(path).starts_with("/.crosspoint/USBRPL."))
       return files.count(path) ? PathStatus::Present : PathStatus::Missing;
     return std::string(path) == "/AUTHORS" && !created ? PathStatus::Missing : PathStatus::Present;
   }
@@ -50,9 +67,10 @@ class HalStorage {
     bool exists = false, directory = false;
     std::string name;
     size_t getName(char* buffer, size_t size) const {
-      if (name.size() >= size) return 0;
-      memcpy(buffer, name.c_str(), name.size() + 1);
-      return name.size();
+      const auto leaf = name.substr(name.rfind('/') + 1);
+      if (leaf.size() >= size) return 0;
+      memcpy(buffer, leaf.c_str(), leaf.size() + 1);
+      return leaf.size();
     }
     explicit operator bool() const { return exists; }
     bool isDirectory() const { return directory; }
@@ -61,6 +79,7 @@ class HalStorage {
     size_t pos = 0;
     bool close() const { return !storage || !storage->closeFails; }
     size_t fileSize64() const { return bytes->size(); }
+    uint32_t firstCluster() const { return bytes->empty() ? 0 : storage->clusters.at(name); }
     bool sync() const { return !storage->syncFails; }
     bool hasError() const { return false; }
     bool seek(size_t offset) {
@@ -82,9 +101,14 @@ class HalStorage {
   };
   File openChecked(const char* path, int flags = O_RDONLY) {
     opened = path;
+    if ((flags & O_EXCL) && files.count(path)) return {};
     if (flags & O_CREAT) files.try_emplace(path);
     if (files.count(path)) {
-      if (flags & O_TRUNC) files[path].clear();
+      if (flags & O_TRUNC) {
+        files[path].clear();
+        clusters[path] = nextCluster++;
+      }
+      if (!clusters[path]) clusters[path] = nextCluster++;
       return {true, false, path, this, &files.at(path)};
     }
     return {opened != "/missing", opened != "/book.epub", opened.substr(opened.rfind('/') + 1)};

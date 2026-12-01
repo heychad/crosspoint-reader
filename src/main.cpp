@@ -44,6 +44,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/reader/StatsSaveNotice.h"
+#include "network/UsbReplacement.h"
 #include "network/UsbSerialBrowser.h"
 #include "util/BookMove.h"
 #if defined(CROSSPOINT_EXPERIMENTAL_STATS_BACKUP)
@@ -801,6 +802,8 @@ void setup() {
 
   setupDisplayAndFonts(resume != BootResume::Splash);
 
+  const bool usbReplacementRecovered = usbserial::replacement::recover();
+  if (!usbReplacementRecovered) LOG_ERR("MAIN", "USB EPUB replacement recovery pending");
   if (bookmove::pending()) {
     const auto recovered = bookmove::recover();
     LOG_INF("MAIN", "Book move recovery result: %u", static_cast<unsigned>(recovered));
@@ -841,7 +844,7 @@ void setup() {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
         std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInputManager, /*recoveryMode=*/true));
-  } else if (bookmove::pending()) {
+  } else if (bookmove::pending() || !usbReplacementRecovered) {
     // Preserve the saved book path while recovery is incomplete.
     activityManager.goToFileTransfer();
   } else if (rebootedFromPanic) {

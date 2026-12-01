@@ -181,6 +181,7 @@ class HalFile : public Print {
   size_t size();
   size_t fileSize();
   uint64_t fileSize64();
+  uint32_t firstCluster() const;
   uint32_t modificationTime();
   uint32_t creationTime();
   bool seek(size_t pos);

@@ -3,8 +3,10 @@
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
+#include <UsbReplacement.h>
 #include <UsbSerialBrowser.h>
 #include <esp_rom_crc.h>
+#include <util/BookCacheUtils.h>
 #include <util/BookMove.h>
 
 #include <cassert>
@@ -44,7 +46,11 @@ void testUploads() {
   assert(Storage.files.at(target) == "123456789" && logSerial.output.ends_with("OK\n") && library::dirtyMarks == 1);
   logSerial.output.clear();
   send(header);
-  assert(logSerial.output == "ERR:destination_exists\n" && Storage.files.at(target) == "123456789");
+  assert(logSerial.output == "READY\n" && Storage.files.at(target) == "123456789");
+  send("bad input");
+  send("");
+  send(std::string(4, '\0'));
+  assert(logSerial.output.ends_with("ERR:crc\n") && Storage.files.at(target) == "123456789");
   serialTime += 1001;
   const std::string other = "/Library/Other.epub";
   const std::string stage = "/.crosspoint/usb-upload.tmp";
@@ -87,6 +93,50 @@ void testUploads() {
     for (int i = 0; i < 4; ++i) result += static_cast<char>(crc >> (8 * i));
     return result;
   };
+  const auto replace = [&](const std::string& content) {
+    serialTime += 1001;
+    logSerial.output.clear();
+    send(writeHeader(target, content.size()));
+    assert(logSerial.output == "READY\n");
+    send(content);
+    send("");
+    send(crcBytes(content));
+  };
+  const std::string backup = "/.crosspoint/USBRPL.OLD";
+  const std::string intent = "/.crosspoint/USBRPL.ACT";
+  replace("new edition");
+  assert(logSerial.output.ends_with("OK\n") && Storage.files.at(target) == "new edition");
+  assert(lastCleared == target && !Storage.files.count(backup) && !Storage.files.count(intent));
+  Storage.failRenameSource = stage;
+  Storage.blockRecoveryRename = true;
+  replace("next edition");
+  assert(logSerial.output.ends_with("ERR:write\n") && !Storage.files.count(target) &&
+         Storage.files.at(backup) == "new edition");
+  Storage.failRenameSource.clear();
+  Storage.blockRecoveryRename = false;
+  assert(usbserial::replacement::recover() && Storage.files.at(target) == "new edition" &&
+         !Storage.files.count(intent));
+  Storage.failRemovePath = backup;
+  replace("published, cleanup pending");
+  assert(logSerial.output.ends_with("ERR:write\n") && Storage.files.at(target) == "published, cleanup pending");
+  assert(Storage.files.at(backup) == "new edition" && Storage.files.count(intent));
+  Storage.failRemovePath.clear();
+  // Even if the name still exists, an interrupted remove may already have freed its clusters.
+  assert(!usbserial::replacement::recover() && Storage.files.count(backup));
+  // Simulate a remount where the old name was durably removed but the markers survived.
+  assert(Storage.remove(backup.c_str()));
+  const std::string journal = "/.crosspoint/USBRPL.JRN";
+  auto record = Storage.files.at(journal);
+  Storage.files[journal][5] ^= 1;
+  assert(!usbserial::replacement::recover() && Storage.files.count(intent));
+  Storage.files[journal] = record;
+  Storage.files[target][0] ^= 1;
+  assert(!usbserial::replacement::recover() && Storage.files.count(intent));
+  Storage.files[target][0] ^= 1;
+  assert(usbserial::replacement::recover() && !Storage.files.count(backup) && !Storage.files.count(intent));
+  assert(usbserial::replacement::recover());
+  serialTime += 1001;
+  logSerial.output.clear();
   const std::string longPath = "/Library/Illustrated.EPUB";
   std::string body(32769, 'a');
   for (size_t i = 0; i < body.size(); ++i) body[i] = static_cast<char>(i % 251);

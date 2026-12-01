@@ -773,6 +773,7 @@ bool HalFile::isUnallocatedEmpty() const {
   HalStorage::StorageLock lock;
   return impl && isUnallocatedEmptyFile(impl->file);
 }
+uint32_t HalFile::firstCluster() const { HAL_FILE_FORWARD_CALL(firstCluster, ); }
 bool HalFile::isDirectory() const { HAL_FILE_FORWARD_CALL(isDirectory, ); }  // already thread-safe, no need to wrap
 void HalFile::rewindDirectory() { HAL_FILE_WRAPPED_CALL(rewindDirectory, ); }
 bool HalFile::close() {

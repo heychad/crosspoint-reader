@@ -3,6 +3,8 @@
 
 #include <string>
 
+#include "UsbReplacement.h"
+
 namespace usbserial {
 // Home owns the transfer. Close the stream before handing the raw SD card to USB Drive.
 class Upload {
@@ -19,9 +21,12 @@ class Upload {
   std::string destination;
   uint32_t expected = 0, written = 0, verified = 0, hostCrc = 0, diskCrc = 0;
   uint16_t used = 0;
-  bool ownsStage = false;
+  bool ownsStage = false, replacing = false;
+  replacement::FileId original{};
+  HalStorage::MutationMarker marker{};
   uint8_t buffer[1024]{};
   HalFile file;
+  const char* beginLocked(std::string path, uint32_t length);
   bool finishWriting();
   bool publish();
   HalStorage::MutationSnapshot snapshot{};
