@@ -119,6 +119,21 @@ or port one measured bottleneck while keeping FreeInk's display driver. A full
 rewrite would also need a plan for existing SD state, plugins, Wi-Fi sync, and
 upstream fixes. Hardware timing and compatibility are open questions.
 
+### InkPaper fork decision
+
+For a personal Rust reader, start from InkPaper commit `8df9faa5`. Its X4 Pro drivers, reader engine, and simulator would also be needed in a fresh implementation. Keep CrossPoint on the daily reader while comparing the two. On November 30, GitHub listed one contributor, no release tags, and no published releases. The default Cargo workspace passed 1,067 host tests on the Mac. Pin the pilot to the evaluated commit and review subsequent changes individually. [Source tree](https://github.com/OueslatiGhaith/inkpaper/tree/8df9faa52d5d610d473fb5eec86f19653e9ce60d) · [Releases](https://github.com/OueslatiGhaith/inkpaper/releases)
+
+| What Chad uses | Evidence at the evaluated commit |
+| --- | --- |
+| Fast page turns and illustrations | Board code selects SSD1677, UC8179, or UC8279 drivers. Firmware has differential refresh, damage tracking, and on-device tracing. The simulator rendered its 480 × 800 home screen on the Mac. Physical page-turn latency and the size of a flashable Rust image remain unmeasured. [Display driver selection](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/firmware/x4-pro/src/firmware/display/mod.rs) · [Refresh policy](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/firmware/x4-pro/src/firmware/refresh_policy.rs) |
+| EPUB reading | A host probe opened all 18 EPUBs in this fork's `test/epubs/` and parsed all 104 spine items. In the table fixture, two column headings and their two cells became four paragraphs. Preserving table layout matters for converted PDFs and reference books. [XHTML document model](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/crates/epub/src/xhtml/mod.rs) |
+| Reading state and saved passages | InkPaper stores its own reading history in `/.inkpaper/reading-history.dat` and retains 16 entries. Selection and dictionary lookup are implemented. A CrossPoint state importer, persistent clippings with passage navigation, and comparable reading statistics would be fork work. [History](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/crates/app/src/reading_history/mod.rs) · [Persistence](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/crates/app/src/service/persistence.rs) |
+| Wireless book library | The transfer screen requests USB mass storage. Wi-Fi code scans, joins networks, and synchronizes the clock. Chad's Wi-Fi upload, move, checksum, and deletion-receipt workflow needs a compatible implementation. [File transfer](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/crates/app/src/file_transfer.rs) · [Wi-Fi](https://github.com/OueslatiGhaith/inkpaper/blob/8df9faa52d5d610d473fb5eec86f19653e9ce60d/firmware/x4-pro/src/firmware/wifi.rs) |
+
+InkPaper already indexes EPUB ZIP entries, streams image headers, and caches CSS rules. Its panel drivers label time spent waiting for different display phases. Those changes make it a practical way to investigate Chad's page-turn delay. [EPUB changes](https://github.com/OueslatiGhaith/inkpaper/pull/20) · [Panel tracing](https://github.com/OueslatiGhaith/inkpaper/pull/25)
+
+The first comparison should use the same novel passage, illustrated page, font size, and physical X4 Pro. Measure typical and slow page turns from input to settled ink, image size on flash, and peak RAM. Import a copy of one CrossPoint position and clipping, then verify both passages. That result can guide whether to invest in the rest of the Rust fork.
+
 ## Remapped EPUB page button
 
 The physical Up button can queue a remapped next or previous EPUB page on
