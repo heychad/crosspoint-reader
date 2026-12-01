@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -107,6 +108,51 @@ with tempfile.TemporaryDirectory() as temp:
     edit("absent", "de")
     edit("present", "da")
     assert image.read_bytes()[-len(ui_slots):] == ui_slots
+    # CrossInk's compact flash and SD image use bank-relative offsets. Build
+    # both layouts from the same real, installed dictionaries and UI slots.
+    native = image.read_bytes()
+    native_bank = (len(native) - len(ui_slots)) // 2
+    compact_bank = 512 * 1024
+    compact_bytes = native[:compact_bank] + native[native_bank:native_bank + compact_bank] + ui_slots
+    flash = temp / "compact.bin"
+    flash.write_bytes(compact_bytes)
+    card = temp / "card"
+    card.mkdir()
+    cache = card / ".crosspoint" / "asset-cache.bin"
+    def compact(*args, **env):
+        subprocess.run([sys.argv[2], "--edit", flash, *args], check=True,
+                       env={**os.environ, "CROSSINK_TEST_SD": str(card), **env})
+    compact("present", "da")
+    compact("absent", "de")
+    compact("absent", "da", CROSSINK_TEST_NO_PSRAM="1")
+    compact("absent", "da", CROSSINK_TEST_ALLOC_FAIL="1")
+    assert not cache.exists()
+    unavailable = "hyphenation storage unavailable"
+    for action in ("lookup-fail", "sync-fail", "verify-fail", "close-fail", "rename-fail"):
+        compact(action, "de", german, unavailable)
+        assert not cache.exists() and not cache.with_suffix(".bin.tmp").exists()
+        assert flash.read_bytes() == compact_bytes
+    compact("install", "de", german, "installed; restart required")
+    assert cache.stat().st_size == len(native) and cache.read_bytes()[-len(ui_slots):] == ui_slots
+    compact("present", "da")
+    compact("present", "de")
+    saved = cache.with_suffix(".saved")
+    for action in ("detach", "swap"):
+        compact(action, "da", cache, saved)
+        if action == "detach":
+            assert not cache.exists()
+        else:
+            assert cache.read_bytes() == b"\xff" * len(native)
+        saved.replace(cache)
+    compact("remove", "de", "-", "installed; restart required")
+    compact("absent", "de")
+    compact("present", "da")
+    assert cache.read_bytes()[-len(ui_slots):] == ui_slots
+    cache.write_bytes(b"truncated")
+    compact("absent", "da")
+    compact("install", "de", german, unavailable)
+    assert cache.read_bytes() == b"truncated" and flash.read_bytes() == compact_bytes
+
 
 # These pinned official CrossPoint assets were also exercised in eInk-QEMU.
 for code, expected in {

@@ -20,7 +20,7 @@ rustc --edition 2021 --test -O tests/generate.rs -o hypher-generate
 the release ZIP without a network fetch or Rust toolchain. The CPHY v1
 wrapper leaves the serialized trie payload unchanged, adjusts its root
 offset to account for the replaced header, and adds the language code,
-2/2 minima, length and CRC-32. CrossInk also offers Finnish through its Wi-Fi catalog. In this fork, unpack the archive onto the SD card. On the standard X4 Pro layout, open Settings → Reader → Hyphenation packs → Install from SD card and select a pack. Restart to apply it. The same menu lists installed packs for removal.
+2/2 minima, length and CRC-32. CrossInk also offers Finnish through its Wi-Fi catalog. In this fork, unpack the archive onto the SD card. On the X4 Pro, open Settings → Reader → Hyphenation packs → Install from SD card and select a pack. Restart to apply it. The same menu lists installed packs for removal.
 
 Each pattern source carries the original authorship, license and notices.
 The separate Hypher MIT and Apache licenses in `hyphenation-sources/` do
@@ -29,3 +29,5 @@ the Kurmanji source, and LPPL 1.3c is included for the Catalan, Croatian, and
 Icelandic sources that allow later versions. Finnish uses the school variant.
 The Catalan source retains Hypher’s
 modification notice and its link to the original.
+
+On a compact flash layout, the first confirmed change creates the 3.375 MiB `/.crosspoint/asset-cache.bin` file on SD. Keep that file with the card. Existing compact-flash dictionaries can be read before the first install.

@@ -420,6 +420,14 @@ Result Store::begin(Flash flash, Supported supported, Supported localSupported, 
   ready_ = true;
   return Result::Ok;
 }
+bool Store::mountedBankMatches() const {
+  Store current;
+  if (!ready_ || pending_ ||
+      current.begin(flash_, supported_, localSupported_, bankSize_ - localWriteCapacity_) != Result::Ok)
+    return false;
+  return current.bank_ == bank_ && !std::memcmp(current.header_, header_, sizeof(header_));
+}
+
 size_t Store::count() const { return bank_ < 0 ? 0 : u32(header_ + 12); }
 size_t Store::usedBytes() const { return bank_ < 0 ? 0 : u32(header_ + 16); }
 size_t Store::availablePayloadBytes(const char* replacementCode) const {

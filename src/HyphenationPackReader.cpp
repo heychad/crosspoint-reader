@@ -1,10 +1,11 @@
 #include "HyphenationPackReader.h"
 
+#include <AssetCacheStorage.h>
 #include <Epub/hyphenation/LanguageRegistry.h>
-#include <HalFlashPartition.h>
 #include <HyphenationPack.h>
 #include <Logging.h>
 
+#include <algorithm>
 #include <cstring>
 
 #ifndef SIMULATOR
@@ -13,14 +14,13 @@
 
 namespace hyphenationreader {
 namespace {
-HalFlashPartition partition;
-HalFlashPartition::Mapping mapping;
+AssetCacheStorage partition;
+AssetCacheStorage::Mapping mapping;
 hyphenation_pack::Store store;
-constexpr size_t x4ProPartition = 0x360000;
-constexpr size_t bankRegion = x4ProPartition - 2 * 65536;
+constexpr size_t bankRegion = AssetCacheStorage::SIZE - 2 * 65536;
 bool ready = false;
 bool mountReadFailed = false;
-bool editing = false;
+bool readFailed = false;
 
 bool inRegion(size_t offset, size_t size) { return offset <= bankRegion && size <= bankRegion - offset; }
 void yieldIo() {
@@ -37,6 +37,23 @@ bool localCode(const char* code, uint8_t prefix, uint8_t suffix) {
          std::strcmp(code, "en") && prefix == 2 && suffix == 2;
 }
 
+bool snapshotMatches() {
+  if (!partition.usesSd()) return true;
+  for (size_t i = 0; i < store.count(); ++i) {
+    hyphenation_pack::Entry entry;
+    if (!store.entryAt(i, entry) || entry.offset > mapping.size || entry.size > mapping.size - entry.offset)
+      return false;
+    uint32_t crc = 0;
+    for (size_t done = 0; done < entry.size; done += 16384) {
+      crc =
+          hyphenation_pack::crc32(mapping.data + entry.offset + done, std::min<size_t>(16384, entry.size - done), crc);
+      yieldIo();
+    }
+    if (crc != entry.checksum) return false;
+  }
+  return true;
+}
+
 bool lookup(const char* code, ExternalHyphenationPatterns& out) {
   hyphenation_pack::Entry entry;
   if (!mapping.data || !store.find(code, entry) || entry.offset > mapping.size ||
@@ -48,23 +65,23 @@ bool lookup(const char* code, ExternalHyphenationPatterns& out) {
 }  // namespace
 
 void begin() {
-  if (ready || !partition.begin(false)) return;
-  // Last two 64 KiB slots belong to the UI-language cache. Only accept the
-  // X4 Pro's standard partition here; compact layouts can use an SD image.
-  if (partition.size() != x4ProPartition) return;
+  if (ready || !partition.begin()) return;
+  AssetCacheStorage::Session session(partition, false);
+  if (!session) return;
+  readFailed = false;
   hyphenation_pack::Flash flash{};
   flash.size = bankRegion;
   flash.yield = yieldIo;
   flash.read = [](void*, size_t offset, void* bytes, size_t size) {
     const bool ok = inRegion(offset, size) && partition.read(offset, bytes, size);
-    if (!ok && !ready) mountReadFailed = true;
+    if (!ok) readFailed = true;
     return ok;
   };
   flash.write = [](void*, size_t offset, const void* bytes, size_t size) {
-    return editing && inRegion(offset, size) && partition.write(offset, bytes, size);
+    return inRegion(offset, size) && partition.write(offset, bytes, size);
   };
   flash.erase = [](void*, size_t offset, size_t size) {
-    return editing && inRegion(offset, size) && partition.erase(offset, size);
+    return inRegion(offset, size) && partition.erase(offset, size);
   };
   const auto result = store.begin(flash, legacyCode, localCode);
   if (result != hyphenation_pack::Result::Ok && result != hyphenation_pack::Result::Unchanged) {
@@ -72,12 +89,23 @@ void begin() {
     return;
   }
   ready = true;
-  if (!store.count()) return;
+  mountReadFailed = readFailed;
+  if (!store.count()) {
+    if (!session.close()) mountReadFailed = true;
+    return;
+  }
   if (!partition.map(store.bankOffset(), store.usedBytes(), mapping)) {
     mountReadFailed = true;
     LOG_ERR("HYPH", "Cannot map installed dictionary bank");
     return;
   }
+  if (!snapshotMatches()) {
+    mapping = {};
+    mountReadFailed = true;
+    LOG_ERR("HYPH", "SD dictionary snapshot failed verification");
+    return;
+  }
+  if (!session.close()) mountReadFailed = true;
   setExternalHyphenationLookup(lookup);
 }
 
@@ -120,12 +148,13 @@ hyphenation_pack::Result install(hyphenation_pack::Input source, const char* exp
   if (!options.maxPayloadSize) return Result::NoSpace;
   const auto checked = validate(source, localCode, entry, options);
   if (checked != Result::Ok) return checked;
-  if (!partition.begin(true)) return Result::Unavailable;
-  editing = true;
+  AssetCacheStorage::Session session(partition, true);
+  if (!session) return Result::Unavailable;
+  readFailed = false;
+  if (partition.usesSd() && (!store.mountedBankMatches() || readFailed)) return Result::Unavailable;
   const auto claim = store.claimEmptyBank();
   const auto result = (claim == Result::Ok || claim == Result::Unchanged) ? store.install(source, &entry) : claim;
-  editing = false;
-  return result;
+  return session.close() ? result : Result::Io;
 }
 
 hyphenation_pack::Result remove(const char* code) {
@@ -135,10 +164,11 @@ hyphenation_pack::Result remove(const char* code) {
   if (!localCode(code, 2, 2)) return Result::Unsupported;
   Entry entry;
   if (!store.find(code, entry)) return Result::Unchanged;
-  if (!partition.begin(true)) return Result::Unavailable;
-  editing = true;
+  AssetCacheStorage::Session session(partition, true);
+  if (!session) return Result::Unavailable;
+  readFailed = false;
+  if (partition.usesSd() && (!store.mountedBankMatches() || readFailed)) return Result::Unavailable;
   const auto result = store.remove(code);
-  editing = false;
-  return result;
+  return session.close() ? result : Result::Io;
 }
 }  // namespace hyphenationreader

@@ -70,6 +70,8 @@ class Store {
   bool find(const char* code, Entry& entry) const;
   bool entryAt(size_t index, Entry& entry) const;
   size_t count() const;
+  // Re-read the active bank before editing removable storage.
+  bool mountedBankMatches() const;
   size_t bankOffset() const { return bank_ < 0 ? 0 : static_cast<size_t>(bank_) * bankSize_; }
   size_t usedBytes() const;
   // Payload capacity after retaining every installed pack except this code.

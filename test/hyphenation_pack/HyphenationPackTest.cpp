@@ -1,6 +1,7 @@
 #include <Epub/hyphenation/HyphenationCommon.h>
 #include <Epub/hyphenation/Hyphenator.h>
 #include <Epub/hyphenation/LanguageRegistry.h>
+#include <HalStorage.h>
 #include <HyphenationPack.h>
 #include <HyphenationPackReader.h>
 
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -496,6 +498,19 @@ int main(int argc, char** argv) {
     const std::string action = argv[3];
     const char* code = argv[4];
     const uint32_t identityBefore = Hyphenator::patternIdentity(code);
+    if (action == "swap" || action == "detach") {
+      assert(argc == 7 && identityBefore);
+      std::filesystem::rename(argv[5], argv[6]);
+      if (action == "swap") {
+        std::ofstream changed(argv[5], std::ios::binary);
+        std::vector<char> blank(0x360000, static_cast<char>(0xff));
+        changed.write(blank.data(), blank.size());
+      }
+      Hyphenator::setPreferredLanguage("da");
+      assert(!Hyphenator::breakOffsets("forretningsforbindelser", false).empty());
+      assert(hyphenationreader::remove(code) == Result::Unavailable);
+      return 0;
+    }
     if (action == "present" || action == "absent") {
       assert(bool(identityBefore) == (action == "present"));
       return 0;
@@ -513,6 +528,11 @@ int main(int argc, char** argv) {
       std::ifstream file(argv[5], std::ios::binary);
       assert(file);
       std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(file), {});
+      if (action == "rename-fail") HalStorage::failRename = true;
+      if (action == "lookup-fail") HalStorage::failLookup = true;
+      if (action == "verify-fail") HalFile::corruptStagingRead = true;
+      if (action == "close-fail") HalFile::failClose = true;
+      if (action == "sync-fail") HalFile::failSync = true;
       outcome = hyphenationreader::install(input(bytes), parsed);
     }
     assert(std::string(resultName(outcome)) == argv[6]);
