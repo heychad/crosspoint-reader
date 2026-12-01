@@ -31,6 +31,7 @@ using CrossPoint 2.0.0 and its existing SDK pin.
 - [x] Preserve undelivered plugin events across restart and a new append. FAT and exFAT tests interrupt multi-sector writes, check on-card bytes after remount, and exercise a collision between two plugin paths. Of 130 simulated interruptions, 126 recovered automatically. Four torn exFAT directory entries stopped queue access with the pending bytes intact.
 - [x] Rebuild both X4 Pro profiles, run the cumulative checks, close the independent review findings, and verify the test87 image and rollback.
 - [x] Package test88 after cumulative reader, dictionary, layout, and input review. Both X4 Pro builds and both host suites passed.
+- [x] Buffer EPUB directory scans for stylesheet discovery and large-book indexing in the development branch. A ZIP fixture with 400 chapter files needed 63 reads for chapter sizes, down from 3,600. First-open timing on the X4 Pro is pending. [Measurements](READING_PERFORMANCE.md#reading-the-zip-directory-during-book-opening)
 - [ ] Check text settling, illustrated ruling, single-word clipping, percentage jumps, and sleep/wake on the reader. [Test88 device checklist](NEXT_DEVICE_QA.md#test88-on-the-x4-pro)
 
 ## Selected first-release scope: current source snapshot

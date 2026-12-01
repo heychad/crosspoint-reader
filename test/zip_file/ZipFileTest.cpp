@@ -190,6 +190,68 @@ TEST_F(ZipFileTest, ReportsSizesForStoredAndDeflatedEntries) {
   EXPECT_EQ(sizeOf(zip, "OEBPS/chapter.xhtml"), DEFLATED_TEXT.size());
 }
 
+// The chapter-size batch runs for books with 400 or more spine entries.
+TEST_F(ZipFileTest, DirectoryPassesReadBlocksAndPreserveChapterIdentity) {
+  constexpr size_t count = 400;
+  ZipBuilder builder;
+  std::vector<std::string> names;
+  std::deque<ZipFile::SizeTarget> targets;
+  std::deque<uint32_t> sizes(count);
+  for (uint16_t i = 0; i < count; ++i) {
+    auto& name = names.emplace_back("Text/chapter-" + std::to_string(i) + ".xhtml");
+    builder.addStored(name, std::string(i, 'x'), "extra", "comment");
+    targets.push_back({ZipFile::fnvHash64(name.data(), name.size()), static_cast<uint16_t>(name.size()), i});
+  }
+  std::sort(targets.begin(), targets.end(), [](const auto& a, const auto& b) { return a.hash < b.hash; });
+  install(builder);
+  ZipFile zip(path);
+  ASSERT_TRUE(zip.open());
+  size_t n = 0;
+  ASSERT_TRUE(zip.enumerateFileEntries([&](std::string_view name, uint32_t crc, uint32_t compressed) {
+    ASSERT_LT(n, count);
+    EXPECT_EQ(name, names[n]);
+    EXPECT_EQ(crc, 0u);
+    EXPECT_EQ(compressed, n++);
+  }));
+  EXPECT_EQ(n, count);
+  RecordProperty("entry_enumeration_reads", static_cast<int>(HalFile::readOffsets.size()));
+  EXPECT_LT(HalFile::readOffsets.size(), count / 2) << "entry enumeration";
+  HalFile::readOffsets.clear();
+  ASSERT_EQ(zip.fillUncompressedSizes(targets, sizes), count);
+  for (size_t i = 0; i < count; ++i) EXPECT_EQ(sizes[i], i);
+  RecordProperty("chapter_sizes_reads", static_cast<int>(HalFile::readOffsets.size()));
+  EXPECT_LT(HalFile::readOffsets.size(), count / 2) << "chapter sizes";
+  HalFile::readOffsets.clear();
+  ASSERT_TRUE(zip.loadAllFileStatSlims());
+  RecordProperty("stat_preload_reads", static_cast<int>(HalFile::readOffsets.size()));
+  EXPECT_LT(HalFile::readOffsets.size(), count / 2) << "stat preload";
+  const auto reads = HalFile::readOffsets.size();
+  for (size_t i = 0; i < count; ++i) EXPECT_EQ(sizeOf(zip, names[i].c_str()), i);
+  EXPECT_EQ(HalFile::readOffsets.size(), reads);
+}
+
+TEST_F(ZipFileTest, FailedDirectoryReadAllowsANewScan) {
+  ZipBuilder builder;
+  builder.addStored("first", "text")
+      .addStored(std::string(280, 'x'), "skip", "", std::string(610, 'c'))
+      .addStored("last", "image");
+  install(builder);
+  ZipFile zip(path);
+  ASSERT_TRUE(zip.open());
+  ASSERT_EQ(sizeOf(zip, "first"), 4u);
+  HalFile::badSectorStart = endOfDirectoryOffset - 50;
+  HalFile::badSectorEnd = endOfDirectoryOffset;
+  EXPECT_FALSE(zip.loadAllFileStatSlims());
+  std::vector<std::string> paths;
+  EXPECT_FALSE(zip.enumerateFilePaths([&](std::string_view name) { paths.emplace_back(name); }));
+  EXPECT_EQ(paths, (std::vector<std::string>{"first"}));
+  HalFile::badSectorStart = HalFile::badSectorEnd = SIZE_MAX;
+  EXPECT_EQ(sizeOf(zip, "last"), 5u);
+  paths.clear();
+  EXPECT_TRUE(zip.enumerateFilePaths([&](std::string_view name) { paths.emplace_back(name); }));
+  EXPECT_EQ(paths, (std::vector<std::string>{"first", "last"}));
+}
+
 TEST_F(ZipFileTest, ExtractsStoredAndDeflatedEntriesToMemory) {
   ZipBuilder builder;
   builder.addStored("mimetype", "application/epub+zip")

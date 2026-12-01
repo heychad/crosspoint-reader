@@ -272,6 +272,25 @@ package entries, down from 309. Both implementations returned identical
 data. Checks cover names across buffer boundaries, failed reads, and
 out-of-range entry lengths. On-device library scan timing is pending.
 
+### Reading the ZIP directory during book opening
+
+The fork now uses the same 512-byte buffered reader to discover stylesheets,
+collect chapter sizes in large books, and preload ZIP entry metadata. This
+adapts the directory scan used in [CrossInk 2.0.0](https://github.com/uxjulia/CrossInk/blob/2cdd6117/lib/ZipFile/ZipFile.cpp).
+Each pass releases its buffer when it finishes. If the allocation fails, the
+reader accesses the file directly.
+
+| Host storage reads on a ZIP with 400 chapter files | Before | After |
+| --- | ---: | ---: |
+| Enumerate names, CRCs, and compressed sizes | 2,802 | 64 |
+| Look up all chapter sizes | 3,600 | 63 |
+| Preload entry metadata | 4,401 | 63 |
+
+All 223 entries across the 18 EPUB fixtures matched Python’s ZIP reader in
+name, order, CRC, and compressed size. The next device comparison is a first
+open of the same large EPUB with a fresh layout cache on each build. Page turns
+inside an already indexed chapter use a different path.
+
 ## Writing decoded EPUB images
 
 The first decode of a JPEG, PNG, or GIF now writes completed rows in bands
