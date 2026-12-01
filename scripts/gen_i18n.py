@@ -32,6 +32,7 @@ Examples:
     python gen_i18n.py --strip-unused --src-dirs src lib/EpdFont
 """
 
+import hashlib
 import sys
 import os
 import re
@@ -124,7 +125,7 @@ def parse_yaml_file(filepath: str) -> Dict[str, str]:
 def load_translations(
     translations_dir: str,
     verbose: bool = False,
-) -> Tuple[List[str], List[str], List[str], List[str], Dict[str, List[str]], List[Set[str]]]:
+) -> Tuple[List[str], List[str], List[str], List[str], Dict[str, List[str]], List[Set[str]], Path]:
     """
     Read every YAML file in *translations_dir* and return:
         language_codes   e.g. ["EN", "ES", ...]
@@ -255,7 +256,7 @@ def load_translations(
 
     if verbose:
         print(f"Loaded {len(language_codes)} languages, {len(string_keys)} string keys")
-    return language_codes, language_names, language_bcp47, string_keys, translations, inherited_sets
+    return language_codes, language_names, language_bcp47, string_keys, translations, inherited_sets, yaml_dir / english_file
 
 
 # ---------------------------------------------------------------------------
@@ -490,10 +491,17 @@ def is_formatted(key, english):
     return key.endswith("_FORMAT") or bool(format_signature(english))
 
 
-def generate_pack_schema(keys, translations, path, verbose):
+def download_contract(english_bytes, keys):
+    """Hash the full source contract before stripping unused firmware strings."""
+    return (hashlib.sha256(english_bytes).hexdigest(),
+            hashlib.sha256(("\n".join(keys) + "\n").encode()).hexdigest())
+
+
+def generate_pack_schema(keys, translations, path, verbose, contract):
     """Use the same stripped IDs and English strings as the compiled firmware."""
     lines = ["#pragma once", '#include "I18nKeys.h"', '#include "LanguageCache.h"',
-             "namespace i18n_packs {", "inline constexpr language_cache::Key keys[] = {"]
+             "namespace i18n_packs {", f'inline constexpr char SOURCE_SHA256[] = "{contract[0]}";',
+             f'inline constexpr char KEYSET_SHA256[] = "{contract[1]}";', "inline constexpr language_cache::Key keys[] = {"]
     for key in sorted(keys, key=stable_hash):
         text = translations[key][0]
         formatted = is_formatted(key, text)
@@ -970,7 +978,7 @@ def main(
         print()
 
     try:
-        languages, language_names, language_bcp47, string_keys, translations, inherited_sets = (
+        languages, language_names, language_bcp47, string_keys, translations, inherited_sets, english_path = (
             load_translations(translations_dir, verbose)
         )
         builtin = parse_builtin_langs(builtin_langs, languages)
@@ -1029,6 +1037,7 @@ def main(
                 print(f"    - {key}")
             print()
 
+        contract = download_contract(english_path.read_bytes(), string_keys)
         if unused_set and strip_unused:
             string_keys = [k for k in string_keys if k not in unused_set]
             translations = {
@@ -1047,7 +1056,7 @@ def main(
             verbose,
             builtin,
         )
-        generate_pack_schema(string_keys, translations, str(out / "I18nPackSchema.h"), verbose)
+        generate_pack_schema(string_keys, translations, str(out / "I18nPackSchema.h"), verbose, contract)
         generate_strings_header(
             languages, str(out / "I18nStrings.h"), verbose, builtin
         )

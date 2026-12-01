@@ -80,6 +80,12 @@ bool number(const char* s) {
 }
 }  // namespace
 
+bool validSourcePath(const char* value, const char* revision) {
+  if (!value || !hex(revision, 40)) return false;
+  const size_t length = std::strlen(value);
+  return length >= 59 && length <= MAX_PATH && path(value, revision);
+}
+
 Parser::Parser(const Options& options) : options_(options) {
   if (!code(options.code) || !hex(options.revision, 40) || !options.onReference ||
       (options.kind != AssetCatalog::Kind::Hyphenation && options.kind != AssetCatalog::Kind::Translation)) {
@@ -261,7 +267,7 @@ bool Parser::stringComplete() {
   Frame& frame = frames_[depth_ - 1];
   if (frame.role == Role::Reference) {
     if (frame.field == Field::Path) {
-      if (tokenSize_ < 59 || !path(token_, options_.revision)) return fail("Unsafe reference path");
+      if (!validSourcePath(token_, options_.revision)) return fail("Unsafe reference path");
       std::memcpy(reference_.path, token_, tokenSize_ + 1);
     } else if (frame.field == Field::Sha256) {
       if (!hex(token_, 64)) return fail("Invalid SHA-256");

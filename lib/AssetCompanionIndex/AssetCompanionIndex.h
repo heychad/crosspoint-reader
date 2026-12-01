@@ -17,6 +17,8 @@ struct Reference {
   char sha256[65] = {};
   uint32_t bytes = 0;
 };
+// Accept only a source file within this immutable snapshot.
+bool validSourcePath(const char* value, const char* revision);
 struct Options {
   AssetCatalog::Kind kind;
   const char* code;

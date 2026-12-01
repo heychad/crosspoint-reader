@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from gen_i18n import find_used_string_keys, format_signature, is_formatted, parse_yaml_file
+from gen_i18n import download_contract, find_used_string_keys, format_signature, is_formatted, parse_yaml_file
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMITS = {
@@ -104,10 +104,10 @@ def generate(version, source_commit=None, status="local-fixture"):
         raise ValueError("firmware references keys absent from English")
     if len(active) > LIMITS["maxKeys"]:
         raise ValueError("firmware key count exceeds parser limit")
-    keyset_hash = sha256(("\n".join(keys) + "\n").encode("utf-8"))
+    source_hash, keyset_hash = download_contract(source_bytes, keys)
     # Preserve the current source key IDs and order. Added metadata stays before strings.
     prefix = (f'_firmware_version: {json.dumps(version, ensure_ascii=False)}\n'
-              f'_template_source_sha256: "{sha256(source_bytes)}"\n'
+              f'_template_source_sha256: "{source_hash}"\n'
               f'_template_keyset_sha256: "{keyset_hash}"\n')
     template = prefix.encode("utf-8") + source_bytes
     if len(template) > LIMITS["sourceBytes"] or any(
@@ -140,13 +140,13 @@ def generate(version, source_commit=None, status="local-fixture"):
             continue
         item = identities[code]
         reference, output = starter_artifact(path, data, (code, item["name"]), entries, version,
-                                             source_commit, sha256(source_bytes), keyset_hash, identities)
+                                             source_commit, source_hash, keyset_hash, identities)
         item["translation"] = reference
         artifacts[reference["filename"]] = output
     contract = {
         "schemaVersion": 1, "format": "CrossInk flat YAML v1", "firmwareVersion": version,
         "status": status, "sourceCommit": source_commit,
-        "englishSourceSha256": sha256(source_bytes), "keysetSha256": keyset_hash,
+        "englishSourceSha256": source_hash, "keysetSha256": keyset_hash,
         "template": {"filename": "english_template.yaml", "sha256": sha256(template)},
         "limits": LIMITS,
         "languages": languages,

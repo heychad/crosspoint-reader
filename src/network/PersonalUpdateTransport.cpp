@@ -9,10 +9,8 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <SecureHttpClient.h>
-#include <TrustedTime.h>
 #include <wolfssl/wolfcrypt/settings.h>
 
-#include <ctime>
 #include <string>
 #include <string_view>
 
@@ -20,6 +18,7 @@
 #include "PersonalUpdatePolicy.h"
 #include "PersonalUpdateTrust.h"
 #include "PersonalUpdateVersion.h"
+#include "VerifiedHttpResponse.h"
 #include "WifiPowerSaveGuard.h"
 
 #if defined(NO_ASN_TIME)
@@ -32,40 +31,10 @@ constexpr size_t MAX_IMAGE_BYTES = 7 * 1024 * 1024;
 constexpr unsigned MAX_REDIRECTS = 3;
 enum class RequestKind { Release, Image };
 
-bool clockReady() {
-  if (!trustedtime::trustedNow()) trustedtime::syncNow(10000);
-  const int64_t floor = trustedtime::trustedNow(), wall = std::time(nullptr);
-  if (floor < 1735689600LL || wall < floor || wall > 4102444800LL) {
-    LOG_ERR("OTA", "No valid certificate clock");
-    return false;
-  }
-  return true;
-}
-
-bool validFraming(const freeink::SecureHttpClient& http, size_t limit) {
-  const auto* encoding = http.getUniqueHeader("content-encoding");
-  if (!encoding && !http.getHeader("content-encoding").empty()) return false;
-  if (encoding && *encoding != "identity") return false;
-  const auto* transfer = http.getUniqueHeader("transfer-encoding");
-  if (!transfer && !http.getHeader("transfer-encoding").empty()) return false;
-  if (transfer && *transfer != "chunked" && *transfer != "identity") return false;
-  if (!http.hasContentLength()) return true;
-  if (transfer) return false;
-  const auto* length = http.getUniqueHeader("content-length");
-  if (!length || length->empty()) return false;
-  size_t parsed = 0;
-  for (const unsigned char c : *length) {
-    if (c < '0' || c > '9' || parsed > limit / 10) return false;
-    parsed = parsed * 10 + c - '0';
-    if (parsed > limit) return false;
-  }
-  return parsed == http.getContentLength();
-}
-
 personalupdate::ReleaseFetch fetch(const char* url, const RequestKind kind, personalupdate::UpdateSink sink,
                                    void* context) {
   using personalupdate::ReleaseFetch;
-  if (!url || !sink || !clockReady()) return ReleaseFetch::Failure;
+  if (!url || !sink || !verifiedhttp::clockReady()) return ReleaseFetch::Failure;
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
   if (!http) {
     LOG_ERR("OTA", "OOM: %u-byte HTTPS client", static_cast<unsigned>(sizeof(freeink::SecureHttpClient)));
@@ -82,7 +51,7 @@ personalupdate::ReleaseFetch fetch(const char* url, const RequestKind kind, pers
       LOG_ERR("OTA", "Refused update URL");
       return ReleaseFetch::Failure;
     }
-    if (!clockReady() || !http->begin(current)) return ReleaseFetch::Failure;
+    if (!verifiedhttp::clockReady() || !http->begin(current)) return ReleaseFetch::Failure;
     http->setCACert(github ? personalupdate::trust::GITHUB_ROOT : personalupdate::trust::ASSET_ROOT);
     http->setTimeout(SOCKET_TIMEOUT_MS);
     http->setReuse(false);
@@ -102,7 +71,7 @@ personalupdate::ReleaseFetch fetch(const char* url, const RequestKind kind, pers
     const int status = http->GET(
         [&transfer](const uint8_t* data, size_t size) {
           if (transfer.http->getStatus() != 200) return false;  // Do not drain redirect/error bodies.
-          if ((!transfer.checkedHeaders && !validFraming(*transfer.http, transfer.limit)) ||
+          if ((!transfer.checkedHeaders && !verifiedhttp::validFraming(*transfer.http, transfer.limit)) ||
               size > transfer.limit - transfer.received || !transfer.sink(transfer.context, data, size)) {
             transfer.rejected = true;
             return false;
@@ -122,7 +91,7 @@ personalupdate::ReleaseFetch fetch(const char* url, const RequestKind kind, pers
       http->end();
       continue;
     }
-    if (status != 200 || transfer.rejected || !validFraming(*http, limit) || !http->responseComplete() ||
+    if (status != 200 || transfer.rejected || !verifiedhttp::validFraming(*http, limit) || !http->responseComplete() ||
         http->callbackAborted())
       return ReleaseFetch::Failure;
     return ReleaseFetch::Success;
