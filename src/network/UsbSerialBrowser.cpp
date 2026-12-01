@@ -8,8 +8,10 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <SerialLogGate.h>
+#include <esp_rom_crc.h>
 #include <strings.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -55,7 +57,8 @@ bool visible(std::string_view name, bool showHidden) {
   return true;
 }
 
-std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths::PathAccess access) {
+std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths::PathAccess access,
+                          bool rejectAliases = false) {
   if (raw == "/sdcard" || raw.starts_with("/sdcard/")) raw.remove_prefix(7);
   if (!raw.empty() && raw.front() == '/') raw.remove_prefix(1);
   std::string path;
@@ -63,7 +66,9 @@ std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths:
     const auto slash = raw.find('/');
     const auto name = raw.substr(0, slash);
     if (!name.empty()) {
-      if (!visible(name, showHidden)) return {};
+      if (!visible(name, showHidden) ||
+          (rejectAliases && protectedpaths::isShortAlias(name.data(), name.data() + name.size())))
+        return {};
       path += '/';
       path.append(name);
     }
@@ -73,6 +78,76 @@ std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths:
   if (path.empty()) path = "/";
   return protectedpaths::isSensitivePath(path.c_str(), access) ? std::string{} : path;
 }
+
+struct Download {
+  HalFile file;
+  HalStorage::MutationSnapshot snapshot{};
+  uint8_t buffer[1024]{};
+  size_t offset = 0, buffered = 0;
+  uint32_t remaining = 0, crc = 0, lastWrite = 0;
+  bool trailer = false, ownsFrame = false;
+  ~Download() {
+    if (ownsFrame) serialLogGate.releaseFrame();
+  }
+
+  void appendLe32(uint32_t value) {
+    for (int i = 0; i < 4; ++i) buffer[buffered++] = static_cast<uint8_t>(value >> (i * 8));
+  }
+
+  const char* begin(const std::string& path) {
+    if (!Storage.beginMutationSnapshot(snapshot)) return "ERR:fopen\n";
+    file = Storage.openChecked(path.c_str());
+    if (!file || file.hasError()) return "ERR:fopen\n";
+    if (file.isDirectory()) return "ERR:is_directory\n";
+    const uint64_t size = file.fileSize64();
+    if (size > UINT32_MAX) return "ERR:too_large\n";
+    if (file.hasError() || !Storage.mutationSnapshotUnchanged(snapshot)) return "ERR:fopen\n";
+    ownsFrame = serialLogGate.claimFrame();
+    if (!ownsFrame) return "ERR:busy\n";
+    remaining = static_cast<uint32_t>(size);
+    memcpy(buffer, "READY\n", 6);
+    buffered = 6;
+    appendLe32(remaining);
+    lastWrite = millis();
+    return nullptr;
+  }
+
+  enum class Step { Pending, Complete, Failed };
+  Step pump() {
+    if (uint32_t(millis() - lastWrite) >= 5000) return Step::Failed;
+    if (!serialLogGate.logsDrained()) return Step::Pending;
+    for (int i = 0; i < 8; ++i) {
+      if (!trailer && !Storage.mutationSnapshotUnchanged(snapshot)) return Step::Failed;
+      if (offset == buffered) {
+        offset = buffered = 0;
+        if (remaining) {
+          const size_t count = std::min<size_t>(remaining, sizeof(buffer));
+          if (file.read(buffer, count) != static_cast<int>(count) || file.hasError()) return Step::Failed;
+          buffered = count;
+          remaining -= count;
+          crc = esp_rom_crc32_le(crc, buffer, count);
+        } else {
+          if (!file.close() || !Storage.mutationSnapshotUnchanged(snapshot)) return Step::Failed;
+          appendLe32(crc);
+          trailer = true;
+        }
+      }
+      const int space = logSerial.availableForWrite();
+      if (space <= 0) return Step::Pending;
+      const size_t request = std::min<size_t>(space, buffered - offset);
+      const size_t written = logSerial.write(buffer + offset, request);
+      if (written > request) return Step::Failed;
+      if (!written) return Step::Pending;
+      offset += written;
+      lastWrite = millis();
+      if (trailer && offset == buffered) return Step::Complete;
+    }
+    return Step::Pending;
+  }
+};
+std::unique_ptr<Download> download;
+// On a truncated binary reply, keep log text off the wire until the host starts a new request or disconnects.
+bool truncatedDownload = false;
 
 struct Listing {
   std::string path;
@@ -170,7 +245,7 @@ void beginDirectory(const char* input, bool create) {
 Event dispatch(Command command, bool home, bool reader) {
 #if !defined(FREEINK_DEVICE_X4PRO) || !FREEINK_DEVICE_X4PRO
   if (command == Command::Status || command == Command::List || command == Command::MakeDirectory ||
-      command == Command::Write)
+      command == Command::Read || command == Command::Write)
     command = Command::Unknown;
 #endif
   switch (command) {
@@ -189,6 +264,25 @@ Event dispatch(Command command, bool home, bool reader) {
         return Event::None;
       }
       return writeLine(status) ? Event::Activity : Event::None;
+    }
+    case Command::Read: {
+      if (!home) {
+        writeLine("ERR:not_on_home\n");
+        return Event::None;
+      }
+      const auto path = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Read, true);
+      if (path.empty() || path == "/") {
+        writeLine("ERR:protected_path\n");
+        return Event::None;
+      }
+      download = makeUniqueNoThrow<Download>();
+      const char* error = download ? download->begin(path) : "ERR:oom\n";
+      if (error) {
+        download.reset();
+        writeLine(error);
+        return Event::None;
+      }
+      return Event::Activity;
     }
     case Command::Write: {
       auto path = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Write);
@@ -239,6 +333,9 @@ Event dispatch(Command command, bool home, bool reader) {
 }  // namespace
 
 void reset() {
+  download.reset();
+  if (truncatedDownload) serialLogGate.releaseFrame();
+  truncatedDownload = false;
   listing.reset();
   upload.reset();
   decoder.reset();
@@ -254,6 +351,20 @@ Event poll(bool home, bool reader) {
     if (upload) upload->cancel();
     reset();
     return Event::None;
+  }
+  if (download) {
+    const auto step = home && logSerial ? download->pump() : Download::Step::Failed;
+    if (step == Download::Step::Pending) return Event::Activity;
+    if (step == Download::Step::Failed && logSerial) {
+      download->ownsFrame = false;
+      truncatedDownload = true;
+    }
+    download.reset();
+    return step == Download::Step::Complete ? Event::Activity : Event::None;
+  }
+  if (truncatedDownload) {
+    if (!logSerial.available()) return Event::None;
+    reset();
   }
   if (upload) {
     const auto fail = [](const char* reason) {

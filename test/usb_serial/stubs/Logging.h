@@ -10,6 +10,7 @@ struct Port {
   size_t writable = 1000;
   explicit operator bool() const { return attached; }
   int available() const { return input.size(); }
+  int availableForWrite() const { return 1024; }  // The actual write can accept fewer bytes.
   int read() {
     if (input.empty()) return -1;
     const auto c = static_cast<unsigned char>(input.front());

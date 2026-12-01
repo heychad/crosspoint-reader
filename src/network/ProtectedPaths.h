@@ -28,11 +28,19 @@ inline constexpr const char* SENSITIVE_FILES[] = {"/.crosspoint/wifi.json", "/.c
 // CROSSP~1), which no spelling check can map back to the long name.
 inline bool isShortAlias(const char* first, const char* last) {
   const char* tilde = static_cast<const char*>(memchr(first, '~', static_cast<size_t>(last - first)));
-  if (!tilde || tilde + 1 >= last || tilde[1] < '0' || tilde[1] > '9') return false;
+  if (!tilde || tilde + 1 >= last) return false;
   const char* dot = static_cast<const char*>(memchr(first, '.', static_cast<size_t>(last - first)));
   const size_t base = static_cast<size_t>((dot ? dot : last) - first);
   const size_t ext = dot ? static_cast<size_t>(last - dot - 1) : 0;
-  return base <= 8 && ext <= 3;
+  if (base > 8 || ext > 3) return false;
+  if (tilde[1] >= '0' && tilde[1] <= '9') return true;
+  // SdFat uses a four-digit hexadecimal suffix for colliding short names.
+  const char* suffixEnd = dot ? dot : last;
+  if (suffixEnd - tilde != 5) return false;
+  for (const char* c = tilde + 1; c < suffixEnd; ++c) {
+    if (!((*c >= '0' && *c <= '9') || (*c >= 'A' && *c <= 'F') || (*c >= 'a' && *c <= 'f'))) return false;
+  }
+  return true;
 }
 
 inline std::string canonicalStoragePath(const char* path, bool& shortAlias) {

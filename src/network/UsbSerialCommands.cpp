@@ -45,13 +45,25 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
         reset();
         return Command::Status;
       }
-      if (byte == 'A' || byte == 'K' || byte == 'W') {
-        pathCommand = byte == 'A' ? Command::List : (byte == 'K' ? Command::MakeDirectory : Command::Write);
-        state = State::LengthLow;
-        return Command::None;
+      switch (byte) {
+        case 'A':
+          pathCommand = Command::List;
+          break;
+        case 'K':
+          pathCommand = Command::MakeDirectory;
+          break;
+        case 'R':
+          pathCommand = Command::Read;
+          break;
+        case 'W':
+          pathCommand = Command::Write;
+          break;
+        default:
+          state = State::Drain;
+          return Command::Unknown;
       }
-      state = State::Drain;
-      return Command::Unknown;
+      state = State::LengthLow;
+      return Command::None;
     case State::LengthLow:
       expected = byte;
       state = State::LengthHigh;

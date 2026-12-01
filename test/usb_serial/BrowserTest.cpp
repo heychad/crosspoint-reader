@@ -25,6 +25,106 @@ std::array<uint8_t, 32> entry(const char* sfn, bool directory, unsigned bytes) {
   record[28] = bytes;
   return record;
 }
+void testDownloads() {
+  const std::string path = "/zDev/timings-sample.json";
+  const auto request = [](const std::string& path) {
+    auto frame = list(path);
+    frame[4] = 'R';
+    return frame;
+  };
+  const auto le32 = [](uint32_t value) {
+    std::string result;
+    for (int i = 0; i < 4; ++i) result.push_back(static_cast<char>(value >> (8 * i)));
+    return result;
+  };
+  const auto roundTrip = [&](const std::string& bytes, uint32_t crc) {
+    Storage.files[path] = bytes;
+    logSerial.output.clear();
+    for (char byte : request("/sdcard" + path)) send(std::string(1, byte));
+    assert(!serialLogGate.beginLog());
+    for (unsigned i = 0; i < 10000 && send("") == Event::Activity; ++i) {
+    }
+    assert(logSerial.output == "READY\n" + le32(bytes.size()) + bytes + le32(crc));
+    assert(serialLogGate.beginLog());
+    serialLogGate.endLog();
+  };
+  logSerial.writable = 3;
+  roundTrip("", 0);
+  roundTrip("123456789", 0xcbf43926);
+  std::string binary(8193, '\0');
+  for (size_t i = 0; i < binary.size(); ++i) binary[i] = static_cast<char>(i);
+  roundTrip(binary, esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(binary.data()), binary.size()));
+  logSerial.writable = 1000;
+  Storage.files[path].clear();
+  logSerial.output.clear();
+  send(request(path));
+  Storage.closeFails = true;
+  send("");
+  Storage.closeFails = false;
+  assert(logSerial.output == "READY\n" + le32(0));
+  assert(!serialLogGate.beginLog());
+  send("CMNDS");
+  Storage.files[path] = binary;
+  SETTINGS.showHiddenFiles = true;
+  for (const char* denied : {"/", "/.crosspoint/WIFI.JSON", "/CROSSP~1/opds.json", "/CRO~AB12/wifi.json",
+                             "/a/b/DAT~BEEF/file", "/a/../b", "/XTCache/file"}) {
+    logSerial.output.clear();
+    send(request(denied));
+    assert(logSerial.output == "ERR:protected_path\n");
+  }
+  SETTINGS.showHiddenFiles = false;
+  logSerial.output.clear();
+  send(request(path), false, true);
+  assert(logSerial.output == "ERR:not_on_home\n");
+  logSerial.output.clear();
+  send(request("/missing"));
+  assert(logSerial.output == "ERR:fopen\n");
+  logSerial.output.clear();
+  send(request("/Books"));
+  assert(logSerial.output == "ERR:is_directory\n");
+  for (int failure = 0; failure < 6; ++failure) {
+    logSerial.output.clear();
+    logSerial.writable = 3;
+    send(request(path));
+    send("");
+    const auto partial = logSerial.output;
+    assert(partial.starts_with("READY\n") && partial.size() < binary.size());
+    switch (failure) {
+      case 0:
+        ++Storage.generation;
+        break;
+      case 1:
+        logSerial.attached = false;
+        break;
+      case 2:
+        break;  // Leave Home.
+      case 3:
+        usbserial::cancelBeforeRawDrive();
+        break;
+      case 4:
+        logSerial.writable = 0;
+        serialTime += 5001;
+        break;
+      case 5:
+        Storage.readFails = true;
+        break;
+    }
+    for (int i = 0; i < 75; ++i) send("", failure != 2);
+    if (failure != 5)
+      assert(logSerial.output == partial);
+    else
+      assert(logSerial.output.size() <= 10 + 1024);
+    if (failure != 1 && failure != 3) assert(!serialLogGate.beginLog());
+    logSerial.attached = true;
+    logSerial.writable = 1000;
+    Storage.readFails = false;
+    logSerial.output.clear();
+    send("CMNDS");
+    assert(logSerial.output.starts_with("STATUS:protocol=1"));
+  }
+  logSerial.output.clear();
+  Storage.files.erase(path);
+}
 void testUploads() {
   const auto writeHeader = [](const std::string& path, uint32_t length) {
     std::string frame = list(path);
@@ -233,6 +333,7 @@ void testUploads() {
 
 int main() {
   testUploads();
+  testDownloads();
   assert(serialLogGate.beginLog());
   assert(serialLogGate.claimFrame() && !serialLogGate.claimFrame());
   assert(!serialLogGate.logsDrained() && !serialLogGate.beginLog());

@@ -26,7 +26,7 @@ class HalStorage {
   std::string failRenameSource, failRemovePath;
   bool blockRecoveryRename = false;
   unsigned generation = 1;
-  bool fail = false;
+  bool fail = false, readFails = false;
   std::vector<std::array<uint8_t, 32>> records;
   std::string opened;
   enum class PathStatus { Missing, Present, Failed };
@@ -87,6 +87,7 @@ class HalStorage {
       return offset <= bytes->size();
     }
     int read(void* out, size_t n) {
+      if (storage->readFails) return -1;
       n = std::min(n, bytes->size() - pos);
       memcpy(out, bytes->data() + pos, n);
       if (storage->corruptRead && n) static_cast<uint8_t*>(out)[0] ^= 1;
