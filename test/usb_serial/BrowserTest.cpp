@@ -3,6 +3,8 @@
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
+#include <ProtectedPaths.h>
+#include <SdCardFontSystem.h>
 #include <UsbReplacement.h>
 #include <UsbSerialBrowser.h>
 #include <esp_rom_crc.h>
@@ -224,7 +226,8 @@ void testUploads() {
   assert(logSerial.output.ends_with("ERR:crc\n") && Storage.files.at(target) == "123456789");
   serialTime += 1001;
   const std::string other = "/Library/Other.epub";
-  const std::string stage = "/.crosspoint/usb-upload.tmp";
+  const std::string stage = protectedpaths::USB_UPLOAD_STAGE;
+  Storage.files[protectedpaths::LEGACY_USB_UPLOAD_STAGE] = "old firmware staging";
   logSerial.output.clear();
   send(writeHeader(other, 257));
   send(std::string(256, 'a'));
@@ -273,6 +276,48 @@ void testUploads() {
     for (int i = 0; i < 4; ++i) result += static_cast<char>(crc >> (8 * i));
     return result;
   };
+  const auto uploadNew = [&](const std::string& path, const std::string& bytes) {
+    logSerial.output.clear();
+    send(writeHeader(path, bytes.size()));
+    assert(logSerial.output == "READY\n");
+    if (!bytes.empty()) {
+      send(bytes);
+      send("");
+      assert(logSerial.output == "READY\n\x06");
+    }
+    send(crcBytes(bytes));
+    assert(logSerial.output.ends_with("OK\n") && Storage.files.at(path) == bytes);
+  };
+  const unsigned beforeBooks = library::dirtyMarks;
+  for (const auto* path : {"/Library/notes.md", "/Library/Guide.txt", "/Library/reader.xtc", "/Library/reader.xtch"})
+    uploadNew(path, "book");
+  assert(library::dirtyMarks == beforeBooks + 4);
+  const unsigned beforeFonts = sdFontSystem.dirtyMarks;
+  uploadNew("/FoNtS/Family/Test.ttf", std::string("sfnt\0", 5));
+  uploadNew("/Library/Illustrations/new.png", std::string("a\0b", 3));
+  uploadNew("/zDev/empty", "");
+  assert(library::dirtyMarks == beforeBooks + 4 && sdFontSystem.dirtyMarks == beforeFonts + 1);
+  logSerial.output.clear();
+  send(writeHeader("/Library/Guide.txt", 9));
+  assert(logSerial.output == "ERR:target_exists\n" && Storage.files.at("/Library/Guide.txt") == "book");
+  serialTime += 1001;
+  for (const auto* denied :
+       {"/.crosspoint/private", "/Library/new/ABC~ABCD/payload", "/zDev/Library deletions/new.bin"}) {
+    logSerial.output.clear();
+    send(writeHeader(denied, 1));
+    while (logSerial.available()) send("");
+    assert(logSerial.output == "ERR:protected_path\n" && !Storage.files.count(denied));
+    serialTime += 1001;
+  }
+  logSerial.output.clear();
+  send(writeHeader("/FoNtS/bad.otf", 9));
+  send("123456789");
+  send("");
+  send(std::string(4, '\0'));
+  assert(logSerial.output.ends_with("ERR:crc\n") && !Storage.files.count("/FoNtS/bad.otf"));
+  assert(sdFontSystem.dirtyMarks == beforeFonts + 1);
+  serialTime += 1001;
+  assert(Storage.files.at(protectedpaths::LEGACY_USB_UPLOAD_STAGE) == "old firmware staging");
   const auto replace = [&](const std::string& content) {
     serialTime += 1001;
     logSerial.output.clear();
@@ -294,6 +339,13 @@ void testUploads() {
          Storage.files.at(backup) == "new edition");
   Storage.failRenameSource.clear();
   Storage.blockRecoveryRename = false;
+  // An unfinished replacement from before the stage filename changed uses the URP1 record.
+  assert(Storage.remove(protectedpaths::LEGACY_USB_UPLOAD_STAGE));
+  assert(Storage.rename(stage.c_str(), protectedpaths::LEGACY_USB_UPLOAD_STAGE));
+  auto& legacyRecord = Storage.files.at("/.crosspoint/USBRPL.JRN");
+  assert(legacyRecord.substr(0, 4) == "URP2");
+  legacyRecord.replace(0, 4, "URP1");
+  legacyRecord.replace(legacyRecord.size() - 4, 4, crcBytes(legacyRecord.substr(0, legacyRecord.size() - 4)));
   assert(usbserial::replacement::recover() && Storage.files.at(target) == "new edition" &&
          !Storage.files.count(intent));
   Storage.failRemovePath = backup;
@@ -391,7 +443,9 @@ void testUploads() {
   Storage.renameFails = true;
   send(crcBytes("123456789"));
   Storage.renameFails = false;
-  assert(logSerial.output.ends_with("ERR:write\n") && !Storage.files.count(failedPath) && !Storage.files.count(stage));
+  assert(logSerial.output.ends_with("ERR:write\n") && !Storage.files.count(failedPath) && Storage.files.count(stage));
+  assert(usbserial::replacement::recover() && Storage.files.at(failedPath) == "123456789" &&
+         !Storage.files.count(stage));
   serialTime += 1001;
   logSerial.output.clear();
   SETTINGS.showHiddenFiles = true;

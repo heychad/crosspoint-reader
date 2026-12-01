@@ -17,12 +17,13 @@ inline constexpr std::string_view DEVELOPMENT_ROOT = "/zDev";
 inline constexpr std::string_view BOOK_DELETION_QUEUE = "/zDev/Library deletions";
 inline constexpr std::string_view BOOK_MOVE_JOURNALS = "/.book-moves";
 inline constexpr char USB_REPLACEMENT_PREFIX[] = "/.crosspoint/USBRPL.";
-inline constexpr char USB_UPLOAD_STAGE[] = "/.crosspoint/usb-upload.tmp";
+inline constexpr char LEGACY_USB_UPLOAD_STAGE[] = "/.crosspoint/usb-upload.tmp";
+inline constexpr char USB_UPLOAD_STAGE[] = "/.crosspoint/usb-upload-v2.tmp";
 enum class PathAccess { Read, Write, Remove };
 
-inline constexpr const char* SENSITIVE_FILES[] = {"/.crosspoint/wifi.json", "/.crosspoint/opds.json",
+inline constexpr const char* SENSITIVE_FILES[] = {"/.crosspoint/wifi.json",     "/.crosspoint/opds.json",
                                                   "/.crosspoint/koreader.json", USB_UPLOAD_STAGE,
-                                                  USB_REPLACEMENT_PREFIX};
+                                                  LEGACY_USB_UPLOAD_STAGE,      USB_REPLACEMENT_PREFIX};
 
 // SdFat also opens a name by its generated 8.3 alias (".crosspoint" is
 // CROSSP~1), which no spelling check can map back to the long name.

@@ -54,7 +54,8 @@ class HalStorage {
   }
   PathStatus lookupPath(const char* path) const {
     if (fail) return PathStatus::Failed;
-    if (std::string(path).starts_with("/Library/") || std::string(path).starts_with("/.crosspoint/usb-") ||
+    if (std::string(path).starts_with("/Library/") || std::string(path).starts_with("/FoNtS/") ||
+        std::string(path).starts_with("/zDev/") || std::string(path).starts_with("/.crosspoint/usb-") ||
         std::string(path).starts_with("/.crosspoint/USBRPL."))
       return files.count(path) ? PathStatus::Present : PathStatus::Missing;
     return std::string(path) == "/AUTHORS" && !created ? PathStatus::Missing : PathStatus::Present;

@@ -1,17 +1,38 @@
 #include "UsbSerialUpload.h"
 
 #include <LibraryBuilder.h>
+#include <StoredPathSpelling.h>
 #include <esp_rom_crc.h>
 #include <strings.h>
 
 #include <algorithm>
 
 #include "ProtectedPaths.h"
+#include "UsbSerialPath.h"
 #include "util/BookMove.h"
 
 namespace usbserial {
 using Presence = HalStorage::PathStatus;
 constexpr auto stage = protectedpaths::USB_UPLOAD_STAGE;
+
+namespace {
+// Resolve the deepest existing parent before creating folders. FAT can open a long name through a different spelling.
+bool resolveUploadParent(std::string& path) {
+  size_t slash = path.rfind('/');
+  while (slash) {
+    auto parent = path.substr(0, slash);
+    const auto state = Storage.lookupPath(parent.c_str());
+    if (state == Presence::Failed) return false;
+    if (state == Presence::Present) {
+      if (!resolveStoredPathSpelling(parent, true)) return false;
+      path.replace(0, slash, parent);
+      break;
+    }
+    slash = parent.rfind('/');
+  }
+  return publicUploadPath(path);
+}
+}  // namespace
 
 const char* Upload::begin(std::string path, uint32_t length) {
   struct Request {
@@ -31,13 +52,13 @@ const char* Upload::begin(std::string path, uint32_t length) {
 }
 
 const char* Upload::beginLocked(std::string path, uint32_t length) {
-  if (path.size() < 6 || strcasecmp(path.c_str() + path.size() - 5, ".epub") ||
-      protectedpaths::isSensitivePath(path.c_str(), protectedpaths::PathAccess::Write))
-    return "ERR:invalid_path\n";
+  if (!publicUploadPath(path) || !resolveUploadParent(path)) return "ERR:invalid_path\n";
   if (bookmove::pending()) return "ERR:book_move_pending\n";
   if (!replacement::recover()) return "ERR:recovery_pending\n";
   const auto presence = Storage.lookupPath(path.c_str());
   replacing = presence == Presence::Present;
+  if (replacing && (path.size() < 5 || strcasecmp(path.c_str() + path.size() - 5, ".epub")))
+    return "ERR:target_exists\n";
   if (presence == Presence::Failed || (replacing && !replacement::resolveExisting(path, original)))
     return "ERR:write\n";
   const auto slash = path.rfind('/');
@@ -125,9 +146,7 @@ bool Upload::publish() {
              replacement::install(upload.destination, upload.original, upload.expected, upload.diskCrc,
                                   upload.ownsStage);
     }
-    if (Storage.lookupPath(upload.destination.c_str()) != Presence::Missing || !library::markLibraryIndexDirty())
-      return false;
-    return Storage.rename(stage, upload.destination.c_str());
+    return replacement::publishNew(upload.destination, upload.expected, upload.diskCrc, upload.ownsStage);
   };
   const bool saved = Storage.withStorageLock(publish, this);
   if (saved) ownsStage = false;

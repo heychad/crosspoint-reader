@@ -2,6 +2,7 @@
 
 #include <CheckedStoragePath.h>
 #include <HalStorage.h>
+#include <LibraryBuilder.h>
 #include <StoredPathSpelling.h>
 #include <esp_rom_crc.h>
 #include <strings.h>
@@ -12,6 +13,8 @@
 #include <string_view>
 
 #include "ProtectedPaths.h"
+#include "SdCardFontSystem.h"
+#include "UsbSerialPath.h"
 #include "util/BookCacheUtils.h"
 #ifdef ARDUINO
 #include <Arduino.h>
@@ -61,7 +64,7 @@ bool readRecord(const char* path, Record& data, size_t& size) {
   if (n <= pathOffset + 4 || n > data.size()) return false;
   size = size_t(n);
   return file.read(data.data(), size) == int(size) && !file.hasError() && file.close() &&
-         !memcmp(data.data(), "URP1", 4) &&
+         (!memcmp(data.data(), "URP1", 4) || !memcmp(data.data(), "URP2", 4) || !memcmp(data.data(), "UCR1", 4)) &&
          get(data.data() + size - 4, 4) == esp_rom_crc32_le(0, data.data(), size - 4);
 }
 
@@ -70,11 +73,13 @@ bool createMarker(const char* path) {
   return file && file.sync() && file.close() && Storage.observedSdmmcHealthy();
 }
 
-bool seal(const std::string& dest, const FileId& old, const FileId& next, uint32_t crc) {
+bool seal(const std::string& dest, const FileId* old, const FileId& next, uint32_t crc) {
   Record data{}, check{};
-  memcpy(data.data(), "URP1", 4);
-  put(data.data() + 4, old.bytes, 8);
-  put(data.data() + 12, old.cluster, 4);
+  memcpy(data.data(), old ? "URP2" : "UCR1", 4);
+  if (old) {
+    put(data.data() + 4, old->bytes, 8);
+    put(data.data() + 12, old->cluster, 4);
+  }
   put(data.data() + 16, next.bytes, 8);
   put(data.data() + 24, next.cluster, 4);
   put(data.data() + 28, crc, 4);
@@ -122,6 +127,13 @@ bool verifyCrc(const char* path, uint64_t bytes, uint32_t expected) {
   return crc == expected && !file.hasError() && file.close() && Storage.observedSdmmcHealthy();
 }
 
+bool finishNew(const std::string& dest) {
+  constexpr std::string_view fonts = SdCardFontRegistry::FONTS_DIR_VISIBLE;
+  if (dest.size() > fonts.size() && dest[fonts.size()] == '/' && !strncasecmp(dest.c_str(), fonts.data(), fonts.size()))
+    sdFontSystem.markRegistryDirty();
+  return Storage.remove(intent);
+}
+
 bool recoverLocked(void*) {
   const auto marker = Storage.lookupPath(intent), backup = Storage.lookupPath(previous);
   const auto retirement = Storage.lookupPath(retiring);
@@ -135,14 +147,36 @@ bool recoverLocked(void*) {
   size_t size = 0;
   if (!readRecord(draft, data, size)) return false;
   const std::string dest(reinterpret_cast<const char*>(data.data() + pathOffset), size - pathOffset - 4);
-  if (!validPath(dest) || protectedpaths::isSensitivePath(dest.c_str(), protectedpaths::PathAccess::Write))
+  const bool creating = !memcmp(data.data(), "UCR1", 4);
+  if (creating ? !publicUploadPath(dest)
+               : (!validPath(dest) || protectedpaths::isSensitivePath(dest.c_str(), protectedpaths::PathAccess::Write)))
     return false;
   const FileId old{get(data.data() + 4, 8), uint32_t(get(data.data() + 12, 4))};
   const FileId next{get(data.data() + 16, 8), uint32_t(get(data.data() + 24, 4))};
-  const auto current = Storage.lookupPath(dest.c_str()), staged = Storage.lookupPath(stage);
+  const char* recordedStage = !memcmp(data.data(), "URP1", 4) ? protectedpaths::LEGACY_USB_UPLOAD_STAGE : stage;
+  const auto current = Storage.lookupPath(dest.c_str()), staged = Storage.lookupPath(recordedStage);
   if (current == Presence::Failed || staged == Presence::Failed || (old.cluster && old.cluster == next.cluster))
     return false;
-  if (staged == Presence::Present && !matches(stage, next)) return false;
+  if (staged == Presence::Present && !matches(recordedStage, next)) return false;
+
+  if (creating) {
+    if (backup != Presence::Missing || retirement != Presence::Missing || old != FileId{} || next.bytes > UINT32_MAX)
+      return false;
+    const auto slash = dest.rfind('/');
+    auto parent = dest.substr(0, slash);
+    if (slash && (!resolveStoredPathSpelling(parent, true) || dest.compare(0, slash, parent) != 0)) return false;
+    const auto crc = uint32_t(get(data.data() + 28, 4));
+    // Publication dirtied the library before sealing the intent. Reapply it only after resolving the names.
+    if (staged == Presence::Present) {
+      // Two directory entries may name the same FAT chain after a power cut. Keep both until explicitly repaired.
+      if (current != Presence::Missing || !verifyCrc(recordedStage, next.bytes, crc) ||
+          !Storage.rename(recordedStage, dest.c_str()))
+        return false;
+    }
+    return Storage.lookupPath(recordedStage) == Presence::Missing && matches(dest.c_str(), next) &&
+           verifyCrc(dest.c_str(), next.bytes, crc) &&
+           (!library::isLibraryBookFile(dest) || library::markLibraryIndexDirty()) && finishNew(dest);
+  }
 
   if (backup == Presence::Present) {
     // SdFat can free the allocation before it removes the name. Never retry that free after a reset.
@@ -188,13 +222,25 @@ bool resolveExisting(std::string& path, FileId& id) {
 
 bool recover() { return Storage.withStorageLock(recoverLocked, nullptr); }
 
+bool publishNew(const std::string& path, uint32_t bytes, uint32_t crc, bool& ownsStage) {
+  FileId next;
+  if (!publicUploadPath(path) || Storage.lookupPath(path.c_str()) != Presence::Missing || !identify(stage, next) ||
+      next.bytes != bytes || !recoverLocked(nullptr))
+    return false;
+  if (library::isLibraryBookFile(path) && !library::markLibraryIndexDirty()) return false;
+  ownsStage = false;
+  if (!seal(path, nullptr, next, crc) || !Storage.rename(stage, path.c_str())) return false;
+  return Storage.lookupPath(stage) == Presence::Missing && matches(path.c_str(), next) &&
+         Storage.observedSdmmcHealthy() && finishNew(path);
+}
+
 bool install(const std::string& path, const FileId& old, uint32_t bytes, uint32_t crc, bool& ownsStage) {
   FileId next;
   if (!matches(path.c_str(), old) || !identify(stage, next) || next.bytes != bytes ||
       (old.cluster && old.cluster == next.cluster) || !recoverLocked(nullptr) || !clearUploadedBookCache(path))
     return false;
   ownsStage = false;
-  if (!seal(path, old, next, crc)) return false;
+  if (!seal(path, &old, next, crc)) return false;
   if (!Storage.rename(path.c_str(), previous) || !Storage.rename(stage, path.c_str())) {
     recoverLocked(nullptr);
     return false;

@@ -1,10 +1,8 @@
 #include "UsbSerialBrowser.h"
 
 #include <Arduino.h>
-#include <CheckedStoragePath.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
-#include <HiddenItems.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <SerialLogGate.h>
@@ -20,6 +18,7 @@
 #include "CrossPointSettings.h"
 #include "ProtectedPaths.h"
 #include "UsbSerialCommands.h"
+#include "UsbSerialPath.h"
 #include "UsbSerialUpload.h"
 #include "network/sync/PathDirectoryScan.h"
 #include "util/BookMoveObserved.h"
@@ -51,13 +50,6 @@ bool writeLine(std::string_view line) {
     delay(1);
   }
   return false;
-}
-
-bool visible(std::string_view name, bool showHidden) {
-  if (!checkedStorageComponentUnits(name) || (!showHidden && name.front() == '.')) return false;
-  for (const auto* hidden : FsHelpers::HIDDEN_ITEMS)
-    if (name.size() == strlen(hidden) && !strncasecmp(name.data(), hidden, name.size())) return false;
-  return true;
 }
 
 std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths::PathAccess access,
@@ -346,7 +338,7 @@ Event dispatch(Command command, bool home, bool reader) {
       return Event::Activity;
     }
     case Command::Write: {
-      auto path = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Write);
+      auto path = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Write, true);
       const char* error = "ERR:not_on_home\n";
       if (home && path.empty()) error = "ERR:protected_path\n";
       if (home && !path.empty()) {

@@ -16,8 +16,8 @@ TEST(ProtectedPaths, CredentialStoresAreSensitive) {
 
 TEST(ProtectedPaths, UsbPublicationFilesArePrivate) {
   for (const auto access : {PathAccess::Read, PathAccess::Write, PathAccess::Remove}) {
-    for (const auto path : {"/.crosspoint/usb-upload.tmp", "/.crosspoint/USBRPL.ACT", "/.crosspoint/usbrpl.jrn",
-                            "/.crosspoint/USBRPL.DEL", "/.crosspoint/usbrpl.old"}) {
+    for (const auto path : {"/.crosspoint/usb-upload.tmp", "/.crosspoint/usb-upload-v2.tmp", "/.crosspoint/USBRPL.ACT",
+                            "/.crosspoint/usbrpl.jrn", "/.crosspoint/USBRPL.DEL", "/.crosspoint/usbrpl.old"}) {
       EXPECT_TRUE(isSensitivePath(path, access)) << path;
     }
   }
