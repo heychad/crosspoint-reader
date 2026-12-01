@@ -83,6 +83,7 @@ class KOReaderSyncActivity final : public Activity, private UiAppHost {
   void onWifiSelectionComplete(bool success);
   void performSync();
   void performUpload();
+  void failPositionMapping();
   bool smartSyncEnabled() const;
   void markAutoReturn();
   void completeAlreadySynced();

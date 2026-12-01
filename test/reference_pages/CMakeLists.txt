@@ -18,5 +18,5 @@ find_program(OPTIMIZER_TEST_BROWSER NAMES chromium chromium-browser google-chrom
 if(OPTIMIZER_TEST_BROWSER)
   add_test(NAME EpubOptimizerReferencePages
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_optimizer_browser.py "${OPTIMIZER_TEST_BROWSER}"
-            --reader $<TARGET_FILE:OptimizerImageTest>)
+            --reader $<TARGET_FILE:OptimizerImageTest> --positions $<TARGET_FILE:SplitChapterPositionsTest>)
 endif()

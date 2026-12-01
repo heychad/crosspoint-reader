@@ -90,5 +90,13 @@ async function checkChapterSplitting() {
   const colliding = await convert(book);
   require((await content(colliding,parts[1])).includes('Reserved path') &&
     !JSON.parse(await content(colliding, X_LOCATION_MANIFEST_PATH)).sourceSpineMap, 'Overwrote a colliding chapter');
-  return map;
+  const originalParagraphs = [...parse(long).querySelectorAll('section > p')];
+  const paths = documents.flatMap((doc, i) => [...doc.querySelectorAll('section > p')].map((p, j) => {
+    const originalIndex = originalParagraphs.findIndex(node => node.id === p.id);
+    require(originalIndex >= 0, 'Paragraph missing from original XML');
+    const suffix = p.id === 'call' ? 'a[1]/text()[1].1' : 'text()[1].73';
+    const xpath = (fragment, sibling) => `/body/DocFragment[${fragment}]/body/section[1]/p[${sibling}]/${suffix}`;
+    return [xpath(i+1,j+1), xpath(1,originalIndex+1)];
+  }));
+  return {map, paths};
 }

@@ -19,6 +19,7 @@
 #include "ProgressComparison.h"
 #include "ReaderUtils.h"
 #include "SilentRestart.h"
+#include "SplitChapterPositions.h"
 #include "activities/ActivityManager.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "clippings/ClippingSync.h"
@@ -231,7 +232,9 @@ void KOReaderSyncActivity::performSync() {
     }
   }
 
+  auto remoteMethod = primaryMethod;
   if (result == KOReaderSyncClient::NOT_FOUND && hasAlternateProgress) {
+    remoteMethod = alternateMatchMethod(primaryMethod);
     remoteProgress = std::move(alternateProgress);
     hasAlternateProgress = false;
     result = KOReaderSyncClient::OK;
@@ -282,15 +285,23 @@ void KOReaderSyncActivity::performSync() {
     RenderLock lock;
     GfxRenderer::FrameBufferLoan loan(renderer);
 
-    const auto mapRemoteProgress = [&](const KOReaderProgress& progress) {
-      // The standard KOReader progress XPath is the authoritative content anchor.
-      // The CrossPoint server's existing rich page hints remain a legacy fallback.
-      const SavedProgressPosition koPos = {progress.progress, progress.percentage};
+    SplitChapterPositions source;
+    using MapState = SplitChapterPositions::State;
+    const auto mapState = (remoteMethod == DocumentMatchMethod::FILENAME || hasAlternateProgress) ? source.load(*epub)
+                                                                                                  : MapState::Original;
+    const auto mapRemoteProgress = [&](const KOReaderProgress& progress,
+                                       DocumentMatchMethod method) -> std::optional<CrossPointPosition> {
+      SavedProgressPosition koPos = {progress.progress, progress.percentage};
+      const bool filename = method == DocumentMatchMethod::FILENAME;
+      if (filename && mapState == MapState::Unavailable) return {};
+      const bool split = filename && mapState == MapState::Split;
+      if (split && koPos.xpath.empty() && progress.position) koPos.xpath = progress.position->xpath;
+      if (split && !koPos.xpath.empty() && !source.toSplit(koPos.xpath)) return {};
       CrossPointPosition mapped =
           ProgressMapper::toCrossPoint(epub, koPos, renderer, localPosition.spineIndex, localPosition.totalPages);
-      if (!mapped.hasVisibleTextOffset && progress.position.has_value()) {
-        // toCrossPoint above already tried koPos.xpath; if the rich position carries the same XPath,
-        // tell fromRichPosition to skip re-resolving it and use its page hints directly.
+      if (split && !koPos.xpath.empty() && !mapped.hasVisibleTextOffset) return {};
+      // Original-edition page and paragraph hints cannot locate text in a split section.
+      if (!split && !mapped.hasVisibleTextOffset && progress.position.has_value()) {
         const bool sameXPath = progress.position->xpath == progress.progress;
         if (const auto richMapped = ProgressMapper::fromRichPosition(epub, *progress.position, renderer, sameXPath)) {
           mapped = *richMapped;
@@ -299,18 +310,22 @@ void KOReaderSyncActivity::performSync() {
       return mapped;
     };
 
-    remotePosition = mapRemoteProgress(remoteProgress);
+    auto selected = mapRemoteProgress(remoteProgress, remoteMethod);
     if (hasAlternateProgress) {
-      const CrossPointPosition alternatePosition = mapRemoteProgress(alternateProgress);
-      if (selectRemoteRecord(remotePosition, remoteProgress.percentage, alternatePosition,
-                             alternateProgress.percentage) == RemoteRecordChoice::Alternate) {
+      const auto alternative = mapRemoteProgress(alternateProgress, alternateMatchMethod(primaryMethod));
+      if (alternative &&
+          (!selected || selectRemoteRecord(*selected, remoteProgress.percentage, *alternative,
+                                           alternateProgress.percentage) == RemoteRecordChoice::Alternate)) {
         remoteProgress = std::move(alternateProgress);
-        remotePosition = alternatePosition;
-        LOG_DBG("KOSync", "Selected alternate remote record after mapped-position comparison");
-      } else {
-        LOG_DBG("KOSync", "Kept primary remote record after mapped-position comparison");
+        selected = alternative;
       }
     }
+    hasRemoteProgress = selected.has_value();
+    if (selected) remotePosition = *selected;
+  }
+  if (!hasRemoteProgress) {
+    failPositionMapping();
+    return;
   }
 
   const ProgressComparison comparison =
@@ -345,6 +360,15 @@ void KOReaderSyncActivity::performSync() {
   requestUpdate(true);
 }
 
+void KOReaderSyncActivity::failPositionMapping() {
+  {
+    RenderLock lock(*this);
+    state = SYNC_FAILED;
+    statusMessage = tr(STR_ORIGINAL_PASSAGE_FAILED);
+  }
+  requestUpdate(true);
+}
+
 void KOReaderSyncActivity::performUpload() {
   {
     RenderLock lock(*this);
@@ -359,9 +383,20 @@ void KOReaderSyncActivity::performUpload() {
   progress.progress = localProgress.xpath;
   progress.percentage = localProgress.percentage;
 
-  // Rich position for server profiles that explicitly support the CrossPoint extension.
-  // The HTTP client enforces the same boundary before serializing the extension.
-  if (KOREADER_STORE.supportsRichProgress()) {
+  bool split = false;
+  if (KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME) {
+    ensureEpubLoaded();
+    SplitChapterPositions source;
+    const auto mapState = epub ? source.load(*epub) : SplitChapterPositions::State::Unavailable;
+    split = mapState == SplitChapterPositions::State::Split;
+    if (mapState == SplitChapterPositions::State::Unavailable ||
+        (split && (!localProgress.structuralXPath || !source.toOriginal(progress.progress)))) {
+      failPositionMapping();
+      return;
+    }
+  }
+  // Rich page hints describe this edition. Only send them alongside native coordinates.
+  if (!split && KOREADER_STORE.supportsRichProgress()) {
     KOReaderRichPosition pos;
     const float pct = localProgress.percentage < 0.0f   ? 0.0f
                       : localProgress.percentage > 1.0f ? 1.0f
@@ -379,10 +414,7 @@ void KOReaderSyncActivity::performUpload() {
 
   // Optionally include document metadata (KOReader PR #15306)
   if (KOREADER_STORE.getSendMetadata()) {
-    // The Epub is released before the sync network calls and is only reloaded on the
-    // remote-progress path (performSync). When uploading from NO_REMOTE_PROGRESS the
-    // Epub is still null, so reload it here and guard the title/author reads to avoid
-    // dereferencing a null Epub. Filename is derived from the path and is always safe.
+    // A binary upload with no remote progress may still need to reload the book.
     ensureEpubLoaded();
     KOReaderMetadata meta;
     const auto lastSlash = epubPath.rfind('/');

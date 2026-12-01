@@ -4,6 +4,7 @@
 #include <Logging.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 
@@ -14,6 +15,14 @@
 #include "Utf8.h"
 
 namespace {
+int parseDecimal(const std::string& xpath, size_t start, size_t end, int fallback) {
+  if (start >= end || xpath[start] < '0' || xpath[start] > '9') return fallback;
+  int number = 0;
+  const char* last = xpath.data() + end;
+  const auto result = std::from_chars(xpath.data() + start, last, number);
+  return result.ec == std::errc{} && result.ptr == last ? number : fallback;
+}
+
 int parseIndex(const std::string& xpath, const char* prefix, bool last = false) {
   const size_t prefixLen = strlen(prefix);
   const size_t pos = last ? xpath.rfind(prefix) : xpath.find(prefix);
@@ -21,24 +30,14 @@ int parseIndex(const std::string& xpath, const char* prefix, bool last = false) 
   const size_t numStart = pos + prefixLen;
   const size_t numEnd = xpath.find(']', numStart);
   if (numEnd == std::string::npos || numEnd == numStart) return -1;
-  int val = 0;
-  for (size_t i = numStart; i < numEnd; i++) {
-    if (xpath[i] < '0' || xpath[i] > '9') return -1;
-    val = val * 10 + (xpath[i] - '0');
-  }
-  return val;
+  return parseDecimal(xpath, numStart, numEnd, -1);
 }
 
 int parseCharOffset(const std::string& xpath) {
   const size_t textPos = xpath.rfind("text()");
   const size_t dotPos = (textPos != std::string::npos) ? xpath.find('.', textPos) : xpath.rfind('.');
   if (dotPos == std::string::npos || dotPos + 1 >= xpath.size()) return 0;
-  int val = 0;
-  for (size_t i = dotPos + 1; i < xpath.size(); i++) {
-    if (xpath[i] < '0' || xpath[i] > '9') return 0;
-    val = val * 10 + (xpath[i] - '0');
-  }
-  return val;
+  return parseDecimal(xpath, dotPos + 1, xpath.size(), 0);
 }
 
 // Parse the N from text()[N] in the XPath (1-based; defaults to 1 if absent or 1).
@@ -48,12 +47,7 @@ int parseTextNodeIndex(const std::string& xpath) {
   const size_t numStart = textPos + 7;  // strlen("text()[")
   const size_t numEnd = xpath.find(']', numStart);
   if (numEnd == std::string::npos || numEnd == numStart) return 1;
-  int val = 0;
-  for (size_t i = numStart; i < numEnd; i++) {
-    if (xpath[i] < '0' || xpath[i] > '9') return 1;
-    val = val * 10 + (xpath[i] - '0');
-  }
-  return val > 0 ? val : 1;
+  return std::max(1, parseDecimal(xpath, numStart, numEnd, 1));
 }
 
 bool isChapterStartXPath(const std::string& xpath) {
@@ -180,12 +174,8 @@ int parseXPathSteps(const std::string& xpath, XPathStep steps[MAX_XPATH_DEPTH]) 
     if (bracket != std::string::npos && bracket < segEnd) {
       const size_t closeBracket = xpath.find(']', bracket + 1);
       if (closeBracket == std::string::npos || closeBracket > segEnd) return 0;
-      int idx = 0;
-      for (size_t i = bracket + 1; i < closeBracket; i++) {
-        if (xpath[i] < '0' || xpath[i] > '9') return 0;
-        idx = idx * 10 + (xpath[i] - '0');
-      }
-      step.siblingIndex = idx;
+      step.siblingIndex = parseDecimal(xpath, bracket + 1, closeBracket, -1);
+      if (step.siblingIndex < 0) return 0;
     } else {
       step.siblingIndex = 0;
     }
@@ -785,6 +775,7 @@ SavedProgressPosition ProgressMapper::toSavedProgress(const std::shared_ptr<Epub
   if (result.xpath.empty()) {
     result.xpath = ChapterXPathResolver::findXPathForProgress(epub, pos.spineIndex, intra);
   }
+  result.structuralXPath = !result.xpath.empty();
   if (result.xpath.empty()) {
     result.xpath = generateXPath(epub, pos.spineIndex, intra);
   }

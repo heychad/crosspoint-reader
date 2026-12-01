@@ -1,20 +1,15 @@
 #pragma once
 
 #include <BoundedJsonAllocator.h>
-#include <HalMemory.h>
+#include <PsramJsonHeap.h>
 
 #include "OptimizerFormat.h"
 
 namespace OptimizerFormat {
-struct JsonPsram {
-  static void* allocate(size_t size) { return HalMemory::allocatePsram(size).release(); }
-  static void release(void* ptr) { HalMemory::PsramDeleter{}(static_cast<uint8_t*>(ptr)); }
-};
-
 // Convert a JSON-only package once per book. The binary index is released
 // when the book closes. Its bounded size fits the X4 Pro's external RAM.
 inline HalMemory::PsramBuffer indexFromManifest(const uint8_t* json, size_t length, uint32_t manifestCrc) {
-  serialization::BoundedJsonAllocator<128 * 1024, JsonPsram> allocator;
+  serialization::BoundedJsonAllocator<128 * 1024, serialization::PsramJsonHeap> allocator;
   JsonDocument filter(&allocator);
   filter["format"] = true;
   filter["version"] = true;

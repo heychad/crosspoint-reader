@@ -21,6 +21,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("browser")
 parser.add_argument("--embedded", action="store_true")
 parser.add_argument("--reader", type=Path)
+parser.add_argument("--positions", type=Path)
 args = parser.parse_args()
 
 fixture = r'''
@@ -46,7 +47,7 @@ async function readConvertedMap() {
   return converted.file(path)?.async('string');
 }
 async function run() {
-  const splitLocations=await checkChapterSplitting();
+  const {map:splitLocations, paths:splitPaths}=await checkChapterSplitting();
   if(referencePageCharacters('')!==1500 || referencePageCharacters(-3)!==1 || referencePageCharacters(10001)!==10000)
     throw Error('Page size bounds');
   const groupedOPF=opf.replace('b/Ch%201.xhtml','a/Ch%201__ci_section_002.xhtml');
@@ -77,7 +78,7 @@ async function run() {
   const input=new File([await zip.generateAsync({type:'uint8array'})],'Image.epub');
   const blob=await convertEpubFile(input);
   const encoded=btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
-  return JSON.stringify({locations:json, splitLocations, epub:encoded});
+  return JSON.stringify({locations:json, splitLocations, splitPaths, epub:encoded});
 }
 run().catch(e=>String(e.stack || e)).then(result=>fetch('/result',{method:'POST',body:result}));
 '''
@@ -217,5 +218,8 @@ with tempfile.TemporaryDirectory() as workspace:
     subprocess.run([str(work/'read'), str(work/'locations.json')], check=True)
     split = result['splitLocations']
     (work/'split.json').write_text(json.dumps(split))
+    if args.positions:
+        (work/'paths.tsv').write_text(''.join(f'{local}\t{original}\n' for local, original in result['splitPaths']))
+        subprocess.run([args.positions, work/'split.json', work/'paths.tsv'], check=True)
     subprocess.run([str(work/'read'), str(work/'split.json'), str(len(split['spine'])), str(split['totalReferencePages'])], check=True)
 print('EPUB chapter splitting, contents links, footnotes, stable-page jumps, and prepared illustrations passed.')
