@@ -397,3 +397,4 @@ add_test(NAME BookDeletionReceiptPaths COMMAND ${Python3_EXECUTABLE} ${CMAKE_CUR
 add_test(NAME DavCopyFaults COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_dav_copy_faults.py)
 
 add_test(NAME BookMoveRecoveryLifecycle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/book_move/test_recovery_lifecycle.py)
+add_subdirectory(usb_serial)

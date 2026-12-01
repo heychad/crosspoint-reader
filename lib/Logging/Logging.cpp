@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "SerialLogGate.h"
+
 #define MAX_ENTRY_LEN 256
 #define MAX_LOG_LINES 16
 
@@ -69,7 +71,10 @@ void logPrintf(const char* level, const char* origin, const char* format, ...) {
   // Write even when `logSerial` reports disconnected: after a brief SOF-watchdog flap
   // (common at the 10 MHz low-power clock) HWCDC keeps `connected` false until its next
   // TX interrupt. write() queues without blocking in that state and re-arms that interrupt.
-  logSerial.print(buf);
+  if (serialLogGate.beginLog()) {
+    logSerial.print(buf);
+    serialLogGate.endLog();
+  }
 #endif
   addToLogRingBuffer(buf);
 }

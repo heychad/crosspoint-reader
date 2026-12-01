@@ -44,6 +44,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/reader/StatsSaveNotice.h"
+#include "network/UsbSerialBrowser.h"
 #include "util/BookMove.h"
 #if defined(CROSSPOINT_EXPERIMENTAL_STATS_BACKUP)
 #include "activities/reader/DeviceStatsBackup.h"
@@ -946,6 +947,7 @@ void loop() {
   const bool remoteActed = bleturner::tick(scene);
 
   if (activityManager.requiresExclusiveStorageLoop()) {
+    usbserial::reset();
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
     // sleep, shortcuts, or normal navigation while its filesystem is detached.
     activityManager.loop();
@@ -990,27 +992,19 @@ void loop() {
     lastMemPrint = millis();
   }
 
-  // Handle incoming serial commands,
-  // nb: we use logSerial from logging to avoid deprecation warnings
-  if (logSerial.available() > 0) {
-    String line = logSerial.readStringUntil('\n');
-    if (line.startsWith("CMD:")) {
-      String cmd = line.substring(4);
-      cmd.trim();
-      if (cmd == "SCREENSHOT") {
-        const uint32_t bufferSize = display.getBufferSize();
-        logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
-        uint8_t* buf = display.getFrameBuffer();
-        logSerial.write(buf, bufferSize);
-        logSerial.printf("SCREENSHOT_END\n");
-      }
-    }
+  const auto serialEvent =
+      usbserial::poll(activityManager.isForegroundHomeShown(), activityManager.isForegroundReaderPage());
+  if (serialEvent == usbserial::Event::Screenshot) {
+    const uint32_t bufferSize = display.getBufferSize();
+    logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
+    logSerial.write(display.getFrameBuffer(), bufferSize);
+    logSerial.printf("SCREENSHOT_END\n");
   }
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
   const bool userActive = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
-                          halTiltSensor.hadActivity() || remoteActed;
+                          halTiltSensor.hadActivity() || remoteActed || serialEvent == usbserial::Event::Activity;
   if (userActive || activityManager.preventAutoSleep()) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
