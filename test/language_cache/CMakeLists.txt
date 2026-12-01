@@ -68,3 +68,4 @@ add_test(NAME AssetCatalogTransport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURREN
 
 add_test(NAME AssetPackStore COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/store_test.py
   ${REPO_ROOT} $<TARGET_FILE:AssetTransportCheck>)
+add_test(NAME MenuPackPublication COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/publish_test.py)
