@@ -82,6 +82,10 @@ class ReaderActivity : public Activity {
   void showNextReaderNotice(bool formatPopupDrawn);
   std::atomic<bool> pageRendered{false};
   bool bookRemembered = false;
+  // Render publishes the first readable frame. Only the main task queues plugin events.
+  std::atomic<bool> pluginPageSeen{false};
+  bool pluginOpenSent = false;
+  void emitReaderOpenIfReady();
   uint32_t renderedPageGeneration = 0;
   void markPageRendered() {
     ++renderedPageGeneration;

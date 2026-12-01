@@ -157,6 +157,7 @@ target_include_directories(ChapterTimeEstimateTest PRIVATE ${REPO_ROOT}/src/acti
 add_test(NAME ChapterTimeEstimate COMMAND ChapterTimeEstimateTest)
 add_test(NAME ReaderChapterTimeGeometry COMMAND ${CMAKE_COMMAND} -E env TEST_CHAPTER_TIME=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_readerbar_geometry.py)
 add_test(NAME ReaderChapterTimeBuildRefresh COMMAND ${CMAKE_COMMAND} -E env TEST_CHAPTER_TIME=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/section_time/test_build_refresh.py)
+add_test(NAME ReaderPluginEventLifecycle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_warning_render_gating.py)
 add_test(NAME EndMenuHomeGesture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_end_menu_home_gesture.py)
 add_test(NAME OrientedSideShortcuts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oriented_side_shortcuts.py)
 add_test(NAME StatsFrequencyRows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_stats_frequency_rows.py)

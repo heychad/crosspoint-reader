@@ -279,6 +279,7 @@ void ActivityManager::processPendingActivities() {
       } else if (pendingAction == PendingAction::Push) {
         if (auto* reader = currentActivity ? currentActivity->bookReader() : nullptr) {
           reader->readingStats.pause();
+          reader->readerSession.onPageUnavailable();
           reader->finishReaderGestures();
         }
         // Move current activity to stack

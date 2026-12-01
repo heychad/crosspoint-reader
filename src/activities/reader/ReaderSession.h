@@ -8,6 +8,11 @@ class ReaderSession {
  public:
   void noteTurn(bool forward, bool succeeded);
   void onRenderComplete(uint32_t monotonicMs, int64_t trustedEpoch, int progressBp);
+  // A menu or failed render ends the current dwell without discarding time already earned.
+  void onPageUnavailable() {
+    hasAnchor = false;
+    pendingForward = false;
+  }
   void reset();
 
   bool isEmitWorthy() const { return startEpoch > 0 && duration >= 10 && endTime() > startEpoch; }

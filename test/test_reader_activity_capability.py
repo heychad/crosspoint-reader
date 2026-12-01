@@ -53,6 +53,7 @@ class ReaderActivity: public Activity {
  public:
   int gestures=0,finishes=0,shortcuts=0;
   struct Stats {int pauses=0;void pause(){++pauses;}}readingStats;
+  struct {int pauses=0;void onPageUnavailable(){++pauses;}}readerSession;
   bool handleReaderGestureInput(){++gestures;return true;}
   void finishReaderGestures(){++finishes;}
   void handleReaderShortcut(readershortcuts::Action){++shortcuts;}
@@ -108,7 +109,7 @@ int main(){
  manager.mappedInput.action=HomeButtonAction::Ignore;assert(manager.route()&&r->gestures==1);
  manager.mappedInput.action=HomeButtonAction::QuickActions;assert(manager.route()&&r->finishes==1&&r->shortcuts==1);
  manager.mappedInput.action=HomeButtonAction::Home;assert(!manager.route()&&r->finishes==2);
- manager.pauseForPush();assert(r->readingStats.pauses==1&&manager.isForegroundReader());
+ manager.pauseForPush();assert(r->readingStats.pauses==1&&r->readerSession.pauses==1&&manager.isForegroundReader());
  manager.pendingAction=ActivityManager::PendingAction::Push;assert(!manager.isForegroundReader());
 }
 '''

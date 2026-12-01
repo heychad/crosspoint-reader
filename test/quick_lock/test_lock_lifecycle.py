@@ -52,7 +52,7 @@ enum class ReadingStatsFrame{Page,EndOfBook};
 struct Stats{int stops=0,starts=0;void pause(){assert(locks);++stops;}void onRender(ReadingStatsFrame){assert(locks);++starts;}};
 struct Session{int starts=0;void onRenderComplete(unsigned,long,int){assert(locks);++starts;}};
 unsigned millis(){return 100;}namespace trustedtime{long trustedNow(){return 200;}}
-struct ReaderActivity:Activity{Stats readingStats;Session readerSession;std::atomic<bool>pageRendered{true};bool overlay=false;int cancelled=0,stopped=0,flushed=0;
+struct ReaderActivity:Activity{Stats readingStats;Session readerSession;std::atomic<bool>pageRendered{true},pluginPageSeen{true},settingsNoticeRenderReady{true};bool overlay=false;int cancelled=0,stopped=0,flushed=0;
  void finishReaderGestures(){assert(locks);++cancelled;}void onReaderGestureStarted(){assert(locks);++stopped;}void flushReaderSession(){assert(locks);++flushed;}
  bool inputOverPage(){return overlay;}bool isAtEndOfBook(){return false;}int getProgressBasisPoints(){return 2500;}
  void onInputLockChanged(bool)override;};
@@ -85,7 +85,10 @@ int main(){
   r->busy=true;assert(!m.canApplyInputLock());r->busy=false;r->exclusive=true;assert(!m.canApplyInputLock());
   r->exclusive=false;m.pendingAction=ActivityManager::PendingAction::Push;assert(!m.canApplyInputLock());
  }
- ReaderActivity r;{RenderLock lock;r.overlay=true;r.onInputLockChanged(false);assert(r.readingStats.starts==0);r.overlay=false;r.pageRendered=false;r.onInputLockChanged(false);assert(r.readingStats.starts==0);}
+ ReaderActivity r;{RenderLock lock;r.overlay=true;r.onInputLockChanged(false);assert(r.readingStats.starts==0);r.overlay=false;r.pageRendered=false;r.onInputLockChanged(false);assert(r.readingStats.starts==0);
+  r.pageRendered=true;r.settingsNoticeRenderReady=false;r.onInputLockChanged(false);assert(r.readerSession.starts==0);
+  r.settingsNoticeRenderReady=true;r.pluginPageSeen=false;r.onInputLockChanged(false);assert(r.readerSession.starts==0);
+ }
 }
 '''
 with tempfile.TemporaryDirectory() as directory:

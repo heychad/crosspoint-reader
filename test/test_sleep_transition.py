@@ -98,6 +98,7 @@ struct Activity {
 struct ReaderActivity:Activity {
   ReaderActivity(){name="Reader";}
   struct{int pauses=0;void pause(){++pauses;}}readingStats;
+  struct {int pauses=0;void onPageUnavailable(){++pauses;}}readerSession;
   ReaderActivity*bookReader()override{return this;}
   bool isReaderActivity()const override{return true;}
   void finishReaderGestures(){}

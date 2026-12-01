@@ -110,6 +110,7 @@ void ReaderActivity::onEnter() {
 
 void ReaderActivity::rememberBookOnceRendered() {
   if (!bookRemembered && pageRendered.load(std::memory_order_acquire)) rememberBook();
+  emitReaderOpenIfReady();
 }
 
 void ReaderActivity::rememberBook() {
@@ -118,6 +119,11 @@ void ReaderActivity::rememberBook() {
   APP_STATE.openEpubPath = bookPath;
   APP_STATE.saveToFile();
   RECENT_BOOKS.addBook(bookPath, getBookTitle(), getBookAuthor(), getBookThumbBmpPath());
+}
+
+void ReaderActivity::emitReaderOpenIfReady() {
+  if (pluginOpenSent || !pluginPageSeen.load(std::memory_order_acquire) || bookPath.empty()) return;
+  pluginOpenSent = true;
   const pluginevents::Var openVars[] = {{"book", bookPath.c_str()}};
   pluginevents::emit(pluginevents::Event::ReaderOpen, openVars, 1);
 }
@@ -138,7 +144,7 @@ void ReaderActivity::onExit() {
   flushReaderSession();
   if (!readingStats.finish()) statsSaveNotice().recordFailure();
 
-  if (pluginevents::anySubscriber(pluginevents::Event::ReaderExit)) {
+  if (pluginOpenSent && pluginevents::anySubscriber(pluginevents::Event::ReaderExit)) {
     const ScreenshotInfo info = getScreenshotInfo();
     char percent[8];
     char endPercent[8];
@@ -163,7 +169,9 @@ void ReaderActivity::prepareForSleep() {
 }
 
 void ReaderActivity::flushReaderSession() {
-  if (!readerSession.isEmitWorthy() || !pluginevents::anySubscriber(pluginevents::Event::ReaderSession)) {
+  emitReaderOpenIfReady();
+  if (!pluginOpenSent || !readerSession.isEmitWorthy() ||
+      !pluginevents::anySubscriber(pluginevents::Event::ReaderSession)) {
     readerSession.reset();
     return;
   }
@@ -385,7 +393,10 @@ void ReaderActivity::render(RenderLock&&) {
     onEndOfBookRendered();
     markPageRendered();
     settingsNoticeRenderReady.store(true, std::memory_order_release);
-    readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+    if (pluginPageSeen.load(std::memory_order_relaxed)) {
+      readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+      readerSession.onPageUnavailable();
+    }
     readingStats.onRender(ReadingStatsFrame::EndOfBook);
     showNextReaderNotice(false);
     return;
@@ -394,9 +405,15 @@ void ReaderActivity::render(RenderLock&&) {
   const uint32_t previousGeneration = renderedPageGeneration;
   const bool formatPopupDrawn = formatPopupVisible();
   renderBook();
-  readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
   const bool pageDrawn = previousGeneration != renderedPageGeneration;
-  readingStats.onRender(pageDrawn && !inputOverPage() ? ReadingStatsFrame::Page : ReadingStatsFrame::Unavailable);
+  const bool readable = pageDrawn && !inputOverPage();
+  if (readable) {
+    readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+    pluginPageSeen.store(true, std::memory_order_release);
+  } else {
+    readerSession.onPageUnavailable();
+  }
+  readingStats.onRender(readable ? ReadingStatsFrame::Page : ReadingStatsFrame::Unavailable);
   settingsNoticeRenderReady.store(pageDrawn, std::memory_order_release);
   if (pageDrawn) {
     showNextReaderNotice(formatPopupDrawn || formatPopupVisible());
@@ -420,7 +437,10 @@ void ReaderActivity::onInputLockChanged(bool locked) {
     readingStats.pause();
     flushReaderSession();
   } else if (pageRendered.load(std::memory_order_acquire) && !inputOverPage()) {
-    readingStats.onRender(isAtEndOfBook() ? ReadingStatsFrame::EndOfBook : ReadingStatsFrame::Page);
-    readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+    const bool end = isAtEndOfBook();
+    readingStats.onRender(end ? ReadingStatsFrame::EndOfBook : ReadingStatsFrame::Page);
+    if (!end && pluginPageSeen.load(std::memory_order_acquire) &&
+        settingsNoticeRenderReady.load(std::memory_order_acquire))
+      readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
   }
 }
