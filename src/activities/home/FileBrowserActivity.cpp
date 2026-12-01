@@ -123,9 +123,8 @@ void FileBrowserActivity::loadFiles() {
       files.emplace_back(std::string(fileNameBuffer.get()) + "/");
     } else if (!isDirectory) {
       std::string_view filename{fileNameBuffer.get()};
-      if (mode == Mode::PickFirmware || mode == Mode::PickStatsBackup) {
-        // Firmware picker: only show .bin files.
-        if (FsHelpers::checkFileExtension(filename, ".bin")) {
+      if (mode != Mode::Books) {
+        if (FsHelpers::checkFileExtension(filename, mode == Mode::PickHyphenation ? ".cphyph" : ".bin")) {
           files.emplace_back(filename);
         }
       } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
@@ -654,8 +653,8 @@ bool FileBrowserActivity::handleButtons() {
         }
 
         requestUpdate();
-      } else if (mode == Mode::PickFirmware) {
-        // Firmware picker at root: cancel back to caller instead of going home.
+      } else if (mode != Mode::Books) {
+        // File picker at root: cancel back to caller instead of going home.
         ActivityResult res;
         res.isCancelled = true;
         setResult(std::move(res));
@@ -720,7 +719,9 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   }
 
   if (files.empty()) {
-    const char* message = mode == Mode::Books ? tr(STR_NO_FILES_FOUND) : tr(STR_NO_BIN_FILES);
+    const char* message = mode == Mode::Books             ? tr(STR_NO_FILES_FOUND)
+                          : mode == Mode::PickHyphenation ? tr(STR_HYPH_NO_PACKS)
+                                                          : tr(STR_NO_BIN_FILES);
     if (listingReadFailed) message = tr(STR_FILE_BROWSER_READ_FAILED);
     screen.centeredText(message, screen.theme().bodyText);
     return;
@@ -759,7 +760,8 @@ void FileBrowserActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
 
   std::string folderName =
-      (mode == Mode::PickStatsBackup) ? std::string(tr(STR_STATS_RESTORE_PICK))
+      (mode == Mode::PickHyphenation)   ? std::string(tr(STR_HYPH_PICK))
+      : (mode == Mode::PickStatsBackup) ? std::string(tr(STR_STATS_RESTORE_PICK))
       : (mode == Mode::PickFirmware)
           ? std::string(tr(STR_SELECT_FIRMWARE_FILE))
           : ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
@@ -772,9 +774,9 @@ void FileBrowserActivity::drawFooter() {
   const char* backLabel = (basepath == "/") ? (mode == Mode::PickFirmware ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
   // In PickFirmware mode, Confirm on a .bin returns the path to the caller (not "open"); show
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
-  const bool selectingFirmwareFile = mode != Mode::Books && !files.empty() && nav.selected >= 0 &&
-                                     nav.selected < listCount() && files[nav.selected].back() != '/';
-  const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
+  const bool selectingFile = mode != Mode::Books && !files.empty() && nav.selected >= 0 && nav.selected < listCount() &&
+                             files[nav.selected].back() != '/';
+  const char* confirmLabel = files.empty() ? "" : (selectingFile ? tr(STR_SELECT) : tr(STR_OPEN));
   const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),
                                             files.empty() ? "" : tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

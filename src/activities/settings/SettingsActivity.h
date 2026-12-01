@@ -34,6 +34,7 @@ enum class SettingAction {
   TextSettings,
   Plugins,
   KeyboardLayouts,
+  HyphenationPacks,
   HomeButton,
   About,
   DeviceDiagnostics,

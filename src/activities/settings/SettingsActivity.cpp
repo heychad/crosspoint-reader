@@ -23,6 +23,7 @@
 #include "EnumSelectionActivity.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
+#include "HyphenationPacksActivity.h"
 #include "KOReaderSettingsActivity.h"
 #include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
@@ -120,6 +121,9 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
   addAction(SettingsSection::Display, StrId::STR_HOME_MENU_BAR, SettingAction::HomeMenuBar);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
+#if FREEINK_DEVICE_X4PRO
+  addAction(SettingsSection::Reader, StrId::STR_HYPH_PACKS, SettingAction::HyphenationPacks);
+#endif
   addAction(SettingsSection::Reader, StrId::STR_IMPORT_CROSSINK_BARS, SettingAction::ImportCrossInkBars);
   addAction(SettingsSection::Reader, StrId::STR_IMPORT_CROSSINK_PREFERENCES, SettingAction::ImportCrossInkPreferences);
   addAction(SettingsSection::Library, StrId::STR_IMPORT_CROSSINK_LIBRARY, SettingAction::ImportCrossInkLibrary);
@@ -707,6 +711,13 @@ void SettingsActivity::toggleSelectedSetting() {
         requestUpdate();
         return;
       }
+      case SettingAction::HyphenationPacks:
+        if (auto activity = makeUniqueNoThrow<HyphenationPacksActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), nullptr);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: HyphenationPacksActivity");
+        }
+        break;
       case SettingAction::KeyboardLayouts:
         if (auto activity = makeUniqueNoThrow<KeyboardLayoutsActivity>(renderer, mappedInput)) {
           startActivityForResult(std::move(activity), nullptr);

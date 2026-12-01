@@ -438,7 +438,91 @@ void localDiscoveryStorageTests() {
   std::puts("SD-local extension rotation, rollback, validation and interrupted writes passed");
 }
 }  // namespace
+void checkFirstInstallRecovery() {
+  Device virgin;
+  auto first = boot(virgin);
+  assert(first.claimEmptyBank() == Result::Ok);
+  assert(first.claimEmptyBank() == Result::Unchanged);
+  assert(first.count() == 0 && !first.needsRestart());
+  // Interrupt the one-shot blank-bank header at the signature, generation,
+  // checksum, commit marker, or final byte and then power-cycle.
+  for (const size_t prefix : {1, 8, 12, 22, 26, 255}) {
+    Device torn;
+    std::copy_n(virgin.bytes.begin(), prefix, torn.bytes.begin());
+    auto recovered = boot(torn);
+    assert(recovered.claimEmptyBank() == Result::Ok && torn.bytes == virgin.bytes);
+  }
+  Device foreign;
+  foreign.bytes[30] = 0;
+  auto unowned = boot(foreign);
+  assert(unowned.claimEmptyBank() == Result::Unavailable && !foreign.mutations);
+  auto data = pack("de");
+  Entry inspected;
+  assert(inspect(input(data), supported, "de", inspected) == Result::Ok);
+  auto different = pack("fr");
+  const int beforeSwap = virgin.mutations;
+  assert(first.install(input(different), &inspected) == Result::Invalid);
+  auto replacement = pack("de", 2301, 0x41);
+  assert(first.install(input(replacement), &inspected) == Result::Invalid);
+  assert(virgin.mutations == beforeSwap);
+  Device working = virgin;
+  const int baseline = working.mutations;
+  assert(boot(working).install(input(data)) == Result::Ok);
+  Device lostReadback = virgin;
+  auto uncertain = boot(lostReadback);
+  lostReadback.failReadOffset = static_cast<int>(CAPACITY / 2 + 24);
+  assert(uncertain.install(input(data)) == Result::Io && uncertain.needsRestart());
+  assert(uncertain.remove("de") == Result::RestartRequired);
+  lostReadback.failReadOffset = -1;
+  assert(boot(lostReadback).count() == 1);
+  for (int fault = baseline; fault < working.mutations; ++fault) {
+    Device interrupted = virgin;
+    interrupted.failAt = fault;
+    assert(boot(interrupted).install(input(data)) != Result::Ok);
+    interrupted.failAt = -1;
+    auto retry = boot(interrupted);
+    assert(retry.count() == 0 && retry.claimEmptyBank() == Result::Unchanged);
+    assert(retry.install(input(data)) == Result::Ok);
+    assert(boot(interrupted).count() == 1);
+    interrupted.checkUi();
+  }
+}
+
 int main(int argc, char** argv) {
+  if (argc == 1) checkFirstInstallRecovery();
+  if (argc >= 5 && std::strcmp(argv[1], "--edit") == 0) {
+    assert(setenv("CROSSINK_LANGUAGE_FLASH", argv[2], 1) == 0);
+    hyphenationreader::begin();
+    const std::string action = argv[3];
+    const char* code = argv[4];
+    const uint32_t identityBefore = Hyphenator::patternIdentity(code);
+    if (action == "present" || action == "absent") {
+      assert(bool(identityBefore) == (action == "present"));
+      return 0;
+    }
+    assert(argc == 7);
+    Result outcome;
+    if (action == "remove") {
+      outcome = hyphenationreader::remove(code);
+    } else {
+      char parsed[3]{};
+      assert(!hyphenationreader::codeFromSourcePath("/hyph-en.cphyph", parsed));
+      assert(!hyphenationreader::codeFromSourcePath("/hyph-dan.cphyph", parsed));
+      assert(!hyphenationreader::codeFromSourcePath("/hyph-da.cphyph.bak", parsed));
+      assert(hyphenationreader::codeFromSourcePath(argv[5], parsed) && !std::strcmp(parsed, code));
+      std::ifstream file(argv[5], std::ios::binary);
+      assert(file);
+      std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(file), {});
+      outcome = hyphenationreader::install(input(bytes), parsed);
+    }
+    assert(std::string(resultName(outcome)) == argv[6]);
+    assert(Hyphenator::patternIdentity(code) == identityBefore);
+    if (outcome == Result::Ok) {
+      assert(hyphenationreader::restartRequired());
+      assert(hyphenationreader::remove(code) == Result::RestartRequired);
+    }
+    return 0;
+  }
   if (argc == 3 && std::strcmp(argv[1], "--fallback") == 0) {
     assert(setenv("CROSSINK_LANGUAGE_FLASH", argv[2], 1) == 0);
     hyphenationreader::begin();

@@ -73,7 +73,40 @@ with tempfile.TemporaryDirectory() as temp:
     assert foreign.read_bytes() == contents
     german = temp / "hyph-de.cphyph"
     german.write_bytes(expanded[".crossink/hyphenation/hyph-de.cphyph"])
-    subprocess.run([sys.argv[2], "--reader", temp / "flash.bin", german, temp / "hyph-da.cphyph"], check=True)
+    danish = temp / "hyph-da.cphyph"
+    subprocess.run([sys.argv[2], "--reader", temp / "flash.bin", german, danish], check=True)
+
+    # Every process starts cold, as the X4 Pro does when the user restarts.
+    image = temp / "settings-flash.bin"
+    ui_slots = b"U" * (2 * 65536)
+    erased = b"\xff" * (0x360000 - len(ui_slots)) + ui_slots
+    def edit(*args):
+        subprocess.run([sys.argv[2], "--edit", image, *args], check=True)
+    image.write_bytes(b"unknown filesystem" + erased[len(b"unknown filesystem"):])
+    foreign_bytes = image.read_bytes()
+    edit("install", "de", german, "hyphenation storage unavailable")
+    assert image.read_bytes() == foreign_bytes
+    image.write_bytes(erased)
+    edit("install", "de", german, "installed; restart required")
+    edit("present", "de")
+    original = image.read_bytes()
+    edit("install", "de", german, "unchanged")
+    broken = temp / "invalid"
+    broken.mkdir()
+    mismatched = broken / danish.name
+    mismatched.write_bytes(german.read_bytes())
+    edit("install", "da", mismatched, "invalid pack or checksum")
+    mismatched.write_bytes(danish.read_bytes()[:-1])
+    edit("install", "da", mismatched, "invalid pack or checksum")
+    assert image.read_bytes() == original
+    edit("present", "de")
+    edit("install", "da", danish, "installed; restart required")
+    edit("present", "da")
+    edit("present", "de")
+    edit("remove", "de", "-", "installed; restart required")
+    edit("absent", "de")
+    edit("present", "da")
+    assert image.read_bytes()[-len(ui_slots):] == ui_slots
 
 # These pinned official CrossPoint assets were also exercised in eInk-QEMU.
 for code, expected in {

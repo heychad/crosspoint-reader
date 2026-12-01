@@ -453,12 +453,50 @@ bool Store::find(const char* code, Entry& entry) const {
   }
   return false;
 }
-Result Store::install(Input input) {
+Result Store::claimEmptyBank() {
+  if (!ready_ || !flash_.write) return Result::Unavailable;
+  if (pending_) return Result::RestartRequired;
+  if (bank_ >= 0) return Result::Unchanged;
+
+  uint8_t empty[HEADER_SIZE]{};
+  std::memcpy(empty, "CIHP\1\0\0\0", 8);
+  put32(empty + 8, 1);
+  put32(empty + 16, SECTOR_SIZE);
+  put32(empty + 20, headerCrc(empty));
+  put32(empty + 24, COMMITTED);
+
+  // Only an erased region or the exact contiguous prefix of a previous
+  // interrupted claim is ours. Never erase or format an unknown filesystem.
+  uint8_t bytes[512];
+  bool erasedTail = false;
+  for (size_t offset = 0; offset < flash_.size; offset += sizeof(bytes)) {
+    if (!flash_.read(flash_.context, offset, bytes, sizeof(bytes))) return Result::Io;
+    for (size_t i = 0; i < sizeof(bytes); ++i) {
+      const size_t pos = offset + i;
+      if (!erasedTail && pos < sizeof(empty) && bytes[i] == empty[pos]) continue;
+      if (bytes[i] != 0xff) return Result::Unavailable;
+      erasedTail = true;
+    }
+    if (flash_.yield && offset % (64 * 1024) == 0) flash_.yield();
+  }
+  if (!flash_.write(flash_.context, 0, empty, sizeof(empty)) || !flash_.read(flash_.context, 0, bytes, sizeof(empty)) ||
+      std::memcmp(empty, bytes, sizeof(empty)))
+    return Result::Io;
+  std::memcpy(header_, empty, sizeof(empty));
+  bank_ = 0;
+  return Result::Ok;
+}
+
+Result Store::install(Input input, const Entry* validated) {
   if (!ready_ || !flash_.write) return Result::Unavailable;
   if (pending_) return Result::RestartRequired;
   Entry entry;
   const auto result = readSourceHeader(input, supported_, entry, localSupported_);
   if (result != Result::Ok) return result;
+  if (validated && (std::strcmp(entry.code, validated->code) || entry.minPrefix != validated->minPrefix ||
+                    entry.minSuffix != validated->minSuffix || entry.rootOffset != validated->rootOffset ||
+                    entry.size != validated->size || entry.checksum != validated->checksum))
+    return Result::Invalid;
   if (!supported_(entry.code, entry.minPrefix, entry.minSuffix)) {
     ValidationOptions options;
     options.maxPayloadSize = availablePayloadBytes(entry.code);
@@ -575,11 +613,13 @@ Result Store::rewrite(const char* code, const Input* input, const Entry* replace
     return Result::Io;
   uint8_t marker[4];
   put32(marker, COMMITTED);
+  // An I/O failure here can still leave a committed bank. Remount before
+  // accepting a second edit, even if the final readback cannot confirm it.
+  pending_ = true;
   if (!flash_.write(flash_.context, target + 24, marker, sizeof(marker)) ||
       !flash_.read(flash_.context, target + 24, work->buffer, sizeof(marker)) ||
       std::memcmp(marker, work->buffer, sizeof(marker)))
     return Result::Io;
-  pending_ = true;
   return Result::Ok;
 }
 }  // namespace hyphenation_pack

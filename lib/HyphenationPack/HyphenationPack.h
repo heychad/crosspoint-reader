@@ -61,7 +61,11 @@ class Store {
   // Omitting both write and erase mounts existing banks read-only.
   Result begin(Flash flash, Supported legacySupported, Supported localSupported = nullptr,
                size_t localReservedTailBytes = 0);
-  Result install(Input input);
+  // Adopt a blank region before the first write. The committed empty bank
+  // provides a rollback point if power fails during the first install.
+  Result claimEmptyBank();
+  // Bind a previously validated source to the same header before any erase.
+  Result install(Input input, const Entry* validated = nullptr);
   Result remove(const char* code);
   bool find(const char* code, Entry& entry) const;
   bool entryAt(size_t index, Entry& entry) const;

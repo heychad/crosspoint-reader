@@ -12,7 +12,7 @@ enum class BookDeleteIssue;
 class FileBrowserActivity final : public UiListActivity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
-  enum class Mode { Books, PickFirmware, PickStatsBackup };
+  enum class Mode { Books, PickFirmware, PickStatsBackup, PickHyphenation };
 
  private:
   // File actions
