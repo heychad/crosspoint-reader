@@ -10,6 +10,9 @@ class Job;
 // (EPUB, XTC, or TXT). Does nothing for other file types.
 void clearBookCache(const std::string& path);
 
+// Uploads retain EPUB reading state and discard only generated layout and images.
+bool clearUploadedBookCache(const std::string& path);
+
 // Returns true if the directory name matches a book cache entry.
 bool isBookCacheDirectoryName(const char* name);
 

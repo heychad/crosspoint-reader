@@ -7,6 +7,7 @@
 #include <Xtc.h>
 
 #include "ClippingStore.h"
+#include "EpubReplacementCache.h"
 #include "activities/reader/ReadingStatsStore.h"
 #include "network/ProtectedPaths.h"
 
@@ -33,6 +34,13 @@ bool isBookCacheDirectoryName(const char* name) {
   return strncmp(name, EPUB_PREFIX, std::size(EPUB_PREFIX) - 1) == 0 ||
          strncmp(name, TXT_PREFIX, std::size(TXT_PREFIX) - 1) == 0 ||
          strncmp(name, XTC_PREFIX, std::size(XTC_PREFIX) - 1) == 0;
+}
+
+bool clearUploadedBookCache(const std::string& path) {
+  if (FsHelpers::hasEpubExtension(path))
+    return epubcache::clearDerived(Epub::cachePathForFilePath(path, "/.crosspoint"));
+  clearBookCache(path);
+  return true;
 }
 
 void clearBookCache(const std::string& path) {

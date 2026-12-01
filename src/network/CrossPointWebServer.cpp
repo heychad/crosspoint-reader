@@ -1995,7 +1995,7 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
                                    : "Failed to replace the existing file";
           if (keepStaged) {
             // The original is gone: drop its cache and Library entry.
-            clearBookCache(dest.c_str());
+            if (!clearUploadedBookCache(dest.c_str())) LOG_ERR("WEB", "Could not refresh EPUB cache");
             if (library::isLibraryBookFile(dest.c_str())) library::markLibraryIndexDirty();
           }
         }
@@ -2016,7 +2016,10 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
         String filePath = state.path;
         if (!filePath.endsWith("/")) filePath += "/";
         filePath += state.fileName;
-        clearBookCache(filePath.c_str());
+        if (!clearUploadedBookCache(filePath.c_str())) {
+          state.success = false;
+          state.error = "File saved, but the EPUB cache could not be refreshed";
+        }
         if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
       }
     }
@@ -4118,12 +4121,17 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           if (wsUploadSize == 0) {
             // Explicit close() required: file-scope global persists beyond function scope
             wsUploadFile.close();
+
+            LOG_DBG("WS", "Zero-byte upload complete: %s", filePath.c_str());
+            const bool refreshed = clearUploadedBookCache(filePath.c_str());
+            if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
+            if (!refreshed) {
+              wsServer->sendTXT(num, "ERROR:File saved, but the EPUB cache could not be refreshed");
+              break;
+            }
             wsLastCompleteName = wsUploadFileName;
             wsLastCompleteSize = 0;
             wsLastCompleteAt = millis();
-            LOG_DBG("WS", "Zero-byte upload complete: %s", filePath.c_str());
-            clearBookCache(filePath.c_str());
-            if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
             wsServer->sendTXT(num, "DONE");
             wsLastProgressSent = 0;
             break;
@@ -4178,10 +4186,6 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
         wsUploadInProgress = false;
         wsUploadClientNum = 255;
 
-        wsLastCompleteName = wsUploadFileName;
-        wsLastCompleteSize = wsUploadSize;
-        wsLastCompleteAt = millis();
-
         unsigned long elapsed = millis() - wsUploadStartTime;
         float kbps = (elapsed > 0) ? (wsUploadSize / 1024.0) / (elapsed / 1000.0) : 0;
 
@@ -4192,8 +4196,15 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
         String filePath = wsUploadPath;
         if (!filePath.endsWith("/")) filePath += "/";
         filePath += wsUploadFileName;
-        clearBookCache(filePath.c_str());
+        const bool refreshed = clearUploadedBookCache(filePath.c_str());
         if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
+        if (!refreshed) {
+          wsServer->sendTXT(num, "ERROR:File saved, but the EPUB cache could not be refreshed");
+          break;
+        }
+        wsLastCompleteName = wsUploadFileName;
+        wsLastCompleteSize = wsUploadSize;
+        wsLastCompleteAt = millis();
 
         wsServer->sendTXT(num, "DONE");
         wsLastProgressSent = 0;

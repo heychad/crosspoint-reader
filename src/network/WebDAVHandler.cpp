@@ -411,7 +411,10 @@ void WebDAVHandler::handlePut(WebServer& s) {
     return;
   }
 
-  clearBookCache(path.c_str());
+  if (!clearUploadedBookCache(path.c_str())) {
+    s.send(500, "text/plain", "File saved, but the EPUB cache could not be refreshed");
+    return;
+  }
   s.send(_putExisted ? 204 : 201);
   LOG_DBG("DAV", "PUT complete: %s", path.c_str());
 }

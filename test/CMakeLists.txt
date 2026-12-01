@@ -398,3 +398,4 @@ add_test(NAME DavCopyFaults COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 
 add_test(NAME BookMoveRecoveryLifecycle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/book_move/test_recovery_lifecycle.py)
 add_subdirectory(usb_serial)
+add_test(NAME EpubReplacementCacheReal COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/epub_replacement/test_cache.py)
