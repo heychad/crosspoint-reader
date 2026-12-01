@@ -1,9 +1,9 @@
 #include "I18n.h"
 
+#include <I18nStrings.h>
+
 #include <cstddef>
 #include <cstring>
-
-#include "I18nStrings.h"
 
 using namespace i18n_strings;
 
@@ -16,6 +16,12 @@ const char* I18n::get(StrId id) const {
   const auto index = static_cast<size_t>(id);
   if (index >= static_cast<size_t>(StrId::_COUNT)) {
     return "???";
+  }
+
+  if (packStrings) {
+    const auto offset = packOffsets[index];
+    return offset == UINT16_MAX ? STRINGS_EN_DATA + OFFSETS_EN[index]
+                                : reinterpret_cast<const char*>(packStrings + offset);
   }
 
   // Use generated helper function - no hardcoded switch needed!
@@ -31,7 +37,15 @@ void I18n::setLanguage(Language lang) {
   if (lang >= Language::_COUNT) {
     return;
   }
+  packStrings = nullptr;
+  packOffsets = nullptr;
   _language = lang;
+}
+
+void I18n::setPack(Language keyboard, const uint8_t* strings, const uint16_t* offsets) {
+  setLanguage(keyboard);
+  packStrings = strings;
+  packOffsets = offsets;
 }
 
 const char* I18n::getLanguageName(Language lang) const {

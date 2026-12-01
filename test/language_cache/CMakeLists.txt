@@ -30,3 +30,16 @@ target_include_directories(LanguagePackCheck PRIVATE ${schema_dir})
 target_link_libraries(LanguagePackCheck PRIVATE LanguageCacheHost)
 add_test(NAME LanguagePackExport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pack_export_test.py
   ${REPO_ROOT} $<TARGET_FILE:LanguagePackCheck>)
+
+add_executable(UiLanguageRuntimeTest UiLanguageRuntimeTest.cpp ${schema_dir}/I18nStrings.cpp
+  ${REPO_ROOT}/src/UiLanguagePacks.cpp ${REPO_ROOT}/lib/I18n/I18n.cpp
+  ${REPO_ROOT}/lib/AssetCacheStorage/AssetCacheStorage.cpp ${REPO_ROOT}/lib/HalFlashPartition/HalFlashPartition.cpp)
+target_compile_definitions(UiLanguageRuntimeTest PRIVATE SIMULATOR)
+target_include_directories(UiLanguageRuntimeTest PRIVATE ${schema_dir} ${REPO_ROOT}/src ${REPO_ROOT}/lib/I18n
+  ${REPO_ROOT}/lib/AssetCacheStorage ${REPO_ROOT}/lib/HalFlashPartition
+  ${REPO_ROOT}/test/asset_cache_storage/stubs ${REPO_ROOT}/test/zip_file/stubs)
+target_link_libraries(UiLanguageRuntimeTest PRIVATE LanguageCacheHost)
+add_test(NAME UiLanguageRuntime COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/runtime_test.py
+  $<TARGET_FILE:UiLanguageRuntimeTest>)
+add_test(NAME UiLanguageChoice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_choice_test.py
+  ${REPO_ROOT} $<TARGET_FILE:LanguageCacheHost> ${CMAKE_CXX_COMPILER})

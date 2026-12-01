@@ -124,7 +124,11 @@ void FileBrowserActivity::loadFiles() {
     } else if (!isDirectory) {
       std::string_view filename{fileNameBuffer.get()};
       if (mode != Mode::Books) {
-        if (FsHelpers::checkFileExtension(filename, mode == Mode::PickHyphenation ? ".cphyph" : ".bin")) {
+        const char* extension = mode == Mode::PickHyphenation ? ".cphyph"
+                                : mode == Mode::PickLanguage  ? ".yaml"
+                                                              : ".bin";
+        if ((mode != Mode::PickLanguage || !filename.starts_with("._")) &&
+            FsHelpers::checkFileExtension(filename, extension)) {
           files.emplace_back(filename);
         }
       } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
@@ -719,9 +723,9 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   }
 
   if (files.empty()) {
-    const char* message = mode == Mode::Books             ? tr(STR_NO_FILES_FOUND)
-                          : mode == Mode::PickHyphenation ? tr(STR_HYPH_NO_PACKS)
-                                                          : tr(STR_NO_BIN_FILES);
+    const char* message = (mode == Mode::Books || mode == Mode::PickLanguage) ? tr(STR_NO_FILES_FOUND)
+                          : mode == Mode::PickHyphenation                     ? tr(STR_HYPH_NO_PACKS)
+                                                                              : tr(STR_NO_BIN_FILES);
     if (listingReadFailed) message = tr(STR_FILE_BROWSER_READ_FAILED);
     screen.centeredText(message, screen.theme().bodyText);
     return;
@@ -760,7 +764,8 @@ void FileBrowserActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
 
   std::string folderName =
-      (mode == Mode::PickHyphenation)   ? std::string(tr(STR_HYPH_PICK))
+      (mode == Mode::PickLanguage)      ? std::string(tr(STR_UI_PACK_FILE))
+      : (mode == Mode::PickHyphenation) ? std::string(tr(STR_HYPH_PICK))
       : (mode == Mode::PickStatsBackup) ? std::string(tr(STR_STATS_RESTORE_PICK))
       : (mode == Mode::PickFirmware)
           ? std::string(tr(STR_SELECT_FIRMWARE_FILE))

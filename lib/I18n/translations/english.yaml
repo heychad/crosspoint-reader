@@ -1136,3 +1136,7 @@ STR_HYPH_INVALID: "Choose a valid hyph-xx.cphyph file whose language matches its
 STR_HYPH_UNAVAILABLE: "Dictionary storage is unavailable or contains unrecognized data."
 STR_HYPH_NO_PACKS: "No .cphyph packs in this folder. Place packs in /.crossink/hyphenation."
 STR_HYPH_VERIFY_RESTART: "Could not verify the change. Restart and check the installed packs."
+
+STR_UI_PACK_FILE: "Select language pack"
+STR_UI_PACK_RESTART: "Restart the reader to use this language."
+STR_UI_PACK_SAVE_FAILED: "Could not save the language setting."

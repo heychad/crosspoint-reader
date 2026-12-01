@@ -131,7 +131,7 @@ bool hasImageExtension(std::string_view name) { return name.ends_with(".png"); }
 void sortFileList(std::vector<std::string>& files) { std::sort(files.begin(),files.end()); }
 }
 struct FileBrowserActivity {
-  enum class Mode { Books, PickFirmware, PickStatsBackup, PickHyphenation };
+  enum class Mode { Books, PickFirmware, PickStatsBackup, PickHyphenation, PickLanguage };
   Mode mode = Mode::Books;
   std::string basepath = "/folder";
   std::vector<std::string> files;

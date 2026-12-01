@@ -1,8 +1,8 @@
 #pragma once
 
-#include <cstdint>
+#include <I18nKeys.h>
 
-#include "I18nKeys.h"
+#include <cstdint>
 /**
  * Internationalization (i18n) system for CrossPoint Reader
  */
@@ -22,6 +22,8 @@ class I18n {
 
   Language getLanguage() const { return _language; }
   void setLanguage(Language lang);
+  void setPack(Language keyboard, const uint8_t* strings, const uint16_t* offsets);
+  bool usingPack() const { return packStrings != nullptr; }
   const char* getLanguageName(Language lang) const;
   static Language languageFromCode(const char* code);
 
@@ -33,6 +35,8 @@ class I18n {
   I18n() : _language(Language::EN) {}
 
   Language _language;
+  const uint8_t* packStrings = nullptr;
+  const uint16_t* packOffsets = nullptr;
 };
 
 // Convenience macros

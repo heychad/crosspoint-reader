@@ -50,6 +50,7 @@
 #include "activities/reader/ReadingStatsUtils.h"
 #endif
 #include "HyphenationPackReader.h"
+#include "UiLanguagePacks.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -705,6 +706,7 @@ void setup() {
   timezones::applyToClock();
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
+  uilanguagepacks::begin(SETTINGS.packLanguageCode, SETTINGS.languageCacheGeneration);
   KOREADER_STORE.loadFromFile();
   OPDS_STORE.loadFromFile();
   OPDS_TOKENS.loadFromFile();
