@@ -997,6 +997,7 @@ void loop() {
 
   const auto serialEvent =
       usbserial::poll(activityManager.isForegroundHomeShown(), activityManager.isForegroundReaderPage());
+  if (serialEvent == usbserial::Event::BookMoved) activityManager.goHome();
   if (serialEvent == usbserial::Event::Screenshot) {
     const uint32_t bufferSize = display.getBufferSize();
     logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
@@ -1007,7 +1008,8 @@ void loop() {
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
   const bool userActive = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
-                          halTiltSensor.hadActivity() || remoteActed || serialEvent == usbserial::Event::Activity;
+                          halTiltSensor.hadActivity() || remoteActed || serialEvent == usbserial::Event::Activity ||
+                          serialEvent == usbserial::Event::BookMoved;
   if (userActive || activityManager.preventAutoSleep()) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity

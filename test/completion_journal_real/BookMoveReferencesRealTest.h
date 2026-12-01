@@ -1,7 +1,10 @@
 #pragma once
 
+#include <StoredPathSpelling.h>
+
 #include "activities/reader/DeferredCompletionMove.h"
 #include "activities/reader/StatsAccessGate.h"
+#include "util/BookMoveObserved.h"
 
 int bookMoveReferenceTests() {
   using namespace bookmovetest;
@@ -31,7 +34,16 @@ int bookMoveReferenceTests() {
       assert(bm::move(from, to) == bm::Result::Busy);
       assert(!bm::pending() && read(from) == contents(0));
       assert(lease.release());
-      assert(bm::move(from, to) == bm::Result::Moved);
+      HalStorage::MutationSnapshot stale{false};
+      assert(bm::moveIfUnchanged(from, to, stale) == bm::Result::Busy);
+      assert(!bm::pending() && read(from) == contents(0));
+      std::string source = "/incoming/AUTHOR - BOOK.EPUB", parent = "/BOOKS/genre";
+      assert(resolveStoredPathSpelling(source, false) && source == from);
+      assert(resolveStoredPathSpelling(parent, true) && parent == "/Books/Genre");
+      HalStorage::MutationSnapshot current;
+      assert(Storage.beginMutationSnapshot(current));
+      assert(bm::moveIfUnchanged(source, parent + "/Book - Author.epub", current) == bm::Result::Moved);
+      verify(nullptr);  // Check every moved reading-state file before reopening the application stores.
       assert(!bm::pending() && readingstats::normalStatsAllowed());
       assert(APP_STATE.openEpubPath == to);
       assert(RECENT_BOOKS.getCount() == 2);

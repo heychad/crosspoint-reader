@@ -3,7 +3,21 @@
 #include <string_view>
 
 namespace usbserial {
-enum class Command { None, Screenshot, Status, List, MakeDirectory, Read, Write, Unknown, BadLength, BadPath, Timeout };
+enum class Command {
+  None,
+  Screenshot,
+  Status,
+  List,
+  MakeDirectory,
+  RenameSource,
+  Rename,
+  Read,
+  Write,
+  Unknown,
+  BadLength,
+  BadPath,
+  Timeout
+};
 
 // Consume only bytes already available. The browser can split the magic, length, and UTF-8 path across USB packets.
 class Decoder {

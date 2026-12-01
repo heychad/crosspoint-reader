@@ -88,7 +88,7 @@ void seed(FsVolume& volume, bool exfat, Disk& disk) {
   bm::testReferenceWrites = 0;
 }
 
-void verify(const bm::Work& work) {
+void verify(const bm::Work* work) {
   assert(!bm::pending());
   for (size_t i = 0; i < bm::ENTRY_COUNT; ++i) {
     std::string source, target;
@@ -102,14 +102,14 @@ void verify(const bm::Work& work) {
       assert(read(target + "/unknown/recovery.part") == contents(i + 4));
       uint32_t cluster = 0;
       assert(Storage.identifyMoveDirectory(target.c_str(), cluster) == HalStorage::DirectoryMoveStatus::Ready);
-      assert(cluster == work.identities[i].firstCluster);
+      if (work) assert(cluster == work->identities[i].firstCluster);
       if (i == 21 || i == 22) {
         assert(Storage.lookupPath((target + "/sections").c_str()) == HalStorage::PathStatus::Missing);
         assert(Storage.lookupPath((target + "/css_rules.cache").c_str()) == HalStorage::PathStatus::Missing);
       }
     } else if (bm::ENTRIES[i].kind == bm::EntryKind::LegacyBookmark) {
       assert(read(target) == bookmark(to));
-      assert(read(work.archive + "/bookmark_" + std::to_string(i)) == bookmark(from));
+      if (work) assert(read(work->archive + "/bookmark_" + std::to_string(i)) == bookmark(from));
     } else {
       assert(read(target) == contents(i));
     }
@@ -134,7 +134,7 @@ void normal(bool exfat) {
   assert(bm::inspect(recovered) == bm::Result::Moved);
   bm::testReferencesWritable = true;
   assert(bm::execute(recovered) == bm::Result::Moved);
-  verify(recovered);
+  verify(&recovered);
   assert(bm::testReferenceWrites == 2);
   std::printf("Transaction/retry writes: %d; work bytes: %zu\n", disk.writes, sizeof(bm::Work));
   std::printf("%s book moves: complete state, bookmark rewrites, references retry, archive passed\n",
@@ -204,7 +204,7 @@ void faults(bool exfat) {
       reached = disk.injected;
       if (!reached) {
         assert(result == bm::Result::Moved);
-        verify(work);
+        verify(&work);
       }
     }
     for (auto sector : bookSectors) assert(disk.sectors.at(sector) == baseline.sectors.at(sector));
@@ -223,7 +223,7 @@ void faults(bool exfat) {
       bm::Work retry;
       const auto observed = bm::inspect(retry);
       if (observed == bm::Result::Moved && bm::execute(retry) == bm::Result::Moved) {
-        verify(retry);
+        verify(&retry);
         ++recovered;
       } else {
         ++blocked;

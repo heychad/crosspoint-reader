@@ -8,6 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <SerialLogGate.h>
+#include <StoredPathSpelling.h>
 #include <esp_rom_crc.h>
 #include <strings.h>
 
@@ -21,10 +22,12 @@
 #include "UsbSerialCommands.h"
 #include "UsbSerialUpload.h"
 #include "network/sync/PathDirectoryScan.h"
+#include "util/BookMoveObserved.h"
 
 namespace usbserial {
 namespace {
 Decoder decoder;
+std::string renameSource;
 std::unique_ptr<Upload> upload;
 uint32_t lastUploadByte = 0, lastReport = 0;
 bool verifying = false;
@@ -242,12 +245,55 @@ void beginDirectory(const char* input, bool create) {
   if (!create && !writeLine("DIR:" + listing->path + "\n")) listing.reset();
 }
 
+const char* renameBook(std::string from, const char* input) {
+  auto to = directoryPath(input, false, protectedpaths::PathAccess::Write, true);
+  if (from.empty() || to.empty() || from == "/" || to == "/") return "ERR:protected_path\n";
+  if (!bookmove::managedBook(from) || !bookmove::managedBook(to)) return "ERR:invalid_path\n";
+  if (bookmove::pending() || !replacement::recover()) return "ERR:recovery_pending\n";
+  HalStorage::MutationSnapshot snapshot;
+  if (!Storage.beginMutationSnapshot(snapshot)) return "ERR:busy\n";
+  using Presence = HalStorage::PathStatus;
+  const auto source = Storage.lookupPath(from.c_str());
+  if (source == Presence::Missing) return "ERR:not_found\n";
+  if (source != Presence::Present || !resolveStoredPathSpelling(from, false)) return "ERR:rename_failed\n";
+  const auto target = Storage.lookupPath(to.c_str());
+  if (target == Presence::Present) return "ERR:target_exists\n";
+  if (target != Presence::Missing) return "ERR:rename_failed\n";
+  const auto slash = to.rfind('/');
+  auto parent = to.substr(0, slash ? slash : 1);
+  if (!resolveStoredPathSpelling(parent, true)) return "ERR:invalid_path\n";
+  if (slash) to.replace(0, slash, parent);
+  if (directoryPath(from, false, protectedpaths::PathAccess::Remove, true) != from ||
+      directoryPath(to, false, protectedpaths::PathAccess::Write, true) != to)
+    return "ERR:protected_path\n";
+  switch (bookmove::moveIfUnchanged(from, to, snapshot)) {
+    case bookmove::Result::Moved:
+      return nullptr;
+    case bookmove::Result::Busy:
+      return "ERR:busy\n";
+    case bookmove::Result::RecoveryRequired:
+      return "ERR:recovery_pending\n";
+    case bookmove::Result::Invalid:
+      return "ERR:invalid_path\n";
+    case bookmove::Result::Conflict:
+      return "ERR:conflict\n";
+    case bookmove::Result::InsufficientSpace:
+      return "ERR:insufficient_space\n";
+    case bookmove::Result::NothingPending:
+    case bookmove::Result::Unavailable:
+      return "ERR:rename_failed\n";
+  }
+  return "ERR:rename_failed\n";
+}
+
 Event dispatch(Command command, bool home, bool reader) {
 #if !defined(FREEINK_DEVICE_X4PRO) || !FREEINK_DEVICE_X4PRO
   if (command == Command::Status || command == Command::List || command == Command::MakeDirectory ||
-      command == Command::Read || command == Command::Write)
+      command == Command::Read || command == Command::Write || command == Command::RenameSource ||
+      command == Command::Rename)
     command = Command::Unknown;
 #endif
+  if (command != Command::Rename && command != Command::None) std::string{}.swap(renameSource);
   switch (command) {
     case Command::Status: {
       if (!home && !reader) {
@@ -264,6 +310,21 @@ Event dispatch(Command command, bool home, bool reader) {
         return Event::None;
       }
       return writeLine(status) ? Event::Activity : Event::None;
+    }
+    case Command::RenameSource:
+      if (!home) {
+        decoder.drain(millis());
+        writeLine("ERR:not_on_home\n");
+        return Event::None;
+      }
+      renameSource = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Remove, true);
+      return Event::Activity;
+    case Command::Rename: {
+      std::string from;
+      from.swap(renameSource);
+      const char* error = home ? renameBook(std::move(from), decoder.path()) : "ERR:not_on_home\n";
+      writeLine(error ? error : "OK\n");
+      return error ? Event::None : Event::BookMoved;
     }
     case Command::Read: {
       if (!home) {
@@ -333,6 +394,7 @@ Event dispatch(Command command, bool home, bool reader) {
 }  // namespace
 
 void reset() {
+  std::string{}.swap(renameSource);
   download.reset();
   if (truncatedDownload) serialLogGate.releaseFrame();
   truncatedDownload = false;
@@ -351,6 +413,11 @@ Event poll(bool home, bool reader) {
     if (upload) upload->cancel();
     reset();
     return Event::None;
+  }
+  if (!home && !renameSource.empty()) {
+    std::string{}.swap(renameSource);
+    decoder.drain(millis());
+    writeLine("ERR:not_on_home\n");
   }
   if (download) {
     const auto step = home && logSerial ? download->pump() : Download::Step::Failed;

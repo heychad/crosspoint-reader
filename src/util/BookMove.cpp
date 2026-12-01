@@ -3,6 +3,7 @@
 #include <HalStorage.h>
 #include <Memory.h>
 
+#include "BookMoveObserved.h"
 #include "BookMoveStorage.h"
 #include "CrossPointState.h"
 #include "RecentBooksStore.h"
@@ -56,11 +57,16 @@ bool deferredIdle(const std::string& from, const std::string& to) {
 struct Request {
   const std::string* from = nullptr;
   const std::string* to = nullptr;
+  const HalStorage::MutationSnapshot* observed = nullptr;
   Result result = Result::Unavailable;
 };
 
 bool dispatch(void* raw) {
   auto& request = *static_cast<Request*>(raw);
+  if (request.observed && !Storage.mutationSnapshotUnchanged(*request.observed)) {
+    request.result = Result::Busy;
+    return true;
+  }
   if (StatsSessionLease::anyActive() || !completionIdle()) {
     request.result = Result::Busy;
     return true;
@@ -126,6 +132,11 @@ bool updateReferences(const Work& work) {
 
 Result move(const std::string& from, const std::string& to) {
   Request request{&from, &to};
+  return run(request);
+}
+
+Result moveIfUnchanged(const std::string& from, const std::string& to, const HalStorage::MutationSnapshot& snapshot) {
+  Request request{&from, &to, &snapshot};
   return run(request);
 }
 

@@ -52,6 +52,9 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
         case 'K':
           pathCommand = Command::MakeDirectory;
           break;
+        case 'N':
+          pathCommand = Command::RenameSource;
+          break;
         case 'T':
           pathCommand = Command::Read;
           break;
@@ -84,6 +87,12 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
       bytes[used++] = byte;
       if (used != expected) return Command::None;
       bytes[used] = 0;
+      if (pathCommand == Command::RenameSource) {
+        pathCommand = Command::Rename;
+        state = State::LengthLow;
+        used = 0;
+        return Command::RenameSource;
+      }
       if (pathCommand == Command::Write) {
         state = State::FileSize;
         used = 0;

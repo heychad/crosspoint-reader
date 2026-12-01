@@ -2,6 +2,7 @@
 
 #include <CheckedStoragePath.h>
 #include <HalStorage.h>
+#include <StoredPathSpelling.h>
 #include <esp_rom_crc.h>
 #include <strings.h>
 
@@ -180,25 +181,9 @@ bool recoverLocked(void*) {
 
 bool resolveExisting(std::string& path, FileId& id) {
   if (!validPath(path)) return false;
-  std::string canonical;
-  size_t start = 1;
-  while (start < path.size()) {
-    const auto end = path.find('/', start);
-    auto entry = Storage.openChecked(path.substr(0, end).c_str());
-    if (!entry || entry.isDirectory() != (end != path.npos)) return false;
-    char name[maxPath + 1]{};
-    const auto n = entry.getName(name, sizeof(name));
-    if (!n || n >= sizeof(name) || entry.hasError() || !entry.close()) return false;
-    canonical += '/';
-    canonical.append(name, n);
-    if (end == path.npos) break;
-    start = end + 1;
-  }
-  if (!validPath(canonical) || protectedpaths::isSensitivePath(canonical.c_str(), protectedpaths::PathAccess::Write) ||
-      !identify(canonical.c_str(), id))
-    return false;
-  path = std::move(canonical);
-  return true;
+  if (!resolveStoredPathSpelling(path, false)) return false;
+  return validPath(path) && !protectedpaths::isSensitivePath(path.c_str(), protectedpaths::PathAccess::Write) &&
+         identify(path.c_str(), id);
 }
 
 bool recover() { return Storage.withStorageLock(recoverLocked, nullptr); }

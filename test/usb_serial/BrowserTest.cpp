@@ -8,8 +8,21 @@
 #include <esp_rom_crc.h>
 #include <util/BookCacheUtils.h>
 #include <util/BookMove.h>
+#include <util/BookMoveObserved.h>
 
 #include <cassert>
+namespace bookmove {
+bool pending() { return pendingMove; }
+unsigned moves = 0;
+Result moveResult = Result::Moved;
+bool managedBook(const std::string& path) { return path.ends_with(".epub") || path.ends_with(".txt"); }
+Result moveIfUnchanged(const std::string& from, const std::string& to, const HalStorage::MutationSnapshot& seen) {
+  ++moves;
+  if (!Storage.mutationSnapshotUnchanged(seen)) return Result::Busy;
+  if (moveResult != Result::Moved) return moveResult;
+  return Storage.rename(from.c_str(), to.c_str()) ? Result::Moved : Result::Unavailable;
+}
+}  // namespace bookmove
 using usbserial::Event;
 namespace {
 std::string list(std::string path) { return "CMNDA" + std::string{static_cast<char>(path.size()), '\0'} + path; }
@@ -24,6 +37,59 @@ std::array<uint8_t, 32> entry(const char* sfn, bool directory, unsigned bytes) {
   record[26] = 2;
   record[28] = bytes;
   return record;
+}
+void testRenames() {
+  const std::string from = "/Library/First.epub", to = "/Library/長い題名.epub";
+  const auto field = [](const std::string& path) { return std::string{static_cast<char>(path.size()), '\0'} + path; };
+  const auto rename = [&](const std::string& a, const std::string& b, bool home = true) {
+    logSerial.output.clear();
+    const auto frame = "CMNDN" + field(a) + field(b);
+    auto event = Event::None;
+    for (char c : frame) event = send(std::string(1, c), home);
+    return event;
+  };
+  Storage.files[from] = "original";
+  assert(rename("/sdcard" + from, to) == Event::BookMoved);
+  assert(logSerial.output == "OK\n" && Storage.files.at(to) == "original" && !Storage.files.count(from));
+  assert(rename(to, from) == Event::BookMoved);
+  assert(bookmove::moves == 2);
+  Storage.files[to] = "existing";
+  rename(from, to);
+  assert(logSerial.output == "ERR:target_exists\n" && Storage.files.at(to) == "existing");
+  Storage.files.erase(to);
+  rename(to, from);
+  assert(logSerial.output == "ERR:not_found\n");
+  rename(from, "/zDev/Library deletions/book.epub");
+  assert(logSerial.output == "ERR:protected_path\n");
+  rename("/CROSSP~1/first.epub", to);
+  assert(logSerial.output == "ERR:protected_path\n");
+  rename(from, "/Library/cover.png");
+  assert(logSerial.output == "ERR:invalid_path\n");
+  rename(from, to, false);
+  assert(logSerial.output == "ERR:not_on_home\n");
+  serialTime += 1001;
+  logSerial.output.clear();
+  send("CMNDN" + field(from));
+  send("", false);
+  send(field(to));
+  assert(logSerial.output == "ERR:not_on_home\n");
+  serialTime += 1001;
+  logSerial.output.clear();
+  send("CMNDN" + field(from));
+  serialTime += 2001;
+  send("");
+  assert(logSerial.output == "ERR:cmd\n");
+  bookmove::pendingMove = true;
+  rename(from, to);
+  assert(logSerial.output == "ERR:recovery_pending\n");
+  bookmove::pendingMove = false;
+  assert(bookmove::moves == 2);
+  bookmove::moveResult = bookmove::Result::Conflict;
+  assert(rename(from, to) == Event::None);
+  assert(logSerial.output == "ERR:conflict\n" && Storage.files.at(from) == "original" && !Storage.files.count(to));
+  bookmove::moveResult = bookmove::Result::Moved;
+  Storage.files.erase(from);
+  logSerial.output.clear();
 }
 void testDownloads() {
   const std::string path = "/zDev/timings-sample.json";
@@ -338,6 +404,7 @@ void testUploads() {
 
 int main() {
   testUploads();
+  testRenames();
   testDownloads();
   assert(serialLogGate.beginLog());
   assert(serialLogGate.claimFrame() && !serialLogGate.claimFrame());

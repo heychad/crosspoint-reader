@@ -51,9 +51,11 @@ class HalStorage {
  public:
   enum class PathStatus { Missing, Present, Failed };
 #if defined(SDFAT_REAL_MOVE_STORES)
-  struct MutationSnapshot {};
+  struct MutationSnapshot {
+    bool current = true;
+  };
   bool beginMutationSnapshot(MutationSnapshot&) { return true; }
-  bool mutationSnapshotUnchanged(const MutationSnapshot&) { return true; }
+  bool mutationSnapshotUnchanged(const MutationSnapshot& snapshot) { return snapshot.current; }
 #endif
   static HalStorage& getInstance() {
     static HalStorage storage;
