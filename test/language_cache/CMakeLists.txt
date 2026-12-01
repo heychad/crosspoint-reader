@@ -43,3 +43,9 @@ add_test(NAME UiLanguageRuntime COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
   $<TARGET_FILE:UiLanguageRuntimeTest>)
 add_test(NAME UiLanguageChoice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_choice_test.py
   ${REPO_ROOT} $<TARGET_FILE:LanguageCacheHost> ${CMAKE_CXX_COMPILER})
+
+add_executable(LanguageCatalogCheck LanguageCatalogCheck.cpp ${REPO_ROOT}/lib/AssetCatalog/AssetCatalog.cpp
+  ${REPO_ROOT}/lib/AssetCompanionIndex/AssetCompanionIndex.cpp)
+target_include_directories(LanguageCatalogCheck PRIVATE ${REPO_ROOT}/lib/AssetCatalog ${REPO_ROOT}/lib/AssetCompanionIndex)
+add_test(NAME LanguageDownloadCatalog COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/catalog_test.py
+  ${REPO_ROOT} $<TARGET_FILE:LanguageCatalogCheck> $<TARGET_FILE:LanguagePackCheck>)

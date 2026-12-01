@@ -22,6 +22,8 @@ The date formatter and translated date options and month names come from the sam
 
 The UI language slot parser, its recovery tests, and the translation template exporter derive from CrossInk v2.0.0 at `2cdd6117`. The fork generates the key schema from its own English menu strings.
 
+The asset catalog and companion-index parsers and their tests come from CrossInk v2.0.0 at `2cdd6117`. The fork’s offline menu catalog packager follows the translation snapshot layout in CrossInk’s `scripts/publish_language_assets.py`.
+
 CrossInk's repository license at that revision is:
 
 MIT License
