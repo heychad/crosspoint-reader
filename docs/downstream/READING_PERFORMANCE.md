@@ -104,6 +104,8 @@ own measurement from input to settled ink.
 
 ## A smaller personal build
 
+The default X4 Pro application image at [the first USB EPUB upload checkpoint](https://github.com/heychad/crosspoint-reader/commit/9b4527ceedf2174fd9f9b1c54d789cb3d90dfa94) measures 5,991,104 bytes. Its 6,553,600-byte update slot has 562,496 bytes free. Use the same board profile and update slot for the lean-build comparison.
+
 Chad is considering an EPUB-only build after parity. The first comparison
 would use the same CrossPoint code, with optional features disabled at build
 time. Compare image bytes, available heap, and the time from a tap until the
