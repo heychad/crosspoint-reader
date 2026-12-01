@@ -25,6 +25,7 @@ struct ReaderRenderSpec {
   uint16_t viewportWidth = 0;
   uint16_t viewportHeight = 0;
   bool hyphenationEnabled = false;
+  uint32_t hyphenationIdentity = 0;  // Zero uses the original built-in layout signature.
   bool embeddedStyle = true;
   uint8_t imageRendering = 0;
   bool focusReadingEnabled = false;
@@ -57,6 +58,7 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.viewportWidth);
   mix(spec.viewportHeight);
   mix(spec.hyphenationEnabled);
+  if (spec.hyphenationEnabled && spec.hyphenationIdentity) mix(spec.hyphenationIdentity);
   mix(spec.embeddedStyle);
   mix(spec.imageRendering);
   mix(spec.focusReadingEnabled);

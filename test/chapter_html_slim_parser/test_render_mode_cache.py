@@ -66,11 +66,25 @@ struct Section {
 int main() {
   ReaderRenderSpec original; original.viewportWidth=480;original.viewportHeight=800;
   auto signature=readerRenderSpecSignature(original);
+  {
+    ReaderRenderSpec dict=original;
+    dict.hyphenationEnabled=true;
+    const auto builtin=readerRenderSpecSignature(dict);
+    dict.hyphenationIdentity=0x12345678;
+    assert(readerRenderSpecSignature(dict)!=builtin);
+    Section writer;assert(writer.writeSectionFileHeader(dict));
+    Storage.saved=writer.file.bytes;Storage.saved[0]=SECTION_FILE_VERSION;
+    Section same;assert(same.loadSectionFile(dict));
+    dict.hyphenationIdentity++;
+    Section changed;assert(!changed.loadSectionFile(dict));
+    Storage.saved[0]=SECTION_FILE_PARTIAL_VERSION;
+    Section partial;assert(!partial.loadSectionFile(dict));
+  }
   for (bool ruled : {false,true})
   for (bool guide : {false,true}) {
   for(auto indent : {ParagraphIndentMode::FixedSpaces,ParagraphIndentMode::Book,ParagraphIndentMode::Force}) {
   for (auto mode : {EpubRenderMode::Default, EpubRenderMode::Balanced, EpubRenderMode::Light}) {
-    ReaderRenderSpec spec=original;spec.ruledRows=ruled;spec.guideReadingEnabled=guide;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
+    ReaderRenderSpec spec=original;spec.hyphenationEnabled=true;spec.hyphenationIdentity=1234;spec.ruledRows=ruled;spec.guideReadingEnabled=guide;spec.renderMode=mode;spec.paragraphIndentMode=indent;Section written;assert(written.writeSectionFileHeader(spec));
     assert(written.file.bytes.size()==HEADER_SIZE);Storage.saved=written.file.bytes;
     Storage.saved[0]=SECTION_FILE_VERSION;
     Section match;assert(match.loadSectionFile(spec));assert(match.pageCount==2);assert(!match.cleared);
@@ -96,6 +110,8 @@ int main() {
     Storage.saved.resize(visible+2*4+8);
     memcpy(Storage.saved.data()+visible+2*4,&consumed,4);memcpy(Storage.saved.data()+visible+2*4+4,&total,4);
     Section partial;assert(partial.loadSectionFile(spec));assert(partial.partial_);
+    ReaderRenderSpec removed=spec;removed.hyphenationIdentity=0;
+    Section removedPartial;assert(!removedPartial.loadSectionFile(removed));
     Section partialMismatch;assert(!partialMismatch.loadSectionFile(otherRuling));assert(!partialMismatch.cleared);
     assert(partial.partialPageCount_==2 && partial.partialBytesConsumed_==200 && partial.partialTotalBytes_==400);
     for (const size_t offset : {size_t(HEADER_SIZE-22),size_t(HEADER_SIZE-20),size_t(visible+8),size_t(visible+12)}) {

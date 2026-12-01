@@ -381,8 +381,8 @@ Result validate(Input input, Supported supported, Entry& entry, const Validation
 
 Result Store::begin(Flash flash, Supported supported, Supported localSupported, size_t localReservedTailBytes) {
   if (ready_) return Result::Unchanged;
-  if (!supported || !flash.read || !flash.write || !flash.erase || flash.size < 2 * 65536 || flash.size % (2 * 65536) ||
-      flash.size > 16 * 1024 * 1024)
+  if (!supported || !flash.read || (bool(flash.write) != bool(flash.erase)) || flash.size < 2 * 65536 ||
+      flash.size % (2 * 65536) || flash.size > 16 * 1024 * 1024)
     return Result::Unavailable;
   auto work = makeUniqueNoThrow<Workspace>();
   if (!work) return Result::Memory;
@@ -454,7 +454,7 @@ bool Store::find(const char* code, Entry& entry) const {
   return false;
 }
 Result Store::install(Input input) {
-  if (!ready_) return Result::Unavailable;
+  if (!ready_ || !flash_.write) return Result::Unavailable;
   if (pending_) return Result::RestartRequired;
   Entry entry;
   const auto result = readSourceHeader(input, supported_, entry, localSupported_);
@@ -478,7 +478,7 @@ Result Store::install(Input input) {
   return rewrite(entry.code, &input, &entry);
 }
 Result Store::remove(const char* code) {
-  if (!ready_) return Result::Unavailable;
+  if (!ready_ || !flash_.write) return Result::Unavailable;
   if (pending_) return Result::RestartRequired;
   Entry existing;
   if (!find(code, existing)) return Result::Unchanged;

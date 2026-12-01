@@ -1,10 +1,13 @@
 #include <Epub/hyphenation/HyphenationCommon.h>
+#include <Epub/hyphenation/Hyphenator.h>
 #include <Epub/hyphenation/LanguageRegistry.h>
 #include <HyphenationPack.h>
+#include <HyphenationPackReader.h>
 
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -436,6 +439,59 @@ void localDiscoveryStorageTests() {
 }
 }  // namespace
 int main(int argc, char** argv) {
+  if (argc == 3 && std::strcmp(argv[1], "--fallback") == 0) {
+    assert(setenv("CROSSINK_LANGUAGE_FLASH", argv[2], 1) == 0);
+    hyphenationreader::begin();
+    assert(!Hyphenator::patternIdentity("da") && !Hyphenator::patternIdentity("de"));
+    Hyphenator::setPreferredLanguage("de-DE");
+    assert(!Hyphenator::breakOffsets("Quadratkilometer", false).empty());
+    return 0;
+  }
+  if (argc == 5 && std::strcmp(argv[1], "--reader") == 0) {
+    Device device;
+    std::vector<uint8_t> bytes;
+    for (int i = 3; i < 5; ++i) {
+      std::ifstream file(argv[i], std::ios::binary);
+      assert(file);
+      bytes.assign(std::istreambuf_iterator<char>(file), {});
+      Store store;
+      assert(store.begin(device.flash(), supported, [](const char* code, uint8_t left, uint8_t right) {
+        return !std::strcmp(code, "da") && left == 2 && right == 2;
+      }) == Result::Ok);
+      assert(store.install(input(bytes)) == Result::Ok);
+    }
+    const int mutations = device.mutations;
+    Flash readOnly = device.flash();
+    readOnly.write = nullptr;
+    readOnly.erase = nullptr;
+    Store immutable;
+    assert(immutable.begin(readOnly, supported) == Result::Ok);
+    assert(immutable.install(input(bytes)) == Result::Unavailable);
+    assert(immutable.remove("de") == Result::Unavailable && mutations == device.mutations);
+    std::ofstream image(argv[2], std::ios::binary);
+    image.write(reinterpret_cast<const char*>(device.bytes.data()), device.bytes.size());
+    image.close();
+    assert(image && setenv("CROSSINK_LANGUAGE_FLASH", argv[2], 1) == 0);
+    assert(!Hyphenator::patternIdentity("DA-dk"));
+    assert(!Hyphenator::patternIdentity("de"));
+    assert(Hyphenator::patternIdentity("pol") && !Hyphenator::patternIdentity("pl"));
+    assert(getLanguageHyphenatorForPrimaryTag("fi"));
+    hyphenationreader::begin();
+    assert(Hyphenator::patternIdentity("DA-dk") && Hyphenator::patternIdentity("GER_de"));
+    assert(!Hyphenator::patternIdentity("eng") && !Hyphenator::patternIdentity("fin"));
+    char canonical[3];
+    assert(Hyphenator::primaryLanguageTag("FIN", canonical) && !std::strcmp(canonical, "fi"));
+    Hyphenator::setPreferredLanguage("da-DK");
+    assert(!Hyphenator::breakOffsets("forretningsforbindelser", false).empty());
+    Hyphenator::setPreferredLanguage("de-DE");
+    assert(!Hyphenator::breakOffsets("Quadratkilometer", false).empty());
+    hyphenationreader::begin();
+    assert(Hyphenator::patternIdentity("da") == Hyphenator::patternIdentity("da-DK"));
+    std::ifstream after(argv[2], std::ios::binary);
+    assert(std::vector<uint8_t>(std::istreambuf_iterator<char>(after), {}) == device.bytes);
+    return 0;
+  }
+
   sourceValidation();
   storageTests();
   localDiscoveryStorageTests();

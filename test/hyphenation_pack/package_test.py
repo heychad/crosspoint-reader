@@ -63,6 +63,17 @@ with tempfile.TemporaryDirectory() as temp:
         path.write_bytes(expanded[f".crossink/hyphenation/{filename}"])
         paths.append(path)
     subprocess.run([sys.argv[2], "--sd-packs", *paths], check=True)
+    absent = temp / "absent.bin"
+    subprocess.run([sys.argv[2], "--fallback", absent], check=True)
+    assert not absent.exists()
+    foreign = temp / "foreign.bin"
+    contents = b"foreign layout" * 1000
+    foreign.write_bytes(contents)
+    subprocess.run([sys.argv[2], "--fallback", foreign], check=True)
+    assert foreign.read_bytes() == contents
+    german = temp / "hyph-de.cphyph"
+    german.write_bytes(expanded[".crossink/hyphenation/hyph-de.cphyph"])
+    subprocess.run([sys.argv[2], "--reader", temp / "flash.bin", german, temp / "hyph-da.cphyph"], check=True)
 
 # These pinned official CrossPoint assets were also exercised in eInk-QEMU.
 for code, expected in {

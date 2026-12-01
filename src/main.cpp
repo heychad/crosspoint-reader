@@ -49,6 +49,7 @@
 #include "activities/reader/DeviceStatsBackup.h"
 #include "activities/reader/ReadingStatsUtils.h"
 #endif
+#include "HyphenationPackReader.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -710,6 +711,9 @@ void setup() {
   LCP_PASSPHRASES.loadFromFile();
   UITheme::getInstance().reload();
   ButtonNavigator::setMappedInputManager(mappedInputManager);
+#if FREEINK_DEVICE_X4PRO
+  hyphenationreader::begin();
+#endif
   pluginevents::refreshSubscriptions();
   // Seed the system clock from the battery-backed RTC: on RTC boards it is the
   // only real clock across power-off, and time() is what plugin event

@@ -24,7 +24,8 @@ program = r'''
 #include "personalization/EpubRenderRecovery.h"
 #include "activities/reader/ChapterPosition.h"
 struct Page {int index;};
-struct Epub {int getSpineItemsCount()const{return 2;}};
+struct Epub {int getSpineItemsCount()const{return 2;} const char* getLanguage()const{return "da";}};
+struct Hyphenator {static uint32_t patternIdentity(const char*){return 1234;}};
 struct Heap {size_t freeBytes=128*1024,largestBlockBytes=64*1024;} heap;
 struct HalMemory {static Heap getDefaultHeap(){return heap;}};
 struct GfxRenderer {
@@ -54,7 +55,7 @@ struct Section {
  bool isBuildComplete()const{return complete;}
  int estimatedTotalPages()const{return pageCount;}
  EpubBuildFailure lastBuildFailure()const{return failure;}
- bool loadSectionFile(const ReaderRenderSpec&){++loaded;pageCount=config.loaded?config.loadedPages:0;partial=config.partial;return config.loaded;}
+ bool loadSectionFile(const ReaderRenderSpec& spec){assert(spec.hyphenationIdentity==1234);++loaded;pageCount=config.loaded?config.loadedPages:0;partial=config.partial;return config.loaded;}
  bool startBuild(const ReaderRenderSpec&spec){
    assert(renderer->loans==1&&builders==0);++starts;attempts.push_back(spec);
    if(config.failure!=EpubBuildFailure::None){failure=config.failure;return false;}
@@ -88,7 +89,7 @@ template<class T,class...Args>std::unique_ptr<T>makeUniqueNoThrow(Args&&...args)
 }
 struct Settings {
  ReaderRenderSpec readerRenderSpec(uint16_t width,uint16_t height)const{
-   ReaderRenderSpec spec;spec.viewportWidth=width;spec.viewportHeight=height;return spec;
+   ReaderRenderSpec spec;spec.viewportWidth=width;spec.viewportHeight=height;spec.hyphenationEnabled=true;return spec;
  }
 } SETTINGS;
 struct EpubReaderActivity {

@@ -3,6 +3,7 @@
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
+#include <Epub/hyphenation/Hyphenator.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -293,7 +294,9 @@ bool EpubReaderActivity::persistBookReaderSettings(const BookReaderSettings& set
 }
 
 ReaderRenderSpec EpubReaderActivity::effectiveRenderSpec(uint16_t width, uint16_t height, int spine) const {
-  return renderRecovery.spec(SETTINGS.readerRenderSpec(width, height), spine);
+  auto spec = renderRecovery.spec(SETTINGS.readerRenderSpec(width, height), spine);
+  if (spec.hyphenationEnabled && epub) spec.hyphenationIdentity = Hyphenator::patternIdentity(epub->getLanguage());
+  return spec;
 }
 
 bool EpubReaderActivity::tryRenderRecovery() {
@@ -367,7 +370,8 @@ std::unique_ptr<Page> EpubReaderActivity::rebuildPageForSleep(const uint16_t wid
     if (!hasBuildRoom()) return {};
     auto rebuilt = makeUniqueNoThrow<Section>(epub, currentSpineIndex, renderer);
     if (!rebuilt) return {};
-    const auto spec = recovery.spec(base, currentSpineIndex);
+    auto spec = recovery.spec(base, currentSpineIndex);
+    if (spec.hyphenationEnabled) spec.hyphenationIdentity = Hyphenator::patternIdentity(epub->getLanguage());
     const bool loaded = rebuilt->loadSectionFile(spec);
     const auto targetAvailable = [&] {
       if (!rebuilt->isBuilding() && !rebuilt->isPartial()) return rebuilt->pageCount > 0;

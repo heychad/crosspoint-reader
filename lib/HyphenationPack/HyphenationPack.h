@@ -58,6 +58,7 @@ Result inspect(Input input, Supported supported, const char* expectedCode, Entry
 class Store {
  public:
   // Local-only entries live in a compatible extension invisible to legacy firmware.
+  // Omitting both write and erase mounts existing banks read-only.
   Result begin(Flash flash, Supported legacySupported, Supported localSupported = nullptr,
                size_t localReservedTailBytes = 0);
   Result install(Input input);
