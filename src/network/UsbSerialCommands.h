@@ -14,6 +14,8 @@ enum class Command {
   Read,
   Write,
   Unknown,
+  Progress,
+  BadProgressLength,
   BadLength,
   BadPath,
   Timeout
@@ -29,6 +31,7 @@ class Decoder {
     state = State::Drain;
     lastByte = now;
   }
+  uint16_t payloadLength() const { return expected; }
   uint32_t fileSize() const { return size; }
   const char* path() const { return bytes; }
 

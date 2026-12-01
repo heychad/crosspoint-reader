@@ -15,6 +15,10 @@ The daily-duration codec and storage strategy follow
 `b8feaec4d10ecb484ed80e326f01f2a3ea949331`. The fork preserves the wire format
 and uses its checked HAL storage contracts.
 
+The USB progress export follows the `CMNDP` framing and export fields in
+CrossInk v2.0.0, `src/network/UsbSerialFileTransfer.cpp` and `UsbProgressSync.cpp`
+at `2cdd6117`. It uses this fork’s EPUB position reader and KOReader mapping.
+
 The EPUB progress decoder adapts `src/activities/reader/ProgressRecord.h` from
 CrossInk v2.0.0, commit `2cdd6117`, under the MIT license.
 

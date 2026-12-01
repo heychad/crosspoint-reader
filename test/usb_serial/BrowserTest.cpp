@@ -456,7 +456,9 @@ void testUploads() {
 }
 }  // namespace
 
+void testProgressExport();
 int main() {
+  testProgressExport();
   testUploads();
   testRenames();
   testDownloads();

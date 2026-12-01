@@ -72,6 +72,14 @@ class ManifestWriter final : public Print {
 };
 }  // namespace
 
+SplitChapterPositions::State SplitChapterPositions::mapForFilename(const Epub& book, bool structural,
+                                                                   std::string& xpath) {
+  SplitChapterPositions source;
+  const auto state = source.load(book);
+  if (state == State::Split && (!structural || !source.toOriginal(xpath))) return State::Unavailable;
+  return state;
+}
+
 SplitChapterPositions::State SplitChapterPositions::load(const Epub& book) {
   document.clear();
   state = State::Unavailable;

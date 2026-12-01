@@ -51,6 +51,11 @@ int main(int argc, char** argv) {
   roundTrip(positions, "/body/DocFragment[3]/body/nav/a/text().1", "/body/DocFragment[2]/body/nav/a/text().1");
   std::string path = "/body/DocFragment[2]/body/section/p/text().0";
   assert(positions.toOriginal(path) && path == "/body/DocFragment[1]/body/section/p[5]/text().0");
+  path = "/body/DocFragment[2]/body/section/p/text().0";
+  assert(SplitChapterPositions::mapForFilename(book, false, path) == State::Unavailable);
+  assert(path == "/body/DocFragment[2]/body/section/p/text().0");
+  assert(SplitChapterPositions::mapForFilename(book, true, path) == State::Split);
+  assert(path == "/body/DocFragment[1]/body/section/p[5]/text().0");
   path = "/body/DocFragment[1].0";
   assert(positions.toSplit(path) && path == "/body/DocFragment[1].0");
   for (std::string invalid : {"/body/DocFragment[2].0", "/body/DocFragment[2]/body/section/p[8]/text().0",

@@ -1,5 +1,7 @@
 #include "UsbSerialCommands.h"
 
+#include "UsbProgressExport.h"
+
 namespace usbserial {
 void Decoder::reset() {
   state = State::Line;
@@ -46,6 +48,9 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
         return Command::Status;
       }
       switch (byte) {
+        case 'P':
+          pathCommand = Command::Progress;
+          break;
         case 'A':
           pathCommand = Command::List;
           break;
@@ -73,6 +78,10 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
       return Command::None;
     case State::LengthHigh:
       expected |= uint16_t(byte) << 8;
+      if (pathCommand == Command::Progress) {
+        state = State::Drain;
+        return expected && expected <= MAX_PROGRESS_REQUEST ? Command::Progress : Command::BadProgressLength;
+      }
       if (!expected || expected >= sizeof(bytes)) {
         state = State::Drain;
         return Command::BadLength;

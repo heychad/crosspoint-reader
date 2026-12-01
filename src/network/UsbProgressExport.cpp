@@ -1,0 +1,162 @@
+#include "UsbProgressExport.h"
+
+#include <ArduinoJson.h>
+#include <BoundedJsonAllocator.h>
+#include <Epub.h>
+#include <FsHelpers.h>
+#include <HalMemory.h>
+#include <HalStorage.h>
+#include <KOReaderCredentialStore.h>
+#include <KOReaderDocumentId.h>
+#include <Memory.h>
+#include <ProgressMapper.h>
+#include <PsramJsonHeap.h>
+#include <SplitChapterPositions.h>
+#include <StoredPathSpelling.h>
+#include <Utf8.h>
+#include <esp_mac.h>
+#include <esp_rom_crc.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "UsbSerialPath.h"
+#include "activities/RenderLock.h"
+#include "activities/reader/EpubSavedPosition.h"
+
+namespace usbserial {
+namespace {
+// Inky fingerprints the logical CrossInk record with sequence zero, independent of its slot.
+uint32_t revision(const progress_record::Fields& saved) {
+  const auto offset = saved.hasVisibleTextOffset ? saved.visibleTextOffset : 0;
+  const uint8_t bytes[16] = {uint8_t(saved.spineIndex),
+                             uint8_t(saved.spineIndex >> 8),
+                             uint8_t(saved.pageNumber),
+                             uint8_t(saved.pageNumber >> 8),
+                             uint8_t(saved.pageCount),
+                             uint8_t(saved.pageCount >> 8),
+                             uint8_t(offset),
+                             uint8_t(offset >> 8),
+                             uint8_t(offset >> 16),
+                             uint8_t(offset >> 24),
+                             progress_record::RECORD_MARKER,
+                             uint8_t(saved.hasVisibleTextOffset)};
+  return progress_record::crc32(bytes, sizeof(bytes));
+}
+
+const char* exportBook(JsonObjectConst request, JsonDocument& response) {
+  const auto raw = request["path"].as<JsonString>();
+  if (!raw || raw.size() > 255) return "invalid_book";
+  std::string path(raw.c_str(), raw.size());
+  if (path.find('\0') != path.npos || !publicCardPath(path, protectedpaths::PathAccess::Read) ||
+      !FsHelpers::hasEpubExtension(path) || !resolveStoredPathSpelling(path, false) ||
+      !publicCardPath(path, protectedpaths::PathAccess::Read))
+    return "invalid_book";
+
+  progress_record::Fields saved;
+  const auto result = epubposition::load(Epub::cachePathForFilePath(path, "/.crosspoint"), saved);
+  if (result == epubposition::Result::Unavailable) return "invalid_saved_progress";
+  const bool hasSaved = result == epubposition::Result::Loaded;
+  const bool recovery = request["allow_recovery"] | false;
+  if (!hasSaved && !recovery) return "no_saved_progress";
+  const bool filename = KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME;
+  const auto id = filename ? KOReaderDocumentId::calculateFromFilename(path) : KOReaderDocumentId::calculate(path);
+  if (id.empty()) return "document_id_failed";
+  uint8_t mac[6];
+  if (esp_efuse_mac_get_default(mac) != 0) return "device_id_failed";
+  char reader[22];
+  snprintf(reader, sizeof(reader), "crossink-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  response["device_id"] = std::string(reader);
+  response["document"] = id;
+  response["revision"] = hasSaved ? revision(saved) : 0;
+  response["match_method"] = filename ? "filename" : "binary";
+  if (recovery) response["has_saved"] = hasSaved;
+  if (!saved.hasPageCount || saved.pageNumber >= saved.pageCount) {
+    if (!recovery) return "position_mapping_failed";
+    response["local_unavailable"] = true;
+    return nullptr;
+  }
+  std::shared_ptr<Epub> book = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!book) return "low_memory";
+  if (!book->load(false, true)) return "position_mapping_failed";
+  if (saved.spineIndex >= book->getSpineItemsCount()) {
+    if (!recovery) return "position_mapping_failed";
+    response["local_unavailable"] = true;
+    return nullptr;
+  }
+  CrossPointPosition position{saved.spineIndex, saved.pageNumber, saved.pageCount, saved.visibleTextOffset,
+                              saved.hasVisibleTextOffset};
+  auto mapped = ProgressMapper::toSavedProgress(book, position);
+  if (mapped.xpath.empty() || !std::isfinite(mapped.percentage) || mapped.percentage < 0 || mapped.percentage > 1)
+    return "position_mapping_failed";
+  bool split = false;
+  if (filename) {
+    const auto state = SplitChapterPositions::mapForFilename(*book, mapped.structuralXPath, mapped.xpath);
+    if (state == SplitChapterPositions::State::Unavailable) return "position_mapping_failed";
+    split = state == SplitChapterPositions::State::Split;
+  }
+  if (mapped.xpath.size() > 4096) return "position_mapping_failed";
+  response["progress"] = mapped.xpath;
+  response["percentage"] = mapped.percentage;
+  response["device"] = "CrossPoint";
+  if (!split && KOREADER_STORE.supportsRichProgress()) {
+    auto rich = response["position"].to<JsonObject>();
+    rich["pctQ"] = uint32_t(mapped.percentage * 1000000.0f + 0.5f);
+    rich["spine"] = saved.spineIndex;
+    rich["page"] = saved.pageNumber;
+    rich["pages"] = saved.pageCount;
+    if (mapped.xpath.size() <= 120) rich["xpath"] = mapped.xpath;
+  }
+  if (KOREADER_STORE.getSendMetadata()) {
+    const auto limited = [](const std::string& s) {
+      return s.substr(0, utf8SafeTruncateBuffer(s.c_str(), std::min<size_t>(s.size(), 255)));
+    };
+    auto meta = response["metadata"].to<JsonObject>();
+    meta["filename"] = path.substr(path.rfind('/') + 1);
+    meta["title"] = limited(book->getTitle());
+    meta["authors"] = limited(book->getAuthor());
+  }
+  return nullptr;
+}
+}  // namespace
+
+bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::string_view)) {
+  serialization::BoundedJsonAllocator<32 * 1024, serialization::PsramJsonHeap> allocator;
+  JsonDocument response(&allocator);
+  {
+    JsonDocument request(&allocator);
+    const auto parsed = deserializeJson(request, input, length);
+    if (parsed == DeserializationError::NoMemory) return write("ERR:low_memory\n");
+    if (parsed || !request.is<JsonObject>()) return write("ERR:sync_json\n");
+    const auto op = request["op"].as<JsonString>();
+    const char* error = "unknown_operation";
+    if (op && std::string_view(op.c_str(), op.size()) == "export") {
+      RenderLock lock;
+      HalStorage::MutationSnapshot snapshot;
+      if (Storage.beginMutationSnapshot(snapshot)) {
+        error = exportBook(request.as<JsonObjectConst>(), response);
+        if (!Storage.mutationSnapshotUnchanged(snapshot)) error = "reader_changed";
+      } else {
+        error = "reader_changed";
+      }
+    }
+    if (error) {
+      response.clear();
+      response["error"] = error;
+    }
+  }
+  const auto size = measureJson(response);
+  if (response.overflowed() || !size || size > 12288) return write("ERR:sync_response_size\n");
+  char header[24];
+  const auto prefix = snprintf(header, sizeof(header), "SYNC:%u\n", unsigned(size));
+  auto frame = HalMemory::allocatePsram(prefix + size + 4);
+  if (!frame) return write("ERR:low_memory\n");
+  memcpy(frame.get(), header, prefix);
+  auto* json = frame.get() + prefix;
+  if (serializeJson(response, json, size + 1) != size) return write("ERR:sync_response_size\n");
+  const auto crc = esp_rom_crc32_le(0, json, size);
+  for (int j = 0; j < 4; ++j) json[size + j] = static_cast<uint8_t>(crc >> (8 * j));
+  return write({reinterpret_cast<const char*>(frame.get()), prefix + size + 4});
+}
+}  // namespace usbserial

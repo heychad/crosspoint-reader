@@ -15,9 +15,9 @@ inline bool visible(std::string_view name, bool showHidden) {
 }
 
 // For normalized absolute paths used by storage, including spelling resolved from FAT.
-inline bool publicUploadPath(const std::string& absolute) {
+inline bool publicCardPath(const std::string& absolute, protectedpaths::PathAccess access) {
   std::string_view path = absolute;
-  if (protectedpaths::isSensitivePath(absolute.c_str(), protectedpaths::PathAccess::Write)) return false;
+  if (protectedpaths::isSensitivePath(absolute.c_str(), access)) return false;
   if (path.size() < 2 || path.size() > 255 || path.front() != '/' || path.back() == '/') return false;
   path.remove_prefix(1);
   while (!path.empty()) {
@@ -28,5 +28,8 @@ inline bool publicUploadPath(const std::string& absolute) {
     path.remove_prefix(slash + 1);
   }
   return false;
+}
+inline bool publicUploadPath(const std::string& absolute) {
+  return publicCardPath(absolute, protectedpaths::PathAccess::Write);
 }
 }  // namespace usbserial

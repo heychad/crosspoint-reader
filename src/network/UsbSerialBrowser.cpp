@@ -17,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "ProtectedPaths.h"
+#include "UsbProgressExport.h"
 #include "UsbSerialCommands.h"
 #include "UsbSerialPath.h"
 #include "UsbSerialUpload.h"
@@ -30,12 +31,14 @@ std::string renameSource;
 std::unique_ptr<Upload> upload;
 uint32_t lastUploadByte = 0, lastReport = 0;
 bool verifying = false;
+struct ProgressRequest {
+  HalMemory::PsramBuffer bytes;
+  size_t length = 0, received = 0;
+  uint32_t lastByte = 0;
+};
+ProgressRequest progress;
 
-bool writeLine(std::string_view line) {
-  if (!serialLogGate.claimFrame()) return false;
-  struct Release {
-    ~Release() { serialLogGate.releaseFrame(); }
-  } release;
+bool writeClaimed(std::string_view line) {
   const auto started = millis();
   while (!serialLogGate.logsDrained()) {
     if (uint32_t(millis() - started) >= 1000) return false;
@@ -50,6 +53,18 @@ bool writeLine(std::string_view line) {
     delay(1);
   }
   return false;
+}
+
+bool writeLine(std::string_view line) {
+  if (!serialLogGate.claimFrame()) return false;
+  const bool ok = writeClaimed(line);
+  serialLogGate.releaseFrame();
+  return ok;
+}
+
+void finishProgress() {
+  if (progress.bytes) serialLogGate.releaseFrame();
+  progress = {};
 }
 
 std::string directoryPath(std::string_view raw, bool showHidden, protectedpaths::PathAccess access,
@@ -142,7 +157,7 @@ struct Download {
 };
 std::unique_ptr<Download> download;
 // On a truncated binary reply, keep log text off the wire until the host starts a new request or disconnects.
-bool truncatedDownload = false;
+bool truncatedFrame = false;
 
 struct Listing {
   std::string path;
@@ -278,11 +293,54 @@ const char* renameBook(std::string from, const char* input) {
   return "ERR:rename_failed\n";
 }
 
+Event pollProgress(bool home) {
+  if (!home || !logSerial || uint32_t(millis() - progress.lastByte) >= 5000) {
+    if (logSerial) writeClaimed(home ? "ERR:timeout\n" : "ERR:not_on_home\n");
+    finishProgress();
+    decoder.drain(millis());
+    return Event::None;
+  }
+  for (unsigned i = 0; i < 256 && logSerial.available(); ++i) {
+    const int byte = logSerial.read();
+    if (byte < 0) break;
+    progress.lastByte = millis();
+    progress.bytes[progress.received++] = static_cast<uint8_t>(byte);
+    if (progress.received <= progress.length &&
+        (progress.received % 256 == 0 || progress.received == progress.length)) {
+      if (!writeClaimed("\x06")) {
+        finishProgress();
+        decoder.drain(millis());
+      }
+      break;
+    }
+    if (progress.received == progress.length + 4) {
+      const uint32_t crc = esp_rom_crc32_le(0, progress.bytes.get(), progress.length);
+      bool match = true;
+      for (int j = 0; j < 4; ++j) match &= progress.bytes[progress.length + j] == static_cast<uint8_t>(crc >> (8 * j));
+      const bool sent =
+          match ? answerProgress(progress.bytes.get(), progress.length, writeClaimed) : writeClaimed("ERR:sync_crc\n");
+      if (sent) {
+        finishProgress();
+      } else {
+        // Keep logs out of a truncated response until the client starts another command or disconnects.
+        progress = {};
+        truncatedFrame = true;
+      }
+      if (match && sent)
+        decoder.reset();
+      else
+        decoder.drain(millis());
+      break;
+    }
+  }
+  return Event::Activity;
+}
+
 Event dispatch(Command command, bool home, bool reader) {
 #if !defined(FREEINK_DEVICE_X4PRO) || !FREEINK_DEVICE_X4PRO
   if (command == Command::Status || command == Command::List || command == Command::MakeDirectory ||
       command == Command::Read || command == Command::Write || command == Command::RenameSource ||
-      command == Command::Rename)
+      command == Command::Rename || command == Command::Progress)
     command = Command::Unknown;
 #endif
   if (command != Command::Rename && command != Command::None) std::string{}.swap(renameSource);
@@ -303,6 +361,28 @@ Event dispatch(Command command, bool home, bool reader) {
       }
       return writeLine(status) ? Event::Activity : Event::None;
     }
+    case Command::Progress: {
+      if (!home) {
+        writeLine("ERR:not_on_home\n");
+        return Event::None;
+      }
+      const auto length = decoder.payloadLength();
+      auto buffer = HalMemory::allocatePsram(length + 4);
+      if (!buffer) {
+        writeLine("ERR:low_memory\n");
+        return Event::None;
+      }
+      if (!serialLogGate.claimFrame()) return Event::None;
+      progress = {std::move(buffer), length, 0, millis()};
+      if (!writeClaimed("READY\n")) {
+        finishProgress();
+        return Event::None;
+      }
+      return Event::Activity;
+    }
+    case Command::BadProgressLength:
+      writeLine("ERR:sync_size\n");
+      return Event::None;
     case Command::RenameSource:
       if (!home) {
         decoder.drain(millis());
@@ -386,10 +466,11 @@ Event dispatch(Command command, bool home, bool reader) {
 }  // namespace
 
 void reset() {
+  finishProgress();
   std::string{}.swap(renameSource);
   download.reset();
-  if (truncatedDownload) serialLogGate.releaseFrame();
-  truncatedDownload = false;
+  if (truncatedFrame) serialLogGate.releaseFrame();
+  truncatedFrame = false;
   listing.reset();
   upload.reset();
   decoder.reset();
@@ -411,17 +492,18 @@ Event poll(bool home, bool reader) {
     decoder.drain(millis());
     writeLine("ERR:not_on_home\n");
   }
+  if (progress.bytes) return pollProgress(home);
   if (download) {
     const auto step = home && logSerial ? download->pump() : Download::Step::Failed;
     if (step == Download::Step::Pending) return Event::Activity;
     if (step == Download::Step::Failed && logSerial) {
       download->ownsFrame = false;
-      truncatedDownload = true;
+      truncatedFrame = true;
     }
     download.reset();
     return step == Download::Step::Complete ? Event::Activity : Event::None;
   }
-  if (truncatedDownload) {
+  if (truncatedFrame) {
     if (!logSerial.available()) return Event::None;
     reset();
   }

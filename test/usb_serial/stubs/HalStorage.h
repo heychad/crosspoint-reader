@@ -32,6 +32,7 @@ class HalStorage {
   enum class PathStatus { Missing, Present, Failed };
   bool created = false, healthy = true, syncFails = false, closeFails = false, renameFails = false, corruptRead = false;
   std::map<std::string, std::string> files;
+  bool distinctMoveChains(const char* a, const char* b) { return clusters.at(a) != clusters.at(b); }
   bool observedSdmmcHealthy() const { return healthy; }
   bool ensureDirectoryExists(const char*) const { return !fail; }
   bool withStorageLock(bool (*operation)(void*), void* context) { return operation(context); }
@@ -105,6 +106,7 @@ class HalStorage {
     opened = path;
     if ((flags & O_EXCL) && files.count(path)) return {};
     if (flags & O_CREAT) files.try_emplace(path);
+    if (std::string(path).starts_with("/Library/cache/") && !files.count(path)) return {};
     if (files.count(path)) {
       if (flags & O_TRUNC) {
         files[path].clear();

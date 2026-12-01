@@ -386,11 +386,11 @@ void KOReaderSyncActivity::performUpload() {
   bool split = false;
   if (KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME) {
     ensureEpubLoaded();
-    SplitChapterPositions source;
-    const auto mapState = epub ? source.load(*epub) : SplitChapterPositions::State::Unavailable;
+    const auto mapState =
+        epub ? SplitChapterPositions::mapForFilename(*epub, localProgress.structuralXPath, progress.progress)
+             : SplitChapterPositions::State::Unavailable;
     split = mapState == SplitChapterPositions::State::Split;
-    if (mapState == SplitChapterPositions::State::Unavailable ||
-        (split && (!localProgress.structuralXPath || !source.toOriginal(progress.progress)))) {
+    if (mapState == SplitChapterPositions::State::Unavailable) {
       failPositionMapping();
       return;
     }

@@ -14,6 +14,7 @@ class SplitChapterPositions {
   SplitChapterPositions() = default;
   SplitChapterPositions(const SplitChapterPositions&) = delete;
   SplitChapterPositions& operator=(const SplitChapterPositions&) = delete;
+  static State mapForFilename(const Epub& book, bool structural, std::string& xpath);
   State load(const Epub& book);
   bool toOriginal(std::string& xpath) const;
   bool toSplit(std::string& xpath) const;
