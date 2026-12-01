@@ -57,6 +57,8 @@ class Activity {
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }
   virtual bool isReaderActivity() const { return false; }
+  // Called on the main task before a synchronous plugin HTTP request.
+  virtual bool allowsOnlinePluginDelivery() const { return !isReaderActivity() && !requiresExclusiveStorageLoop(); }
   virtual ReaderActivity* bookReader() { return nullptr; }
   virtual bool isReaderPage() const { return false; }
   virtual bool acceptsRemoteInput() const { return false; }

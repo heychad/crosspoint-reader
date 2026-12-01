@@ -351,6 +351,7 @@ add_test(NAME X4ProSdmmcPatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 add_test(NAME X4ProSdmmcHalObserver COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_hal_observer.py)
 add_test(NAME StorageFenceHalLifecycle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/storage_fence_integration/test_hal_lifecycle.py)
 add_test(NAME PluginOutboxReal COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/plugin_outbox/test_real.py)
+add_test(NAME PluginOnlineDelivery COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/plugin_outbox/test_online.py)
 add_test(NAME X4ProNamedPaths COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_named_paths.py)
 add_test(NAME X4ProVolumeTypePatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_volume_patch.py)
 add_test(NAME X4ProVolumeTypeGuard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sdmmc_monitor/test_volume_guard.py)

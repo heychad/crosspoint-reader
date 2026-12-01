@@ -423,8 +423,14 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
 }  // namespace
 
 void drain(GfxRenderer* renderer, const size_t maxEvents) {
+  // Rotate the starting plugin so one offline service cannot monopolize
+  // single-event polls. Each plugin still consumes its own queue in order.
+  static size_t nextSubscriber = 0;
+  const size_t first = nextSubscriber;
   size_t budget = maxEvents;
-  for (const auto& sub : subscribers) {
+  for (size_t visited = 0; visited < MAX_EVENT_PLUGINS; ++visited) {
+    const size_t slot = (first + visited) % MAX_EVENT_PLUGINS;
+    const auto& sub = subscribers[slot];
     if (budget == 0) break;
     if (sub.name[0] == '\0') continue;
     const std::string path = outboxPath(sub);
@@ -450,6 +456,7 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
     for (auto& kv : config) kv.first = "{cfg." + kv.first + "}";
 
     // Walk lines; stop at the first failure so order is preserved.
+    nextSubscriber = (slot + 1) % MAX_EVENT_PLUGINS;
     size_t pos = 0;
     bool stalled = false;
     while (pos < raw.size() && budget > 0 && !stalled) {
@@ -457,9 +464,8 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
       if (nl == std::string::npos) nl = raw.size();
       const std::string lineText = raw.substr(pos, nl - pos);
       if (!lineText.empty()) {
-        if (deliverLine(mf, lineText, token, config, renderer)) {
-          budget--;
-        } else {
+        --budget;
+        if (!deliverLine(mf, lineText, token, config, renderer)) {
           stalled = true;
           break;
         }

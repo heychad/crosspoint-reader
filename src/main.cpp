@@ -889,6 +889,28 @@ void setup() {
   allowSleepAt = millis() + 2000;
 }
 
+static void pollOnlinePluginEvents(bool userActive) {
+  static uint32_t lastInput = 0;
+  static uint32_t lastCheck = 0;
+  static uint32_t lastAttempt = 0;
+  const uint32_t now = millis();
+  if (userActive) lastInput = now;
+  if (!SETTINGS.pluginsEnabled || now - lastAttempt < 30000 || now - lastInput < 1000 || now - lastCheck < 1000) return;
+  lastCheck = now;
+  if (WiFi.status() != WL_CONNECTED) return;
+  float x, y;
+  if (gpio.isTouchHeldAt(x, y)) return;
+  for (uint8_t key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_POWER; ++key)
+    if (gpio.isPressed(key)) return;
+
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !activityManager.allowsOnlinePluginDelivery()) return;
+  trustedtime::startSync();
+  pluginevents::refreshSubscriptions();
+  pluginevents::drain(nullptr, 1);
+  lastAttempt = millis();
+}
+
 void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
@@ -981,8 +1003,9 @@ void loop() {
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
-  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() || halTiltSensor.hadActivity() ||
-      remoteActed || activityManager.preventAutoSleep()) {
+  const bool userActive = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
+                          halTiltSensor.hadActivity() || remoteActed;
+  if (userActive || activityManager.preventAutoSleep()) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
@@ -1140,6 +1163,8 @@ void loop() {
     }
   }
 
+  // Dispatch sampled input before an online handler can block the main loop.
+  pollOnlinePluginEvents(userActive);
   bool skipLoopDelay = false;
   {
     RenderLock lock(RenderLock::Mode::Try);

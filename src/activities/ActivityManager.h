@@ -169,6 +169,7 @@ class ActivityManager {
 #endif
   bool requiresExclusiveStorageLoop() const;
   bool isReaderActivity() const;
+  bool allowsOnlinePluginDelivery() const;
   // Bluetooth page turner (lib/BlePageTurner): the book in front, whether it has painted a page, and
   // a page or chapter turn from a remote. False when no book in front took the turn.
   bool isForegroundReader() const;

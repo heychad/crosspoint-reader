@@ -27,6 +27,7 @@ class KeyboardEntryActivity : public Activity {
         maxLength(maxLength),
         inputType(inputType) {}
 
+  bool allowsOnlinePluginDelivery() const override { return false; }
   void onEnter() override;
   void onExit() override;
   void loop() override;

@@ -553,6 +553,13 @@ bool ActivityManager::isReaderActivity() const {
          (currentActivity && currentActivity->isReaderActivity());
 }
 
+bool ActivityManager::allowsOnlinePluginDelivery() const {
+  if (pendingAction != PendingAction::None || !currentActivity || !currentActivity->allowsOnlinePluginDelivery())
+    return false;
+  return std::all_of(stackActivities.begin(), stackActivities.end(),
+                     [](const auto& activity) { return activity->allowsOnlinePluginDelivery(); });
+}
+
 bool ActivityManager::isForegroundReader() const {
   return pendingAction == PendingAction::None && currentActivity && currentActivity->bookReader();
 }

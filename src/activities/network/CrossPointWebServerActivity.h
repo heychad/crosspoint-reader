@@ -79,6 +79,9 @@ class CrossPointWebServerActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool allowsOnlinePluginDelivery() const override {
+    return !isApMode && !leaveRequested && webServer && webServer->idleForPluginDelivery();
+  }
   bool skipLoopDelay() override { return webServer && webServer->isRunning(); }
   bool preventAutoSleep() override { return webServer && webServer->isRunning(); }
 };

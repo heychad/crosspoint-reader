@@ -976,6 +976,14 @@ void CrossPointWebServer::begin() {
     });
   }
 
+  if (!apMode) {
+    server->addMiddleware([this](WebServer&, Middleware::Callback next) {
+      const bool handled = next();
+      lastHttpRequestAt = millis();
+      return handled;
+    });
+  }
+
   // Setup routes
   LOG_DBG("WEB", "Setting up routes...");
   auto recoveryGuard = makeUniqueNoThrow<bookmove::RecoveryGuard>();
@@ -1257,6 +1265,21 @@ void CrossPointWebServer::stop() {
   // Note: Static upload variables (uploadFileName, uploadPath, uploadError) are declared
   // later in the file and will be cleared when they go out of scope or on next upload
   LOG_DBG("WEB", "[MEM] Free heap final: %d bytes", ESP.getFreeHeap());
+}
+
+bool CrossPointWebServer::idleForPluginDelivery() const {
+  // All handlers and plugin delivery run on the same main task. Protect
+  // multi-request jobs and leave a quiet interval between HTTP exchanges.
+  if (!running || !server || server->client().connected() || wsUploadInProgress || upload.file ||
+      static_cast<uint32_t>(millis() - lastHttpRequestAt) < 1000)
+    return false;
+#if defined(FREEINK_DEVICE_X4PRO) && FREEINK_DEVICE_X4PRO
+  if (fileChecksum && fileChecksum->state() == filechecksum::State::Pending) return false;
+#if defined(CROSSPOINT_EXPERIMENTAL_INVENTORY) && CROSSPOINT_EXPERIMENTAL_INVENTORY
+  if (inventory) return false;
+#endif
+#endif
+  return true;
 }
 
 void CrossPointWebServer::handleClient() {
