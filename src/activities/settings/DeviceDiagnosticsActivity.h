@@ -15,7 +15,10 @@ class DeviceDiagnosticsActivity final : public UiListActivity {
   static constexpr int RECORDING_ROW = REFRESH_ROW + 1;
   static constexpr int TIMING_FIRST_ROW = RECORDING_ROW + 1;
   static constexpr int TIMING_COUNT = 3;
-  static constexpr int ITEM_COUNT = TIMING_FIRST_ROW + TIMING_COUNT;
+  static constexpr int EXPORT_ROW = TIMING_FIRST_ROW + TIMING_COUNT;
+  static constexpr int ITEM_COUNT = EXPORT_ROW + 1;
+  char reportPath[48]{};
+  void exportTimings();
   char timingValues[TIMING_COUNT][32]{};
 #else
   static constexpr int ITEM_COUNT = REFRESH_ROW + 1;

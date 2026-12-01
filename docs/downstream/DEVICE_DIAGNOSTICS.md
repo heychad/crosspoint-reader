@@ -24,8 +24,14 @@ and pages before and after a change. Use the indexing row for a chapter that
 actually needed a build.
 
 Recording starts off after boot. The recorder uses at most 232 bytes of RAM
-and writes no SD files. Display fit and timing on the physical X4 Pro remain
+and holds its samples in RAM. Display fit and timing on the physical X4 Pro remain
 unverified.
+
+## Saving timings without Wi-Fi
+
+On an installed build that shows **Save timings to SD card**, select it after reading. The row shows the saved path under `/zDev`. Each JSON report includes the firmware version, recording state, counts, median and maximum durations, and any recorded clipping or progress-save durations. Saving leaves the current recording and reading state intact. Earlier reports keep their own filenames. A failed save can leave a `.tmp` file.
+
+On earlier firmware, scroll to the timing rows and press **Power + Down** together. The reader saves the displayed screen as a BMP under `/screenshots/`. Capture each screen needed to show all three timing rows before rebooting. The screenshot includes the visible summary only.
 
 ## SD firmware update failures
 

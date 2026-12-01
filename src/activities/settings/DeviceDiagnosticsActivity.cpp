@@ -8,7 +8,10 @@
 #include <utility>
 
 #if FREEINK_DEVICE_X4PRO
-#include "activities/reader/EpubRenderTiming.h"
+#include <Arduino.h>
+
+#include "activities/reader/EpubTimingReport.h"
+#include "util/TimingReportFile.h"
 #endif
 #include "components/UITheme.h"
 
@@ -26,7 +29,7 @@ void DeviceDiagnosticsActivity::onEnter() {
       StrId::STR_DIAG_REFRESH,
 #if FREEINK_DEVICE_X4PRO
       StrId::STR_DIAG_EPUB_RECORDING, StrId::STR_DIAG_EPUB_TEXT,        StrId::STR_DIAG_EPUB_IMAGES,
-      StrId::STR_DIAG_EPUB_INDEXING,
+      StrId::STR_DIAG_EPUB_INDEXING,  StrId::STR_DIAG_EXPORT_TIMINGS,
 #endif
   };
   static_assert(std::size(labels) == ITEM_COUNT);
@@ -72,7 +75,29 @@ void DeviceDiagnosticsActivity::sample() {
 #endif
 }
 
+#if FREEINK_DEVICE_X4PRO
+void DeviceDiagnosticsActivity::exportTimings() {
+  epubtiming::Measurements samples;
+  {
+    RenderLock lock(*this);
+    samples = epubtiming::captureMeasurements();
+  }
+  char body[512];
+  const size_t length = epubtiming::formatMeasurements(samples, body, CROSSPOINT_VERSION);
+  char path[sizeof(reportPath)]{};
+  const bool saved = length && epubtiming::writeReportFile(Storage, body, length, millis(), path);
+  RenderLock lock(*this);
+  if (saved) snprintf(reportPath, sizeof(reportPath), "%s", path);
+  rows[EXPORT_ROW].value = saved ? reportPath : tr(STR_DIAG_EXPORT_FAILED);
+  app.clearTapFlash();
+  requestUpdate();
+}
+#endif
+
 void DeviceDiagnosticsActivity::activateIndex(int index) {
+#if FREEINK_DEVICE_X4PRO
+  if (index == EXPORT_ROW) return exportTimings();
+#endif
   if (index != REFRESH_ROW
 #if FREEINK_DEVICE_X4PRO
       && index != RECORDING_ROW
