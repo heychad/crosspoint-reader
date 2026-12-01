@@ -28,9 +28,7 @@ std::array<uint8_t, 32> entry(const char* sfn, bool directory, unsigned bytes) {
 void testDownloads() {
   const std::string path = "/zDev/timings-sample.json";
   const auto request = [](const std::string& path) {
-    auto frame = list(path);
-    frame[4] = 'R';
-    return frame;
+    return "CMNDT" + std::string{static_cast<char>(path.size()), '\0'} + path;
   };
   const auto le32 = [](uint32_t value) {
     std::string result;
@@ -48,6 +46,13 @@ void testDownloads() {
     assert(serialLogGate.beginLog());
     serialLogGate.endLog();
   };
+  // CrossInk 2.0.0 handleCommand: T downloads, R removes. Never treat R as a read.
+  Storage.files["/zDev/test.txt"] = "preserve";
+  logSerial.output.clear();
+  send(std::string("CMNDR\x0e\x00/zDev/test.txt", 21));
+  send("");
+  assert(logSerial.output == "ERR:unknown_cmd\n" && Storage.files.at("/zDev/test.txt") == "preserve");
+  serialTime += 1001;
   logSerial.writable = 3;
   roundTrip("", 0);
   roundTrip("123456789", 0xcbf43926);

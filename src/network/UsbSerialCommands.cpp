@@ -52,7 +52,7 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
         case 'K':
           pathCommand = Command::MakeDirectory;
           break;
-        case 'R':
+        case 'T':
           pathCommand = Command::Read;
           break;
         case 'W':
