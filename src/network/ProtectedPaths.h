@@ -16,10 +16,11 @@ namespace protectedpaths {
 inline constexpr std::string_view DEVELOPMENT_ROOT = "/zDev";
 inline constexpr std::string_view BOOK_DELETION_QUEUE = "/zDev/Library deletions";
 inline constexpr std::string_view BOOK_MOVE_JOURNALS = "/.book-moves";
+inline constexpr char USB_UPLOAD_STAGE[] = "/.crosspoint/usb-upload.tmp";
 enum class PathAccess { Read, Write, Remove };
 
 inline constexpr const char* SENSITIVE_FILES[] = {"/.crosspoint/wifi.json", "/.crosspoint/opds.json",
-                                                  "/.crosspoint/koreader.json"};
+                                                  "/.crosspoint/koreader.json", USB_UPLOAD_STAGE};
 
 // SdFat also opens a name by its generated 8.3 alias (".crosspoint" is
 // CROSSP~1), which no spelling check can map back to the long name.

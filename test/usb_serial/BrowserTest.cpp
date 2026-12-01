@@ -1,8 +1,11 @@
 #include <Arduino.h>
 #include <CrossPointSettings.h>
 #include <HalStorage.h>
+#include <LibraryBuilder.h>
 #include <Logging.h>
 #include <UsbSerialBrowser.h>
+#include <esp_rom_crc.h>
+#include <util/BookMove.h>
 
 #include <cassert>
 using usbserial::Event;
@@ -20,8 +23,157 @@ std::array<uint8_t, 32> entry(const char* sfn, bool directory, unsigned bytes) {
   record[28] = bytes;
   return record;
 }
+void testUploads() {
+  const auto writeHeader = [](const std::string& path, uint32_t length) {
+    std::string frame = list(path);
+    frame[4] = 'W';
+    for (int i = 0; i < 4; ++i) frame += static_cast<char>(length >> (8 * i));
+    return frame;
+  };
+  const std::string target = "/Library/Book.epub";
+  const auto header = writeHeader(target, 9);
+  for (char byte : header) send(std::string(1, byte));
+  assert(logSerial.output == "READY\n");
+  send("123456789");
+  send("");
+  assert(logSerial.output.back() == '\x06');
+  // Published CRC-32 check vector for "123456789", little endian.
+  assert(!Storage.files.count(target));
+  send(std::string("\x26\x39\xf4\xcb", 4));
+  send("");
+  assert(Storage.files.at(target) == "123456789" && logSerial.output.ends_with("OK\n") && library::dirtyMarks == 1);
+  logSerial.output.clear();
+  send(header);
+  assert(logSerial.output == "ERR:destination_exists\n" && Storage.files.at(target) == "123456789");
+  serialTime += 1001;
+  const std::string other = "/Library/Other.epub";
+  const std::string stage = "/.crosspoint/usb-upload.tmp";
+  logSerial.output.clear();
+  send(writeHeader(other, 257));
+  send(std::string(256, 'a'));
+  assert(logSerial.output == "READY\n\x06" && Storage.files.at(stage).size() == 256);
+  logSerial.attached = false;
+  send("");
+  logSerial.attached = true;
+  assert(!Storage.files.count(other));
+  logSerial.output.clear();
+  send(writeHeader(other, 1));
+  Storage.syncFails = true;
+  send("a");
+  Storage.syncFails = false;
+  assert(logSerial.output == "READY\nERR:write\n" && !Storage.files.count(other));
+  serialTime += 1001;
+  logSerial.output.clear();
+  send(writeHeader(other, 9));
+  Storage.corruptRead = true;
+  send("123456789");
+  send("");
+  Storage.corruptRead = false;
+  send(std::string("\x26\x39\xf4\xcb", 4));
+  send("");
+  assert(logSerial.output.ends_with("ERR:crc\n") && !Storage.files.count(other));
+  serialTime += 1001;
+  logSerial.output.clear();
+  send(writeHeader(other, 0));
+  Storage.files[other] = "other writer";
+  send(std::string(4, '\0'));
+  send("");
+  assert(logSerial.output.ends_with("ERR:write\n") && Storage.files.at(other) == "other writer");
+  serialTime += 1001;
+  logSerial.output.clear();
+  const auto crcBytes = [](const std::string& bytes) {
+    uint32_t crc = esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+    std::string result;
+    for (int i = 0; i < 4; ++i) result += static_cast<char>(crc >> (8 * i));
+    return result;
+  };
+  const std::string longPath = "/Library/Illustrated.EPUB";
+  std::string body(32769, 'a');
+  for (size_t i = 0; i < body.size(); ++i) body[i] = static_cast<char>(i % 251);
+  send(writeHeader(longPath, body.size()));
+  for (size_t i = 0; i < body.size(); i += 256) {
+    logSerial.output.clear();
+    send(body.substr(i, 256));
+    assert(logSerial.output == (i + 256 < body.size() ? "\x06" : ""));
+  }
+  serialTime += 1001;
+  send("");
+  assert(logSerial.output == "BUSY:write:16384\n");
+  send("");
+  send("");
+  assert(logSerial.output.ends_with("\x06"));
+  send(crcBytes(body));
+  assert(logSerial.output.ends_with("OK\n") && Storage.files.at(longPath) == body && !Storage.files.count(stage));
+
+  for (unsigned cause = 0; cause < 4; ++cause) {
+    const std::string interrupted = "/Library/Interrupted.epub";
+    logSerial.output.clear();
+    send(writeHeader(interrupted, 512));
+    send(std::string(256, 'x'));
+    assert(logSerial.output == "READY\n\x06");
+    if (cause == 0) {
+      serialTime += 45001;
+      send("");
+      assert(logSerial.output.ends_with("ERR:timeout\n"));
+    } else if (cause == 1) {
+      send("", false, true);
+      assert(logSerial.output.ends_with("ERR:not_on_home\n"));
+    } else if (cause == 2) {
+      usbserial::cancelBeforeRawDrive();
+      usbserial::reset();
+    } else {
+      logSerial.attached = false;
+      send("");
+      logSerial.attached = true;
+    }
+    assert(!Storage.files.count(interrupted) && !Storage.files.count(stage));
+    serialTime += 1001;
+  }
+
+  logSerial.output.clear();
+  send(writeHeader("/Library/Another.epub", 0), false, true);
+  assert(logSerial.output == "ERR:not_on_home\n");
+  serialTime += 1001;
+  logSerial.output.clear();
+  bookmove::pendingMove = true;
+  send(writeHeader("/Library/Another.epub", 0));
+  assert(logSerial.output == "ERR:book_move_pending\n" && !Storage.files.count(stage));
+  bookmove::pendingMove = false;
+  serialTime += 1001;
+  logSerial.output.clear();
+  const std::string emptyPath = "/Library/Empty.epub";
+  send(writeHeader(emptyPath, 0));
+  send(std::string(4, '\0'));
+  assert(logSerial.output == "READY\nOK\n" && Storage.files.count(emptyPath) && Storage.files.at(emptyPath).empty());
+  logSerial.output.clear();
+  const std::string failedPath = "/Library/Failed.epub";
+  send(writeHeader(failedPath, 9));
+  send("123456789");
+  send("");
+  ++Storage.generation;
+  send(crcBytes("123456789"));
+  assert(logSerial.output.ends_with("ERR:write\n") && !Storage.files.count(failedPath));
+  serialTime += 1001;
+  logSerial.output.clear();
+  send(writeHeader(failedPath, 9));
+  send("123456789");
+  send("");
+  Storage.renameFails = true;
+  send(crcBytes("123456789"));
+  Storage.renameFails = false;
+  assert(logSerial.output.ends_with("ERR:write\n") && !Storage.files.count(failedPath) && !Storage.files.count(stage));
+  serialTime += 1001;
+  logSerial.output.clear();
+  SETTINGS.showHiddenFiles = true;
+  send(list("/.crosspoint/USB-UPLOAD.TMP"));
+  assert(logSerial.output == "ERR:protected_path\n");
+  SETTINGS.showHiddenFiles = false;
+  logSerial.output.clear();
+}
 }  // namespace
+
 int main() {
+  testUploads();
   assert(serialLogGate.beginLog());
   assert(serialLogGate.claimFrame() && !serialLogGate.claimFrame());
   assert(!serialLogGate.logsDrained() && !serialLogGate.beginLog());
@@ -113,7 +265,7 @@ int main() {
   send("");
   assert(logSerial.output == "ERR:mkdir_not_visible\n");
   logSerial.output.clear();
-  send("CMNDW");
+  send("CMNDQ");
   send("CMNDS");
   assert(logSerial.output == "ERR:unknown_cmd\n");
   serialTime += 1001;

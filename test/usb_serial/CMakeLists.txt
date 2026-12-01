@@ -4,8 +4,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
 endif()
 set(reader_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+find_package(ZLIB REQUIRED)
 add_executable(UsbSerialBrowserTest BrowserTest.cpp
-  ${reader_root}/src/network/UsbSerialCommands.cpp ${reader_root}/src/network/UsbSerialBrowser.cpp)
+  ${reader_root}/src/network/UsbSerialCommands.cpp ${reader_root}/src/network/UsbSerialBrowser.cpp
+  ${reader_root}/src/network/UsbSerialUpload.cpp)
+target_link_libraries(UsbSerialBrowserTest PRIVATE ZLIB::ZLIB)
 target_compile_features(UsbSerialBrowserTest PRIVATE cxx_std_20)
 target_compile_definitions(UsbSerialBrowserTest PRIVATE FREEINK_DEVICE_X4PRO=1 CROSSPOINT_VERSION="test-x4pro")
 target_compile_options(UsbSerialBrowserTest PRIVATE -UNDEBUG -Wall -Wextra -Werror)

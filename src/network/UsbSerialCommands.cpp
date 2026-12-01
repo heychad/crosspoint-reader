@@ -9,8 +9,8 @@ void Decoder::reset() {
 Command Decoder::expire(uint32_t now) {
   if (uint32_t(now - lastByte) < (state == State::Path ? 2000U : 1000U)) return Command::None;
   if (state == State::Line && used) return feed('\n', now);
-  const bool incomplete =
-      state == State::Opcode || state == State::LengthLow || state == State::LengthHigh || state == State::Path;
+  const bool incomplete = state == State::Opcode || state == State::LengthLow || state == State::LengthHigh ||
+                          state == State::Path || state == State::FileSize;
   reset();
   return incomplete ? Command::Timeout : Command::None;
 }
@@ -45,8 +45,8 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
         reset();
         return Command::Status;
       }
-      if (byte == 'A' || byte == 'K') {
-        pathCommand = byte == 'A' ? Command::List : Command::MakeDirectory;
+      if (byte == 'A' || byte == 'K' || byte == 'W') {
+        pathCommand = byte == 'A' ? Command::List : (byte == 'K' ? Command::MakeDirectory : Command::Write);
         state = State::LengthLow;
         return Command::None;
       }
@@ -72,8 +72,19 @@ Command Decoder::feed(uint8_t byte, uint32_t now) {
       bytes[used++] = byte;
       if (used != expected) return Command::None;
       bytes[used] = 0;
+      if (pathCommand == Command::Write) {
+        state = State::FileSize;
+        used = 0;
+        size = 0;
+        return Command::None;
+      }
       reset();
       return pathCommand;
+    case State::FileSize:
+      size |= uint32_t(byte) << (8 * used++);
+      if (used != 4) return Command::None;
+      reset();
+      return Command::Write;
     case State::DiscardLine:
       if (byte == '\n') reset();
       return Command::None;

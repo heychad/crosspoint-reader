@@ -1,6 +1,10 @@
 #pragma once
+#include <fcntl.h>
+
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 class HalStorage {
@@ -16,9 +20,26 @@ class HalStorage {
   std::vector<std::array<uint8_t, 32>> records;
   std::string opened;
   enum class PathStatus { Missing, Present, Failed };
-  bool created = false;
+  bool created = false, healthy = true, syncFails = false, closeFails = false, renameFails = false, corruptRead = false;
+  std::map<std::string, std::string> files;
+  bool observedSdmmcHealthy() const { return healthy; }
+  bool ensureDirectoryExists(const char*) const { return !fail; }
+  bool withStorageLock(bool (*operation)(void*), void* context) { return operation(context); }
+  bool remove(const char* path) {
+    ++generation;
+    return files.erase(path) != 0;
+  }
+  bool rename(const char* from, const char* to) {
+    if (renameFails || !files.count(from) || files.count(to)) return false;
+    files.emplace(to, std::move(files.at(from)));
+    files.erase(from);
+    ++generation;
+    return true;
+  }
   PathStatus lookupPath(const char* path) const {
     if (fail) return PathStatus::Failed;
+    if (std::string(path).starts_with("/Library/"))
+      return files.count(path) ? PathStatus::Present : PathStatus::Missing;
     return std::string(path) == "/AUTHORS" && !created ? PathStatus::Missing : PathStatus::Present;
   }
   bool mkdir(const char* path, bool parents) {
@@ -26,7 +47,7 @@ class HalStorage {
     return created;
   }
   struct File {
-    bool exists, directory;
+    bool exists = false, directory = false;
     std::string name;
     size_t getName(char* buffer, size_t size) const {
       if (name.size() >= size) return 0;
@@ -35,10 +56,37 @@ class HalStorage {
     }
     explicit operator bool() const { return exists; }
     bool isDirectory() const { return directory; }
-    bool close() const { return true; }
+    HalStorage* storage = nullptr;
+    std::string* bytes = nullptr;
+    size_t pos = 0;
+    bool close() const { return !storage || !storage->closeFails; }
+    size_t fileSize64() const { return bytes->size(); }
+    bool sync() const { return !storage->syncFails; }
+    bool hasError() const { return false; }
+    bool seek(size_t offset) {
+      pos = offset;
+      return offset <= bytes->size();
+    }
+    int read(void* out, size_t n) {
+      n = std::min(n, bytes->size() - pos);
+      memcpy(out, bytes->data() + pos, n);
+      if (storage->corruptRead && n) static_cast<uint8_t*>(out)[0] ^= 1;
+      pos += n;
+      return int(n);
+    }
+    size_t write(const uint8_t* input, size_t n) {
+      bytes->append(reinterpret_cast<const char*>(input), n);
+      ++storage->generation;
+      return n;
+    }
   };
-  File openChecked(const char* path) {
+  File openChecked(const char* path, int flags = O_RDONLY) {
     opened = path;
+    if (flags & O_CREAT) files.try_emplace(path);
+    if (files.count(path)) {
+      if (flags & O_TRUNC) files[path].clear();
+      return {true, false, path, this, &files.at(path)};
+    }
     return {opened != "/missing", opened != "/book.epub", opened.substr(opened.rfind('/') + 1)};
   }
   bool beginMutationSnapshot(MutationSnapshot& s) const {
@@ -55,4 +103,5 @@ class HalStorage {
     return SnapshotRead::Record;
   }
 };
+using HalFile = HalStorage::File;
 inline HalStorage Storage;

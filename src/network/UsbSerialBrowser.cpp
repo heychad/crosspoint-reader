@@ -17,11 +17,15 @@
 #include "CrossPointSettings.h"
 #include "ProtectedPaths.h"
 #include "UsbSerialCommands.h"
+#include "UsbSerialUpload.h"
 #include "network/sync/PathDirectoryScan.h"
 
 namespace usbserial {
 namespace {
 Decoder decoder;
+std::unique_ptr<Upload> upload;
+uint32_t lastUploadByte = 0, lastReport = 0;
+bool verifying = false;
 
 bool writeLine(std::string_view line) {
   if (!serialLogGate.claimFrame()) return false;
@@ -165,7 +169,8 @@ void beginDirectory(const char* input, bool create) {
 
 Event dispatch(Command command, bool home, bool reader) {
 #if !defined(FREEINK_DEVICE_X4PRO) || !FREEINK_DEVICE_X4PRO
-  if (command == Command::Status || command == Command::List || command == Command::MakeDirectory)
+  if (command == Command::Status || command == Command::List || command == Command::MakeDirectory ||
+      command == Command::Write)
     command = Command::Unknown;
 #endif
   switch (command) {
@@ -184,6 +189,25 @@ Event dispatch(Command command, bool home, bool reader) {
         return Event::None;
       }
       return writeLine(status) ? Event::Activity : Event::None;
+    }
+    case Command::Write: {
+      auto path = directoryPath(decoder.path(), false, protectedpaths::PathAccess::Write);
+      const char* error = "ERR:not_on_home\n";
+      if (home && path.empty()) error = "ERR:protected_path\n";
+      if (home && !path.empty()) {
+        upload = makeUniqueNoThrow<Upload>();
+        error = upload ? upload->begin(std::move(path), decoder.fileSize()) : "ERR:oom\n";
+      }
+      if (error || !writeLine("READY\n")) {
+        if (upload) upload->cancel();
+        upload.reset();
+        decoder.drain(millis());
+        if (error) writeLine(error);
+        return Event::None;
+      }
+      lastReport = lastUploadByte = millis();
+      verifying = false;
+      return Event::Activity;
     }
     case Command::MakeDirectory:
     case Command::List:
@@ -216,13 +240,65 @@ Event dispatch(Command command, bool home, bool reader) {
 
 void reset() {
   listing.reset();
+  upload.reset();
   decoder.reset();
+}
+
+void cancelBeforeRawDrive() {
+  if (upload) upload->cancel();
+  reset();
 }
 
 Event poll(bool home, bool reader) {
   if (!logSerial && !logSerial.available()) {
+    if (upload) upload->cancel();
     reset();
     return Event::None;
+  }
+  if (upload) {
+    const auto fail = [](const char* reason) {
+      if (logSerial) writeLine(reason);
+      upload->cancel();
+      upload.reset();
+      decoder.drain(millis());
+      return Event::None;
+    };
+    if (!home || !logSerial) return fail("ERR:not_on_home\n");
+    if (verifying) {
+      const auto step = upload->verify();
+      if (step == Upload::Step::Error) return fail(upload->error);
+      if (step == Upload::Step::Ack) {
+        verifying = false;
+        if (!writeLine("\x06")) return fail("ERR:write\n");
+        lastUploadByte = millis();
+      } else if (uint32_t(millis() - lastReport) >= 1000) {
+        if (!writeLine("BUSY:write:" + std::to_string(upload->verifiedBytes()) + "\n")) return fail("ERR:write\n");
+        lastReport = millis();
+      }
+      return Event::Activity;
+    }
+    if (uint32_t(millis() - lastUploadByte) > 45000) return fail("ERR:timeout\n");
+    for (int i = 0; i < 256 && logSerial.available(); ++i) {
+      const int byte = logSerial.read();
+      if (byte < 0) break;
+      lastUploadByte = millis();
+      const auto step = upload->receive(static_cast<uint8_t>(byte));
+      if (step == Upload::Step::Error) return fail(upload->error);
+      if (step == Upload::Step::Ack) {
+        if (!writeLine("\x06")) return fail("ERR:write\n");
+        break;
+      }
+      if (step == Upload::Step::Verify) {
+        verifying = true;
+        break;
+      }
+      if (step == Upload::Step::Saved) {
+        upload.reset();
+        writeLine("OK\n");
+        break;
+      }
+    }
+    return Event::Activity;
   }
   if (listing) {
     if (!home || listing->showHidden != bool(SETTINGS.showHiddenFiles)) {
