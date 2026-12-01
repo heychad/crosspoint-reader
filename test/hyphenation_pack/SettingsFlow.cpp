@@ -51,6 +51,14 @@ struct FileBrowserActivity : Activity {
     assert(path == "/.crossink/hyphenation");
   }
 };
+namespace AssetCatalog {
+enum class Kind { Hyphenation };
+}
+struct OnlinePackActivity : Activity {
+  OnlinePackActivity(GfxRenderer& r, MappedInputManager& i, AssetCatalog::Kind kind) : Activity("", r, i) {
+    assert(kind == AssetCatalog::Kind::Hyphenation);
+  }
+};
 struct ConfirmationActivity : Activity {
   bool only;
   ConfirmationActivity(GfxRenderer& r, MappedInputManager& i, std::string, std::string, std::string, std::string,
@@ -120,7 +128,7 @@ int main() {
   MappedInputManager input;
   HyphenationPacksActivity page(renderer, input);
   page.onEnter();
-  assert(screen<EnumSelectionActivity>().rows.size() == 2);
+  assert(screen<EnumSelectionActivity>().rows.size() == 3);
   answer({false, MenuResult{0}});
   screen<FileBrowserActivity>();
   answer({true, {}});
@@ -134,6 +142,14 @@ int main() {
   assert(!screen<ConfirmationActivity>().only);
   answer({true, {}});
   answer({false, MenuResult{1}});
+  screen<OnlinePackActivity>();
+  answer({true, {}});
+  screen<EnumSelectionActivity>();
+  answer({false, MenuResult{1}});
+  answer({false, FilePathResult{"/hyph-da.cphyph"}});
+  assert(!screen<ConfirmationActivity>().only);
+  answer({true, {}});
+  answer({false, MenuResult{2}});
   assert(!screen<ConfirmationActivity>().only);
   answer({true, {}});
   assert(!hyphenationreader::installs && !hyphenationreader::removals && !finished);
@@ -151,7 +167,7 @@ int main() {
   finished = false;
   hyphenationreader::pending = false;
   page.onEnter();
-  answer({false, MenuResult{1}});
+  answer({false, MenuResult{2}});
   answer({false, {}});
   assert(hyphenationreader::removals == 1 && screen<ConfirmationActivity>().only);
   answer({false, {}});

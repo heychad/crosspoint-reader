@@ -26,6 +26,12 @@ struct ActivityResult {
 struct Actor {
   virtual ~Actor() = default;
 };
+namespace AssetCatalog {
+enum class Kind { Translation };
+}
+struct OnlinePackActivity : Actor {
+  OnlinePackActivity(int, int, AssetCatalog::Kind kind) { assert(kind == AssetCatalog::Kind::Translation); }
+};
 struct FileBrowserActivity : Actor {
   enum class Mode { PickLanguage };
   FileBrowserActivity(int, int, const char* directory, Mode mode) {
@@ -61,7 +67,8 @@ namespace uilanguagepacks {
 int installs = 0;
 bool replaced = false;
 language_cache::Result inspectFile(const char* path, language_cache::Metadata& m) {
-  if (!std::string(path).ends_with("/custom.yaml")) return language_cache::Result::Invalid;
+  if (!std::string(path).ends_with("/custom.yaml") && !std::string(path).ends_with("/CUSTOM.yaml"))
+    return language_cache::Result::Invalid;
   std::strcpy(m.name, "Test language");
   std::strcpy(m.code, replaced ? "NEW" : "CUSTOM");
   return language_cache::Result::Ok;
@@ -91,6 +98,7 @@ struct LanguageSelectActivity {
   void finish() { finished = true; }
   const std::string& message() const { return dynamic_cast<ConfirmationActivity&>(*child).message; }
   std::unique_ptr<uilanguagepacks::Catalog> catalog;
+  void downloadPack();
   void choosePack();
   void pickPack();
   void confirmPack(std::string path, const char* expectedCode);
@@ -131,6 +139,21 @@ int main(int argc, char**) {
     screen.reply({false, {}});
   }
   assert(SETTINGS.saves == 2 && uilanguagepacks::installs == 2 && screen.finished);
+
+  screen.downloadPack();
+  assert(dynamic_cast<OnlinePackActivity*>(screen.child.get()));
+  screen.reply({true, {}});
+  screen.downloadPack();
+  screen.reply({false, FilePathResult{"/cache/CUSTOM.yaml"}});
+  assert(screen.message() == "Test language (CUSTOM)");
+  screen.reply({true, {}});
+  uilanguagepacks::replaced = true;
+  screen.downloadPack();
+  screen.reply({false, FilePathResult{"/cache/CUSTOM.yaml"}});
+  assert(screen.message() == "STR_UI_PACK_CHANGED");
+  screen.reply({false, {}});
+  uilanguagepacks::replaced = false;
+  assert(SETTINGS.saves == 2 && uilanguagepacks::installs == 2);
 
   auto directory = std::filesystem::path(std::getenv("CROSSINK_TEST_SD")) / ".crossink/languages";
   screen.choosePack();

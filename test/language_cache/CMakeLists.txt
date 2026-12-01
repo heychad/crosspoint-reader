@@ -50,16 +50,21 @@ target_include_directories(LanguageCatalogCheck PRIVATE ${REPO_ROOT}/lib/AssetCa
 add_test(NAME LanguageDownloadCatalog COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/catalog_test.py
   ${REPO_ROOT} $<TARGET_FILE:LanguageCatalogCheck> $<TARGET_FILE:LanguagePackCheck>)
 
-add_executable(AssetTransportCheck AssetTransportCheck.cpp ${schema_dir}/I18nStrings.cpp
+add_executable(AssetTransportCheck AssetTransportCheck.cpp AssetPackStoreCheck.cpp
+  ${REPO_ROOT}/src/network/AssetPackStore.cpp ${schema_dir}/I18nStrings.cpp
   ${REPO_ROOT}/src/network/AssetCatalogTransport.cpp ${REPO_ROOT}/lib/AssetCatalog/AssetCatalog.cpp
   ${REPO_ROOT}/lib/AssetCompanionIndex/AssetCompanionIndex.cpp)
 target_compile_features(AssetTransportCheck PRIVATE cxx_std_20)
 target_compile_options(AssetTransportCheck PRIVATE -UNDEBUG -Wno-deprecated-declarations)
 target_include_directories(AssetTransportCheck PRIVATE ${schema_dir} ${REPO_ROOT}/test/personal_update/stubs
+  ${REPO_ROOT}/test/asset_cache_storage/stubs
   ${REPO_ROOT}/lib/LanguageCache ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/lib/AssetCatalog ${REPO_ROOT}/lib/AssetCompanionIndex ${REPO_ROOT}/src/network)
 if(NOT APPLE)
   find_package(OpenSSL REQUIRED)
   target_link_libraries(AssetTransportCheck PRIVATE OpenSSL::Crypto)
 endif()
 add_test(NAME AssetCatalogTransport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/transport_test.py
+  ${REPO_ROOT} $<TARGET_FILE:AssetTransportCheck>)
+
+add_test(NAME AssetPackStore COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/store_test.py
   ${REPO_ROOT} $<TARGET_FILE:AssetTransportCheck>)

@@ -1143,3 +1143,7 @@ STR_UI_PACK_SAVE_FAILED: "Could not save the language setting."
 STR_UI_PACK_DUPLICATE: "Multiple packs use this language code. Choose a file to install."
 STR_UI_PACK_CHANGED: "The pack changed. Open the language list again."
 STR_UI_PACK_CATALOG_LIMIT: "Too many language packs or long names to list. Browse files to select one."
+
+STR_ASSET_NOT_PUBLISHED: "No download is available for this firmware."
+STR_ASSET_VERIFY_FAILED: "The downloaded files did not pass verification."
+STR_ASSET_SD_FAILED: "Could not save the download. Check the SD card and retry."

@@ -12,6 +12,7 @@
 #include "EnumSelectionActivity.h"
 #include "I18nKeys.h"
 #include "MappedInputManager.h"
+#include "OnlinePackActivity.h"
 #include "UiLanguagePacks.h"
 #include "activities/home/FileBrowserActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -52,9 +53,11 @@ void LanguageSelectActivity::onEnter() {
     rowItems[builtinCount].actionValue = builtinCount;
     nav.selected = builtinCount;
   }
-  const int installRow = listCount() - 1;
+  const int installRow = listCount() - 2;
   rowItems[installRow].label = tr(STR_HYPH_INSTALL_SD);
   rowItems[installRow].actionValue = installRow;
+  rowItems[installRow + 1].label = tr(STR_DOWNLOAD);
+  rowItems[installRow + 1].actionValue = installRow + 1;
 }
 
 const char* LanguageSelectActivity::headerTitle() const { return tr(STR_LANGUAGE); }
@@ -65,7 +68,8 @@ void LanguageSelectActivity::activateIndex(const int index) {
   app.clearTapFlash();
   nav.selected = index;
   if (index < 0 || index >= listCount()) return;
-  if (index == listCount() - 1) return choosePack();
+  if (index == listCount() - 2) return choosePack();
+  if (index == listCount() - 1) return downloadPack();
   if (index == builtinCount) return finish();
   const uint8_t langIndex = SORTED_LANGUAGE_INDICES[index];
 
@@ -77,6 +81,21 @@ void LanguageSelectActivity::activateIndex(const int index) {
 
   // Return to previous page
   finish();
+}
+
+void LanguageSelectActivity::downloadPack() {
+  auto online = makeUniqueNoThrow<OnlinePackActivity>(renderer, mappedInput, AssetCatalog::Kind::Translation);
+  if (!online) return showMessage(tr(STR_MEMORY_ERROR));
+  startActivityForResult(std::move(online), [this](const ActivityResult& result) {
+    const auto* file = std::get_if<FilePathResult>(&result.data);
+    if (result.isCancelled || !file) return;
+    // The store names the file with the selected catalog code. Bind the confirmation to that selection.
+    const auto start = file->path.rfind('/');
+    if (start == std::string::npos || !file->path.ends_with(".yaml") || file->path.size() <= start + 6)
+      return showMessage(tr(STR_UI_PACK_CHANGED));
+    const auto code = file->path.substr(start + 1, file->path.size() - start - 6);
+    confirmPack(file->path, code.c_str());
+  });
 }
 
 void LanguageSelectActivity::choosePack() {

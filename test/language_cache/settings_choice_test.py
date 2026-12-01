@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as temporary:
     source = (root / "src/activities/settings/LanguageSelectActivity.cpp").read_text()
     (directory / "picker_methods.inc").write_text("\n".join(
         method("void LanguageSelectActivity::" + name + "(")
-        for name in ("choosePack", "pickPack", "confirmPack", "offerFileBrowser", "showMessage")))
+        for name in ("downloadPack", "choosePack", "pickPack", "confirmPack", "offerFileBrowser", "showMessage")))
     subprocess.run([compiler, "-std=c++20", "-DSIMULATOR", "-I", directory, "-I", root / "src",
                     "-I", root / "test/asset_cache_storage/stubs", "-I", root / "lib/hal",
                     "-I", root / "lib/LanguageCache", "-I", root / "lib/Memory",

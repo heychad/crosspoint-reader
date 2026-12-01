@@ -36,7 +36,10 @@ bool capture(void* ctx, const uint8_t* data, size_t n) {
 }
 }  // namespace
 
+int checkPackStore(const char* fixtures, const char* group, const char* code);
+
 int main(int argc, char** argv) {
+  if (argc == 5 && std::string(argv[1]) == "store") return checkPackStore(argv[2], argv[3], argv[4]);
   assert(argc == 7);
   const bool menu = std::string(argv[1]) == "translation";
   const auto kind = menu ? AssetCatalog::Kind::Translation : AssetCatalog::Kind::Hyphenation;

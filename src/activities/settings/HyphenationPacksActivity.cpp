@@ -6,6 +6,7 @@
 
 #include "EnumSelectionActivity.h"
 #include "HyphenationPackReader.h"
+#include "OnlinePackActivity.h"
 #include "activities/home/FileBrowserActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 
@@ -33,8 +34,9 @@ void HyphenationPacksActivity::showMenu() {
   if (hyphenationreader::restartRequired()) return showResult(Result::RestartRequired);
   labels[0] = tr(STR_HYPH_INSTALL_SD);
   hyphenation_pack::Entry entry;
-  size_t count = 1;
-  while (count < labels.size() && hyphenationreader::installedAt(count - 1, entry)) {
+  labels[1] = tr(STR_DOWNLOAD);
+  size_t count = 2;
+  while (count < labels.size() && hyphenationreader::installedAt(count - 2, entry)) {
     labels[count++] = std::string(tr(STR_HYPH_REMOVE)) + " (" + entry.code + ")";
   }
   auto menu = makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, StrId::STR_HYPH_PACKS,
@@ -44,8 +46,19 @@ void HyphenationPacksActivity::showMenu() {
     const auto* selection = std::get_if<MenuResult>(&result.data);
     if (result.isCancelled || !selection || selection->action < 0) return finish();
     if (!selection->action) return pickSource();
+    if (selection->action == 1) {
+      auto online = makeUniqueNoThrow<OnlinePackActivity>(renderer, mappedInput, AssetCatalog::Kind::Hyphenation);
+      if (!online) return showResult(Result::Memory);
+      return startActivityForResult(std::move(online), [this](const ActivityResult& result) {
+        const auto* file = std::get_if<FilePathResult>(&result.data);
+        if (result.isCancelled || !file) return showMenu();
+        char code[3];
+        if (!hyphenationreader::codeFromSourcePath(file->path.c_str(), code)) return showResult(Result::Invalid);
+        confirm(file->path, code);
+      });
+    }
     hyphenation_pack::Entry selected;
-    if (!hyphenationreader::installedAt(selection->action - 1, selected)) return showResult(Result::Unavailable);
+    if (!hyphenationreader::installedAt(selection->action - 2, selected)) return showResult(Result::Unavailable);
     confirm({}, selected.code);
   });
 }

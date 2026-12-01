@@ -118,6 +118,7 @@ class HalStorage {
     const char* root = std::getenv("CROSSINK_TEST_SD");
     return HalFile(std::string(root ? root : ".") + path, flags);
   }
+  HalFile openChecked(const char* path, int flags = O_RDONLY) { return open(path, flags); }
   enum class PathStatus { Missing, Present, Failed };
   inline static bool failLookup = false;
   PathStatus lookupPath(const char* path) {
@@ -139,6 +140,10 @@ class HalStorage {
     if (failRename) return false;
     const std::string root = std::getenv("CROSSINK_TEST_SD");
     return std::rename((root + from).c_str(), (root + to).c_str()) == 0;
+  }
+  bool replaceFile(const char* from, const char* to) {
+    if (exists(to) && !remove(to)) return false;
+    return rename(from, to);
   }
   bool remove(const char* path) {
     const char* root = std::getenv("CROSSINK_TEST_SD");

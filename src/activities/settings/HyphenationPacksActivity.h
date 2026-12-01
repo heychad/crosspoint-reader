@@ -14,7 +14,7 @@ class HyphenationPacksActivity final : public Activity {
 
  private:
   // EnumSelectionActivity borrows its parent's labels until the picker closes.
-  std::array<std::string, hyphenation_pack::MAX_PACKS + 1> labels;
+  std::array<std::string, hyphenation_pack::MAX_PACKS + 2> labels;
   void showMenu();
   void pickSource();
   void confirm(std::string path, std::string code);
