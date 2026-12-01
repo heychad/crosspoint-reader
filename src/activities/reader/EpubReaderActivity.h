@@ -318,6 +318,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // Protection error captured by loadBook() for handleLoadFailure(); the
   // failed Epub itself does not outlive loadBook().
   std::string loadProtectionError;
+  bool progressLoadFailed = false;
 
   BookReaderPreferences bookPreferences;
   bool bookSettingsActive = false;

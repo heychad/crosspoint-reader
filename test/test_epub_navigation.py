@@ -15,6 +15,9 @@ call_end = reader.index("\n\n  if (targetSpineIndex", call_start)
 resume_start = reader.index("  epub->setupCacheDir();", reader.index("bool EpubReaderActivity::loadBook()"))
 resume_end = reader.index("\n  loadLinkStack();", resume_start)
 
+check_start = reader.index("  progress_record::Fields saved;", reader.index("bool EpubReaderActivity::loadBook()"))
+check_end = reader.index("  epub = std::move(loadedEpub);", check_start)
+
 program = r"""
 #include <algorithm>
 #include <cassert>
@@ -45,33 +48,22 @@ struct Epub {
   int getSpineIndexForTextReference() { ++guideReads; return 2; }
 };
 
-struct HalFile {
-  std::vector<uint8_t> bytes;
-  int read(uint8_t* out, size_t capacity) {
-    const size_t count = std::min(bytes.size(), capacity);
-    std::copy_n(bytes.begin(), count, out);
-    return static_cast<int>(count);
-  }
-};
-struct {
-  std::optional<std::vector<uint8_t>> record;
-  bool openFileForRead(const char*, const std::string&, HalFile& file) const {
-    if (!record) return false;
-    file.bytes = *record;
-    return true;
-  }
-} Storage;
+#include "HalStorage.h"
+#include "EpubSavedPosition.h"
 struct Reader {
   Epub* epub;
   int currentSpineIndex = 0, nextPageNumber = 0, cachedSpineIndex = -1;
   int cachedChapterTotalPageCount = 0;
   std::optional<uint32_t> cachedVisibleTextOffset;
-  void loadPosition();
+  bool progressLoadFailed = false;
+  bool loadPosition();
   int linkTarget(const std::string& hrefStr) const;
 };
 """ + epub[link_start:link_end] + """
-void Reader::loadPosition() {
-""" + reader[resume_start:resume_end] + r"""
+bool Reader::loadPosition() {
+  auto* loadedEpub = epub;
+""" + reader[check_start:check_end] + reader[resume_start:resume_end] + r"""
+  return true;
 }
 int Reader::linkTarget(const std::string& hrefStr) const {
 """ + reader[call_start:call_end] + r"""
@@ -115,12 +107,17 @@ int main() {
   assert(later.currentSpineIndex == 1 && book.guideReads == 0);
   Storage.record = std::vector<uint8_t>{0, 0, 3};
   Reader incomplete{&book};
-  incomplete.loadPosition();
-  assert(incomplete.currentSpineIndex == 2 && book.guideReads == 1);
+  assert(!incomplete.loadPosition() && incomplete.progressLoadFailed && book.guideReads == 0);
+  Storage.record = std::vector<uint8_t>{8, 0, 0, 0};
+  Reader outOfRange{&book};
+  assert(!outOfRange.loadPosition() && outOfRange.progressLoadFailed && book.guideReads == 0);
+  Storage.record = std::vector<uint8_t>{7, 0, 0, 0};
+  Reader finished{&book};
+  assert(finished.loadPosition() && finished.currentSpineIndex == 7 && book.guideReads == 0);
   Storage.record.reset();
   Reader fresh{&book};
   fresh.loadPosition();
-  assert(fresh.currentSpineIndex == 2 && book.guideReads == 2);
+  assert(fresh.currentSpineIndex == 2 && book.guideReads == 1);
 }
 """
 
@@ -128,5 +125,5 @@ with tempfile.TemporaryDirectory() as directory:
     source = Path(directory) / "navigation.cpp"
     binary = Path(directory) / "navigation"
     source.write_text(program)
-    subprocess.run(["c++", "-std=c++20", str(source), "-o", str(binary)], check=True)
+    subprocess.run(["c++", "-std=c++20", "-I", str(ROOT / "test/progress_migration/stubs"), "-I", str(ROOT / "src/activities/reader"), str(ROOT / "src/activities/reader/EpubSavedPosition.cpp"), str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

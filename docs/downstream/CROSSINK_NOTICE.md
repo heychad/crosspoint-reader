@@ -15,6 +15,9 @@ The daily-duration codec and storage strategy follow
 `b8feaec4d10ecb484ed80e326f01f2a3ea949331`. The fork preserves the wire format
 and uses its checked HAL storage contracts.
 
+The EPUB progress decoder adapts `src/activities/reader/ProgressRecord.h` from
+CrossInk v2.0.0, commit `2cdd6117`, under the MIT license.
+
 The adjacent table-of-contents lookup in `lib/Epub/Epub/TocSpineMemo.h`
 and its two focused tests come from CrossInk v2.0.0, commit `2cdd6117`.
 

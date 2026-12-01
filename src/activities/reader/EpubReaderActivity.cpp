@@ -46,6 +46,7 @@
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
 #include "EpubRenderTiming.h"
+#include "EpubSavedPosition.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "LookupHistoryActivity.h"
@@ -498,6 +499,7 @@ void EpubReaderActivity::onEnter() {
 }
 
 bool EpubReaderActivity::loadBook() {
+  progressLoadFailed = false;
   auto loadedEpub = makeUniqueNoThrow<Epub>(bookPath, "/.crosspoint");
   if (!loadedEpub) {
     LOG_ERR("ERS", "Failed to allocate EPUB object");
@@ -524,6 +526,13 @@ bool EpubReaderActivity::loadBook() {
     LOG_ERR("ERS", "Failed to load EPUB%s%s", loadProtectionError.empty() ? "" : ": ", loadProtectionError.c_str());
     return false;
   }
+  progress_record::Fields saved;
+  const auto position = epubposition::load(loadedEpub->getCachePath(), saved);
+  if (position == epubposition::Result::Unavailable ||
+      (position == epubposition::Result::Loaded && saved.spineIndex > loadedEpub->getSpineItemsCount())) {
+    progressLoadFailed = true;
+    return false;
+  }
   epub = std::move(loadedEpub);
 #if defined(CROSSPOINT_EXPERIMENTAL_COMPLETION) && defined(CROSSPOINT_EXPERIMENTAL_COMPLETION_PROMPT)
   initializeCompletionPrompt();
@@ -542,32 +551,12 @@ bool EpubReaderActivity::loadBook() {
 
   epub->setupCacheDir();
 
-  bool progressLoaded = false;
-  HalFile f;
-  if (Storage.openFileForRead("ERS", epub->getCachePath() + "/progress.bin", f)) {
-    uint8_t data[10];
-    int dataSize = f.read(data, sizeof(data));
-    if (dataSize == 4 || dataSize == 6 || dataSize == 10) {
-      progressLoaded = true;
-      currentSpineIndex = data[0] + (data[1] << 8);
-      nextPageNumber = data[2] + (data[3] << 8);
-      if (nextPageNumber == UINT16_MAX) {
-        LOG_DBG("ERS", "Ignoring stale last-page sentinel from progress cache");
-        nextPageNumber = 0;
-      }
-      cachedSpineIndex = currentSpineIndex;
-      LOG_DBG("ERS", "Loaded cache: %d, %d", currentSpineIndex, nextPageNumber);
-    }
-    if (dataSize == 6) {
-      cachedChapterTotalPageCount = data[4] + (data[5] << 8);
-    } else if (dataSize == 10) {
-      cachedChapterTotalPageCount = data[4] + (data[5] << 8);
-      cachedVisibleTextOffset = static_cast<uint32_t>(data[6]) | (static_cast<uint32_t>(data[7]) << 8) |
-                                (static_cast<uint32_t>(data[8]) << 16) | (static_cast<uint32_t>(data[9]) << 24);
-    }
-  }
-
-  if (!progressLoaded && currentSpineIndex == 0) {
+  if (position == epubposition::Result::Loaded) {
+    cachedSpineIndex = currentSpineIndex = saved.spineIndex;
+    nextPageNumber = saved.pageNumber == UINT16_MAX ? 0 : saved.pageNumber;
+    if (saved.hasPageCount) cachedChapterTotalPageCount = saved.pageCount;
+    if (saved.hasVisibleTextOffset) cachedVisibleTextOffset = saved.visibleTextOffset;
+  } else if (currentSpineIndex == 0) {
     int textSpineIndex = epub->getSpineIndexForTextReference();
     if (textSpineIndex != 0) {
       currentSpineIndex = textSpineIndex;
@@ -2419,11 +2408,13 @@ bool EpubReaderActivity::skipPages(int amount) {
 // instead of silently falling back to the previous screen. Exact error
 // strings are set by openProtectedBook (ContentProtection.cpp).
 bool EpubReaderActivity::handleLoadFailure() {
-  if (loadProtectionError.empty()) return false;
+  if (!progressLoadFailed && loadProtectionError.empty()) return false;
   const std::string& perr = loadProtectionError;
   StrId msg = StrId::STR_DRM_PROTECTED_FILE;
   bool offerSync = false;
-  if (perr == "access expired") {
+  if (progressLoadFailed) {
+    msg = StrId::STR_LOAD_PROGRESS_FAILED;
+  } else if (perr == "access expired") {
     msg = StrId::STR_LOAN_EXPIRED;
   } else if (perr == "loan date unverified") {
     msg = StrId::STR_LOAN_TIME_UNVERIFIED;

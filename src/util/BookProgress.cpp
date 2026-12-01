@@ -9,6 +9,8 @@
 
 #include <algorithm>
 
+#include "activities/reader/EpubSavedPosition.h"
+
 namespace {
 uint32_t readLe32(const uint8_t* p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
@@ -28,14 +30,9 @@ int loadBookProgress(const std::string& path, char* chapter, size_t capacity) {
       return -1;
     }
     if (!epub->load(false, true)) return -1;
-    HalFile file;
-    if (!Storage.openFileForRead("HOME", epub->getCachePath() + "/progress.bin", file)) return -1;
-    const size_t size = file.fileSize();
-    if (size != 4 && size != 6 && size != 10) return -1;
-    if (file.read(data, size) != static_cast<int>(size)) return -1;
-    const int spine = data[0] | (data[1] << 8);
-    const int page = data[2] | (data[3] << 8);
-    const int total = size >= 6 ? data[4] | (data[5] << 8) : 0;
+    progress_record::Fields saved;
+    if (epubposition::load(epub->getCachePath(), saved) != epubposition::Result::Loaded) return -1;
+    const int spine = saved.spineIndex, page = saved.pageNumber, total = saved.pageCount;
     if (epub->getSpineItemsCount() <= 0 || epub->getBookSize() == 0) return -1;
     if (spine == epub->getSpineItemsCount()) return 100;
     if (spine > epub->getSpineItemsCount()) return -1;
