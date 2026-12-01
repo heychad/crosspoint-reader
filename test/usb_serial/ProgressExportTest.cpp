@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
+#include <KOReaderDocumentId.h>
 #include <Logging.h>
 #include <ProgressFixtures.h>
 #include <UsbSerialBrowser.h>
@@ -66,9 +67,33 @@ void testProgressExport() {
   const std::string query = R"({"op":"export","path":"/Library/Book.epub"})";
   Storage.files[book] = "epub";
   Storage.files[position] = std::string("\x01\x00\x02\x00\x08\x00\x19\x00\x00\x00", 10);
+  // Distinguish every sample with nonrepeating content. The final one is shorter than a full chunk.
+  std::string data(16421, ' ');
+  uint32_t seed = 1;
+  for (char& c : data) {
+    seed = 1664525U * seed + 1013904223U;
+    c = static_cast<char>(seed >> 24);
+  }
+  Storage.files[book] = data;
+  const auto samples = data.substr(0, 1024) + data.substr(1024, 1024) + data.substr(4096, 1024) + data.substr(16384);
+  assert(KOReaderDocumentId::calculate(book) == std::to_string(checksum(samples)));
+  Storage.failedSeek = 4096;
+  assert(KOReaderDocumentId::calculate(book).empty());
+  Storage.failedSeek = SIZE_MAX;
+  Storage.shortRead = true;
+  assert(KOReaderDocumentId::calculate(book).empty());
+  Storage.shortRead = false;
+  Storage.readFails = true;
+  assert(KOReaderDocumentId::calculate(book).empty());
+  Storage.readFails = false;
+  Storage.closeFails = true;
+  assert(KOReaderDocumentId::calculate(book).empty());
+  Storage.closeFails = false;
+  Storage.files[book] = "epub";
   const auto before = Storage.files;
   auto doc = reply(query + std::string(600, ' '));
-  assert(doc["document"] == "binary-book-id" && doc["device_id"] == "crossink-000102030405");
+  assert(doc["document"].as<std::string>() == std::to_string(checksum("epub")) &&
+         doc["device_id"] == "crossink-000102030405");
   const std::string normalized = before.at(position) + std::string("\xc5\x01\0\0\0\0", 6);
   assert(doc["revision"].as<uint32_t>() == checksum(normalized));
   assert(doc["percentage"] == 0.25 && doc["progress"] == "/body/p/text().25");
@@ -80,7 +105,8 @@ void testProgressExport() {
   KOREADER_STORE.method = DocumentMatchMethod::FILENAME;
   KOREADER_STORE.metadata = true;
   doc = reply(query);
-  assert(doc["document"] == "filename-book-id" && doc["progress"] == "/original/body/p/text().25");
+  assert(doc["document"].as<std::string>() == std::to_string(checksum("Book.epub")) &&
+         doc["progress"] == "/original/body/p/text().25");
   assert(doc["metadata"]["filename"] == "Book.epub" && doc["position"].isNull());
   assert(reply(R"({"op":"apply","path":"/Library/Book.epub"})")["error"] == "unknown_operation");
   assert(reply(R"({"op":"export","path":"/.crosspoint/book.epub"})")["error"] == "invalid_book");

@@ -4,6 +4,8 @@
 #include <Logging.h>
 #include <MD5Builder.h>
 
+#include <algorithm>
+
 namespace {
 // Extract filename from path (everything after last '/')
 std::string getFilename(const std::string& path) {
@@ -42,53 +44,26 @@ size_t KOReaderDocumentId::getOffset(int i) {
 }
 
 std::string KOReaderDocumentId::calculate(const std::string& filePath) {
-  HalFile file;
-  if (!Storage.openFileForRead("KODoc", filePath, file)) {
-    LOG_DBG("KODoc", "Failed to open file: %s", filePath.c_str());
-    return "";
-  }
+  auto file = Storage.openChecked(filePath.c_str(), O_RDONLY);
+  if (!file || file.isDirectory()) return {};
+  const auto fileSize = file.fileSize64();
+  if (file.hasError()) return {};
 
-  const size_t fileSize = file.fileSize();
-  LOG_DBG("KODoc", "Calculating hash for file: %s (size: %zu)", filePath.c_str(), fileSize);
-
-  // Initialize MD5 builder
   MD5Builder md5;
   md5.begin();
-
-  // Buffer for reading chunks
   uint8_t buffer[CHUNK_SIZE];
-  size_t totalBytesRead = 0;
-
-  // Read from each offset (i = -1 to 10)
-  for (int i = -1; i < OFFSET_COUNT - 1; i++) {
-    const size_t offset = getOffset(i);
-
-    // Skip if offset is beyond file size
-    if (offset >= fileSize) {
-      continue;
+  for (int i = -1; i < OFFSET_COUNT - 1; ++i) {
+    const auto offset = getOffset(i);
+    if (offset >= fileSize) break;
+    const auto length = static_cast<size_t>(std::min<uint64_t>(sizeof(buffer), fileSize - offset));
+    if (!file.seekSet(offset) || file.read(buffer, length) != static_cast<int>(length) || file.hasError()) {
+      LOG_ERR("KODoc", "Cannot read document ID sample at %zu", offset);
+      return {};
     }
-
-    // Seek to offset
-    if (!file.seekSet(offset)) {
-      LOG_DBG("KODoc", "Failed to seek to offset %zu", offset);
-      continue;
-    }
-
-    // Read up to CHUNK_SIZE bytes
-    const size_t bytesToRead = std::min(CHUNK_SIZE, fileSize - offset);
-    const size_t bytesRead = file.read(buffer, bytesToRead);
-
-    if (bytesRead > 0) {
-      md5.add(buffer, bytesRead);
-      totalBytesRead += bytesRead;
-    }
+    md5.add(buffer, length);
   }
-
-  // Calculate final hash
+  const bool complete = file.fileSize64() == fileSize && !file.hasError();
+  if (!file.close() || !complete) return {};
   md5.calculate();
-  std::string result = md5.toString().c_str();
-
-  LOG_DBG("KODoc", "Hash calculated: %s (from %zu bytes)", result.c_str(), totalBytesRead);
-
-  return result;
+  return md5.toString().c_str();
 }

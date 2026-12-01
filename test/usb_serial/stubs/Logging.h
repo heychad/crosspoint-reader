@@ -1,6 +1,9 @@
 #pragma once
 #include <SerialLogGate.h>
 
+#define LOG_ERR(...) ((void)0)
+#define LOG_DBG(...) ((void)0)
+
 #include <algorithm>
 #include <cstdint>
 #include <string>

@@ -19,10 +19,6 @@ struct TestKoSettings {
   bool getSendMetadata() const { return metadata; }
 };
 inline TestKoSettings KOREADER_STORE;
-struct KOReaderDocumentId {
-  static std::string calculate(const std::string&) { return "binary-book-id"; }
-  static std::string calculateFromFilename(const std::string&) { return "filename-book-id"; }
-};
 inline int esp_efuse_mac_get_default(uint8_t* mac) {
   for (uint8_t i = 0; i < 6; ++i) mac[i] = i;
   return 0;

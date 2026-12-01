@@ -12,6 +12,7 @@ find_package(ZLIB REQUIRED)
 add_executable(UsbSerialBrowserTest BrowserTest.cpp
   ${reader_root}/src/network/UsbSerialCommands.cpp ${reader_root}/src/network/UsbSerialBrowser.cpp
   ${reader_root}/src/network/UsbProgressExport.cpp ProgressExportTest.cpp
+  ${reader_root}/lib/KOReaderSync/KOReaderDocumentId.cpp
   ${reader_root}/src/activities/reader/EpubSavedPosition.cpp
   ${reader_root}/src/network/UsbSerialUpload.cpp ${reader_root}/src/network/UsbReplacement.cpp)
 target_link_libraries(UsbSerialBrowserTest PRIVATE ZLIB::ZLIB)
@@ -23,8 +24,8 @@ target_include_directories(UsbSerialBrowserTest PRIVATE stubs ${reader_root}/src
 # Exercise the wire protocol with the production JSON and saved-position codecs.
 set(progress_stubs "${CMAKE_CURRENT_BINARY_DIR}/progress-stubs")
 file(MAKE_DIRECTORY "${progress_stubs}")
-foreach(header Epub FsHelpers KOReaderCredentialStore KOReaderDocumentId ProgressMapper SplitChapterPositions Utf8 esp_mac)
+foreach(header Epub FsHelpers KOReaderCredentialStore ProgressMapper SplitChapterPositions Utf8 esp_mac)
   file(WRITE "${progress_stubs}/${header}.h" "#include <ProgressFixtures.h>\n")
 endforeach()
-target_include_directories(UsbSerialBrowserTest BEFORE PRIVATE "${progress_stubs}" "${json_source}/src" ${reader_root}/lib/Serialization)
+target_include_directories(UsbSerialBrowserTest BEFORE PRIVATE "${progress_stubs}" "${json_source}/src" ${reader_root}/lib/KOReaderSync ${reader_root}/lib/Serialization)
 add_test(NAME UsbSerialBrowser COMMAND UsbSerialBrowserTest)

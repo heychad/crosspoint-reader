@@ -26,7 +26,8 @@ class HalStorage {
   std::string failRenameSource, failRemovePath;
   bool blockRecoveryRename = false;
   unsigned generation = 1;
-  bool fail = false, readFails = false;
+  bool fail = false, readFails = false, shortRead = false;
+  size_t failedSeek = SIZE_MAX;
   std::vector<std::array<uint8_t, 32>> records;
   std::string opened;
   enum class PathStatus { Missing, Present, Failed };
@@ -84,6 +85,7 @@ class HalStorage {
     uint32_t firstCluster() const { return bytes->empty() ? 0 : storage->clusters.at(name); }
     bool sync() const { return !storage->syncFails; }
     bool hasError() const { return false; }
+    bool seekSet(size_t offset) { return offset != storage->failedSeek && seek(offset); }
     bool seek(size_t offset) {
       pos = offset;
       return offset <= bytes->size();
@@ -91,6 +93,7 @@ class HalStorage {
     int read(void* out, size_t n) {
       if (storage->readFails) return -1;
       n = std::min(n, bytes->size() - pos);
+      if (storage->shortRead && n) --n;
       memcpy(out, bytes->data() + pos, n);
       if (storage->corruptRead && n) static_cast<uint8_t*>(out)[0] ^= 1;
       pos += n;
