@@ -22,6 +22,7 @@ def body(signature):
 replacement = body('else if (pendingActivity)')
 exit_body = body('void ActivityManager::exitActivity(')
 program = r'''
+#include "ReaderSession.h"
 #include <cassert>
 #include <memory>
 #include <string>
@@ -37,7 +38,11 @@ struct RenderLock {
   ~RenderLock() { if (locked) held = false; }
 };
 struct HeaderBackTapTarget { static void clear() { assert(held); } };
-struct ReaderProbe { struct { void pause() {} } readingStats; void finishReaderGestures() {} };
+struct ReaderProbe {
+  struct { void pause() {} } readingStats;
+  ReaderSession readerSession;
+  void finishReaderGestures() {}
+};
 struct Activity {
   virtual ~Activity() = default;
   virtual void onExit() { assert(held); }
@@ -96,7 +101,7 @@ with tempfile.TemporaryDirectory() as temporary:
     directory = Path(temporary)
     src, binary = directory / 'test.cpp', directory / 'test'
     src.write_text(program)
-    subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20',
+    subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'src/activities/reader'),
                     *shlex.split(os.environ.get('CXXFLAGS', '')), str(src), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
 print('Production Home replacement branch destroys current and stacked readers before onEnter')
