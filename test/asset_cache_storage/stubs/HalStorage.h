@@ -92,6 +92,7 @@ class HalFile {
     return child_ < children_.size() ? HalFile(children_[child_++]) : HalFile();
   }
   bool iterationFailed() const { return false; }
+  bool hasError() const { return directory_ ? allocationFailed() : (file_ && std::ferror(file_)); }
   bool close() {
     bool ok = true;
     if (file_) {

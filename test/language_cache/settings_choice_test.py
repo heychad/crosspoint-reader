@@ -1,5 +1,7 @@
 """Exercise the settings transaction on successful and failed saves."""
 from pathlib import Path
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -52,9 +54,29 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([binary], check=True)
 
     source = (root / "src/activities/settings/LanguageSelectActivity.cpp").read_text()
-    (directory / "picker_methods.inc").write_text(method("void LanguageSelectActivity::pickPack(") + "\n" +
-                                                  method("void LanguageSelectActivity::showMessage("))
-    subprocess.run([compiler, "-std=c++20", "-I", directory, "-I", root / "lib/LanguageCache",
-                    "-I", root / "lib/Memory", Path(__file__).with_name("PickerFlow.cpp"), cache, "-o", binary],
-                   check=True)
-    subprocess.run([binary], check=True)
+    (directory / "picker_methods.inc").write_text("\n".join(
+        method("void LanguageSelectActivity::" + name + "(")
+        for name in ("choosePack", "pickPack", "confirmPack", "offerFileBrowser", "showMessage")))
+    subprocess.run([compiler, "-std=c++20", "-DSIMULATOR", "-I", directory, "-I", root / "src",
+                    "-I", root / "test/asset_cache_storage/stubs", "-I", root / "lib/hal",
+                    "-I", root / "lib/LanguageCache", "-I", root / "lib/Memory",
+                    Path(__file__).with_name("PickerFlow.cpp"), root / "src/UiLanguageCatalog.cpp",
+                    cache, "-o", binary], check=True)
+    subprocess.run([binary], check=True, env={**os.environ, "CROSSINK_TEST_SD": str(directory)})
+
+    sys.path.insert(0, str(root / "scripts"))
+    from generate_language_template import generate
+    artifacts = generate("catalog-test", "1" * 40)
+    card = directory / "export-card"
+    packs = card / ".crossink/languages"
+    packs.mkdir(parents=True)
+    expected = []
+    for language in json.loads(artifacts["language-template.json"])["languages"]:
+        if "translation" not in language:
+            continue
+        rel = language["translation"]["filename"]
+        filename = Path(rel).name
+        (packs / filename).write_bytes(artifacts[rel])
+        expected.append(f'{language["name"]} ({language["code"]})\t{filename}')
+    rows = subprocess.check_output([binary, "--catalog"], text=True, env={**os.environ, "CROSSINK_TEST_SD": str(card)})
+    assert rows.splitlines() == sorted(expected)

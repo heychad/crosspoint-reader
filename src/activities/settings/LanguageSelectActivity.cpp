@@ -5,9 +5,11 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <cstring>
 #include <iterator>
 
 #include "CrossPointSettings.h"
+#include "EnumSelectionActivity.h"
 #include "I18nKeys.h"
 #include "MappedInputManager.h"
 #include "UiLanguagePacks.h"
@@ -63,7 +65,7 @@ void LanguageSelectActivity::activateIndex(const int index) {
   app.clearTapFlash();
   nav.selected = index;
   if (index < 0 || index >= listCount()) return;
-  if (index == listCount() - 1) return pickPack();
+  if (index == listCount() - 1) return choosePack();
   if (index == builtinCount) return finish();
   const uint8_t langIndex = SORTED_LANGUAGE_INDICES[index];
 
@@ -77,6 +79,46 @@ void LanguageSelectActivity::activateIndex(const int index) {
   finish();
 }
 
+void LanguageSelectActivity::choosePack() {
+  catalog = makeUniqueNoThrow<uilanguagepacks::Catalog>();
+  const auto status = catalog ? catalog->discover() : language_cache::Result::Memory;
+  if (status != language_cache::Result::Ok || !catalog->count) {
+    catalog.reset();
+    if (status == language_cache::Result::TooLarge) return offerFileBrowser(tr(STR_UI_PACK_CATALOG_LIMIT));
+    if (status != language_cache::Result::Ok) return offerFileBrowser(language_cache::resultName(status));
+    return pickPack();
+  }
+  catalog->labels[catalog->count] = tr(STR_BROWSE_FILES);
+  auto menu =
+      makeUniqueNoThrow<EnumSelectionActivity>(renderer, mappedInput, StrId::STR_UI_PACK_FILE,
+                                               std::span<const char* const>(catalog->labels, catalog->count + 1), 0);
+  if (!menu) {
+    catalog.reset();
+    return pickPack();
+  }
+  startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
+    auto selected = std::move(catalog);
+    const auto* row = std::get_if<MenuResult>(&result.data);
+    if (result.isCancelled || !row || row->action < 0) return;
+    const size_t index = static_cast<size_t>(row->action);
+    if (index == selected->count) return pickPack();
+    if (index > selected->count) return;
+    const auto& entry = selected->rows[index];
+    if (entry.duplicate) return offerFileBrowser(tr(STR_UI_PACK_DUPLICATE));
+    confirmPack(std::string(language_cache::DIRECTORY) + "/" + (selected->text + entry.filename),
+                selected->text + entry.code);
+  });
+}
+
+void LanguageSelectActivity::offerFileBrowser(const char* reason) {
+  auto dialog = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_UI_PACK_FILE), reason,
+                                                        tr(STR_CANCEL), tr(STR_BROWSE_FILES));
+  if (!dialog) return finish();
+  startActivityForResult(std::move(dialog), [this](const ActivityResult& answer) {
+    if (!answer.isCancelled) pickPack();
+  });
+}
+
 void LanguageSelectActivity::pickPack() {
   auto picker = makeUniqueNoThrow<FileBrowserActivity>(renderer, mappedInput, language_cache::DIRECTORY,
                                                        FileBrowserActivity::Mode::PickLanguage);
@@ -84,27 +126,30 @@ void LanguageSelectActivity::pickPack() {
   startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
     const auto* selection = std::get_if<FilePathResult>(&result.data);
     if (result.isCancelled || !selection) return;
-    auto path = selection->path;
-    language_cache::Metadata metadata;
-    const auto check = uilanguagepacks::inspectFile(path.c_str(), metadata);
-    if (check != language_cache::Result::Ok) return showMessage(language_cache::resultName(check));
-    auto dialog = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_UI_PACK_FILE),
-                                                          std::string(metadata.name) + " (" + metadata.code + ")",
-                                                          tr(STR_CANCEL), tr(STR_INSTALL));
-    if (!dialog) return finish();
-    startActivityForResult(std::move(dialog), [this, path = std::move(path),
-                                               confirmedCode =
-                                                   std::string(metadata.code)](const ActivityResult& answer) {
-      if (answer.isCancelled) return;
-      language_cache::Installed installed;
-      const auto status = uilanguagepacks::installFile(path.c_str(), confirmedCode.c_str(), installed);
-      if (status != language_cache::Result::Ok && status != language_cache::Result::Unchanged)
-        return showMessage(language_cache::resultName(status));
-      const char* code = installed.metadata.code;
-      if (!SETTINGS.saveLanguageChoice(static_cast<uint8_t>(I18n::languageFromCode(code)), code, installed.generation))
-        return showMessage(tr(STR_UI_PACK_SAVE_FAILED));
-      showMessage(tr(STR_UI_PACK_RESTART));
-    });
+    confirmPack(selection->path, nullptr);
+  });
+}
+
+void LanguageSelectActivity::confirmPack(std::string path, const char* expectedCode) {
+  language_cache::Metadata metadata;
+  const auto check = uilanguagepacks::inspectFile(path.c_str(), metadata);
+  if (check != language_cache::Result::Ok) return showMessage(language_cache::resultName(check));
+  if (expectedCode && std::strcmp(expectedCode, metadata.code)) return showMessage(tr(STR_UI_PACK_CHANGED));
+  auto dialog = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_UI_PACK_FILE),
+                                                        std::string(metadata.name) + " (" + metadata.code + ")",
+                                                        tr(STR_CANCEL), tr(STR_INSTALL));
+  if (!dialog) return finish();
+  startActivityForResult(std::move(dialog), [this, path = std::move(path),
+                                             confirmedCode = std::string(metadata.code)](const ActivityResult& answer) {
+    if (answer.isCancelled) return;
+    language_cache::Installed installed;
+    const auto status = uilanguagepacks::installFile(path.c_str(), confirmedCode.c_str(), installed);
+    if (status != language_cache::Result::Ok && status != language_cache::Result::Unchanged)
+      return showMessage(language_cache::resultName(status));
+    const char* code = installed.metadata.code;
+    if (!SETTINGS.saveLanguageChoice(static_cast<uint8_t>(I18n::languageFromCode(code)), code, installed.generation))
+      return showMessage(tr(STR_UI_PACK_SAVE_FAILED));
+    showMessage(tr(STR_UI_PACK_RESTART));
   });
 }
 

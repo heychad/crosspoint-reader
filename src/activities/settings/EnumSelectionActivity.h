@@ -13,14 +13,17 @@ class EnumSelectionActivity final : public UiListActivity {
                         int selected);
   EnumSelectionActivity(GfxRenderer& renderer, MappedInputManager& input, StrId title,
                         std::span<const std::string> labels, int selected);
+  EnumSelectionActivity(GfxRenderer& renderer, MappedInputManager& input, StrId title,
+                        std::span<const char* const> labels, int selected);
   void onEnter() override;
 
  private:
   StrId title;
   std::span<const StrId> labels;
   std::span<const std::string> textLabels;
+  std::span<const char* const> borrowedLabels;
   int initialSelection;
-  int listCount() const override { return static_cast<int>(labels.size() + textLabels.size()); }
+  int listCount() const override { return static_cast<int>(labels.size() + textLabels.size() + borrowedLabels.size()); }
   const char* headerTitle() const override { return I18N.get(title); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;

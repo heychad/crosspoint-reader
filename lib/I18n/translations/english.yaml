@@ -1140,3 +1140,6 @@ STR_HYPH_VERIFY_RESTART: "Could not verify the change. Restart and check the ins
 STR_UI_PACK_FILE: "Select language pack"
 STR_UI_PACK_RESTART: "Restart the reader to use this language."
 STR_UI_PACK_SAVE_FAILED: "Could not save the language setting."
+STR_UI_PACK_DUPLICATE: "Multiple packs use this language code. Choose a file to install."
+STR_UI_PACK_CHANGED: "The pack changed. Open the language list again."
+STR_UI_PACK_CATALOG_LIMIT: "Too many language packs or long names to list. Browse files to select one."

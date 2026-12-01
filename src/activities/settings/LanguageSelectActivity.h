@@ -3,6 +3,7 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 
+#include "UiLanguageCatalog.h"
 #include "activities/UiListActivity.h"
 
 class MappedInputManager;
@@ -19,7 +20,11 @@ class LanguageSelectActivity final : public UiListActivity {
  private:
   int listCount() const override { return builtinCount + 1 + hasActivePack; }
   bool hasActivePack = false;
+  std::unique_ptr<uilanguagepacks::Catalog> catalog;
+  void choosePack();
   void pickPack();
+  void confirmPack(std::string path, const char* expectedCode);
+  void offerFileBrowser(const char* reason);
   void showMessage(const char* message);
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
