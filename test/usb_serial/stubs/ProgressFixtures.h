@@ -1,5 +1,7 @@
 #pragma once
+#include <CrossPointPosition.h>
 #include <HalStorage.h>
+#include <KOReaderSyncClient.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -12,7 +14,10 @@ inline bool hasEpubExtension(const std::string& path) { return path.ends_with(".
 inline bool hasXtcExtension(const std::string& path) { return path.ends_with(".xtc"); }
 }  // namespace FsHelpers
 enum class DocumentMatchMethod { FILENAME, BINARY };
+enum class KOReaderSyncBehavior { SMART, ASK };
 struct TestKoSettings {
+  KOReaderSyncBehavior behavior = KOReaderSyncBehavior::SMART;
+  auto getSyncBehavior() const { return behavior; }
   DocumentMatchMethod method = DocumentMatchMethod::BINARY;
   bool metadata = false;
   auto getMatchMethod() const { return method; }
@@ -31,29 +36,50 @@ struct Epub {
     return std::string(root) + "/epub_" + std::to_string(std::hash<std::string>{}(p));
   }
   bool load(bool build, bool skipCss) { return !build && skipCss; }
+  size_t getBookSize() const { return 1024; }
   int getSpineItemsCount() const { return 5; }
   std::string getTitle() const { return "Test book"; }
   std::string getAuthor() const { return "Author"; }
 };
-struct CrossPointPosition {
-  int spineIndex, pageNumber, totalPages;
-  uint32_t visibleTextOffset;
-  bool hasVisibleTextOffset;
+class GfxRenderer {
+ public:
+  struct FrameBufferLoan {
+    explicit FrameBufferLoan(GfxRenderer&) {}
+  };
+};
+inline GfxRenderer fixtureRenderer;
+struct SavedProgressPosition {
+  std::string xpath;
+  float percentage;
+  bool structuralXPath = false;
 };
 struct ProgressMapper {
   static inline bool changeCard = false;
-  struct Position {
-    std::string xpath;
-    float percentage;
-    bool structuralXPath;
-  };
-  static Position toSavedProgress(const std::shared_ptr<Epub>&, const CrossPointPosition& p) {
+  static inline int comparisons = 0;
+  static CrossPointPosition toCrossPoint(const std::shared_ptr<Epub>&, const SavedProgressPosition& location,
+                                         GfxRenderer&, int, int) {
+    ++comparisons;
+    if (changeCard) ++Storage.generation;
+    return {1, 2, 8, 25, location.xpath.starts_with("/body/")};
+  }
+  static std::optional<CrossPointPosition> fromRichPosition(const std::shared_ptr<Epub>&,
+                                                            const KOReaderRichPosition& rich, GfxRenderer&, bool) {
+    if (rich.spineIndex >= 5) return {};
+    return CrossPointPosition{rich.spineIndex, rich.pageNumber, rich.totalPages};
+  }
+  static SavedProgressPosition toSavedProgress(const std::shared_ptr<Epub>&, const CrossPointPosition& p) {
     if (changeCard) ++Storage.generation;
     return {"/body/p/text()." + std::to_string(p.visibleTextOffset), float(p.pageNumber) / p.totalPages, true};
   }
 };
 struct SplitChapterPositions {
   enum class State { Original, Split, Unavailable };
+  State load(const Epub&) { return State::Split; }
+  bool toSplit(std::string& path) const {
+    if (!path.starts_with("/original/")) return false;
+    path.erase(0, 9);
+    return true;
+  }
   static State mapForFilename(const Epub&, bool, std::string& path) {
     path = "/original" + path;
     return State::Split;

@@ -11,6 +11,7 @@
 #include <Memory.h>
 #include <ProgressMapper.h>
 #include <PsramJsonHeap.h>
+#include <RemotePositionMapping.h>
 #include <SplitChapterPositions.h>
 #include <StoredPathSpelling.h>
 #include <Utf8.h>
@@ -46,7 +47,78 @@ uint32_t revision(const progress_record::Fields& saved) {
   return progress_record::crc32(bytes, sizeof(bytes));
 }
 
-const char* exportBook(JsonObjectConst request, JsonDocument& response) {
+bool matchesText(JsonVariantConst field, std::string_view expected) {
+  const auto text = field.as<JsonString>();
+  return text && std::string_view(text.c_str(), text.size()) == expected;
+}
+
+bool percentageField(JsonVariantConst value) {
+  const float number = value.as<float>();
+  return value.is<float>() && std::isfinite(number) && number >= 0 && number <= 1;
+}
+
+std::optional<KOReaderRichPosition> richPosition(JsonObjectConst fields) {
+  if (!KOREADER_STORE.supportsRichProgress() || !fields["pctQ"].is<uint32_t>() ||
+      fields["pctQ"].as<uint32_t>() > 1000000 || !fields["spine"].is<uint16_t>() || !fields["page"].is<uint16_t>() ||
+      !fields["pages"].is<uint16_t>() || fields["page"].as<uint16_t>() >= fields["pages"].as<uint16_t>())
+    return {};
+  KOReaderRichPosition rich;
+  rich.pctQ = fields["pctQ"];
+  rich.spineIndex = fields["spine"];
+  rich.pageNumber = fields["page"];
+  rich.totalPages = fields["pages"];
+  if (fields["para"].is<uint16_t>()) rich.paragraphIndex = fields["para"].as<uint16_t>();
+  const auto xpath = fields["xpath"].as<JsonString>();
+  if (xpath && xpath.size() <= 120 && !memchr(xpath.c_str(), 0, xpath.size()))
+    rich.xpath.assign(xpath.c_str(), xpath.size());
+  return rich;
+}
+
+const char* compareBook(JsonObjectConst request, JsonDocument& response, const std::string& path,
+                        const progress_record::Fields& saved, bool recovery, bool filename, GfxRenderer& renderer) {
+  const auto local = request["local_percentage"];
+  if (!local.isNull() && !percentageField(local)) return "invalid_saved_progress";
+  const auto xpath = request["progress"].as<JsonString>();
+  if ((!request["progress"].isNull() && !xpath) ||
+      (xpath && (xpath.size() > 4096 || memchr(xpath.c_str(), 0, xpath.size()))) ||
+      !percentageField(request["percentage"]))
+    return "invalid_remote_progress";
+  const float remotePct = request["percentage"].as<float>();
+  const bool match = !local.isNull() && std::fabs(local.as<float>() - remotePct) <= 0.001f;
+  const bool paged = saved.hasPageCount && saved.pageNumber < saved.pageCount;
+  if (paged && match && (request["same_locator"] | false)) {
+    response["choice"] = "match";
+    return nullptr;
+  }
+  std::shared_ptr<Epub> book = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!book) return "low_memory";
+  if (!book->load(false, true)) return "book_load_failed";
+  if (book->getBookSize() == 0 || book->getSpineItemsCount() <= 0) return "position_mapping_failed";
+  const bool recovering = !paged || saved.spineIndex >= book->getSpineItemsCount();
+  if (recovering && !recovery) return "invalid_saved_progress";
+  KOReaderProgress remote{};
+  if (xpath) remote.progress.assign(xpath.c_str(), xpath.size());
+  remote.percentage = remotePct;
+  remote.position = richPosition(request["position"].as<JsonObjectConst>());
+  SplitChapterPositions source;
+  const auto coords = filename ? source.load(*book) : SplitChapterPositions::State::Original;
+  GfxRenderer::FrameBufferLoan loan(renderer);
+  const auto mapped = mapSyncPosition(book, renderer, remote, recovering ? 0 : saved.spineIndex,
+                                      recovering ? 1 : saved.pageCount, source, coords, recovering);
+  if (!mapped || mapped->spineIndex < 0 || mapped->spineIndex >= book->getSpineItemsCount())
+    return "position_mapping_failed";
+  const char* choice = "ask";
+  if (!recovering && !local.isNull()) {
+    if (match)
+      choice = "match";
+    else if (KOREADER_STORE.getSyncBehavior() == KOReaderSyncBehavior::SMART)
+      choice = local.as<float>() > remotePct ? "reader" : "server";
+  }
+  response["choice"] = choice;
+  return nullptr;
+}
+
+const char* inspectBook(JsonObjectConst request, JsonDocument& response, bool comparing, GfxRenderer& renderer) {
   const auto raw = request["path"].as<JsonString>();
   if (!raw || raw.size() > 255) return "invalid_book";
   std::string path(raw.c_str(), raw.size());
@@ -68,9 +140,17 @@ const char* exportBook(JsonObjectConst request, JsonDocument& response) {
   if (esp_efuse_mac_get_default(mac) != 0) return "device_id_failed";
   char reader[22];
   snprintf(reader, sizeof(reader), "crossink-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  const uint32_t snapshot = hasSaved ? revision(saved) : 0;
+  if (comparing) {
+    if (!matchesText(request["document"], id) || !matchesText(request["device_id"], reader) ||
+        !request["revision"].is<uint32_t>() || request["revision"].as<uint32_t>() != snapshot ||
+        (recovery && (!request["has_saved"].is<bool>() || request["has_saved"].as<bool>() != hasSaved)))
+      return "reader_changed";
+    return compareBook(request, response, path, saved, recovery, filename, renderer);
+  }
   response["device_id"] = std::string(reader);
   response["document"] = id;
-  response["revision"] = hasSaved ? revision(saved) : 0;
+  response["revision"] = snapshot;
   response["match_method"] = filename ? "filename" : "binary";
   if (recovery) response["has_saved"] = hasSaved;
   if (!saved.hasPageCount || saved.pageNumber >= saved.pageCount) {
@@ -122,7 +202,7 @@ const char* exportBook(JsonObjectConst request, JsonDocument& response) {
 }
 }  // namespace
 
-bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::string_view)) {
+bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::string_view), GfxRenderer& renderer) {
   serialization::BoundedJsonAllocator<32 * 1024, serialization::PsramJsonHeap> allocator;
   JsonDocument response(&allocator);
   {
@@ -135,11 +215,11 @@ bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::stri
     const std::string_view operation = op ? std::string_view(op.c_str(), op.size()) : std::string_view{};
     if (operation == "books" || operation == "extras_books") {
       error = listProgressBooks(request.as<JsonObjectConst>(), response, operation == "extras_books");
-    } else if (operation == "export") {
+    } else if (operation == "export" || operation == "compare") {
       RenderLock lock;
       HalStorage::MutationSnapshot snapshot;
       if (Storage.beginMutationSnapshot(snapshot)) {
-        error = exportBook(request.as<JsonObjectConst>(), response);
+        error = inspectBook(request.as<JsonObjectConst>(), response, operation == "compare", renderer);
         if (!Storage.mutationSnapshotUnchanged(snapshot)) error = "reader_changed";
       } else {
         error = "reader_changed";

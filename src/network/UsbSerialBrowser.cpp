@@ -294,7 +294,7 @@ const char* renameBook(std::string from, const char* input) {
   return "ERR:rename_failed\n";
 }
 
-Event pollProgress(bool home) {
+Event pollProgress(bool home, GfxRenderer& renderer) {
   if (!home || !logSerial || uint32_t(millis() - progress.lastByte) >= 5000) {
     if (logSerial) writeClaimed(home ? "ERR:timeout\n" : "ERR:not_on_home\n");
     finishProgress();
@@ -318,8 +318,8 @@ Event pollProgress(bool home) {
       const uint32_t crc = esp_rom_crc32_le(0, progress.bytes.get(), progress.length);
       bool match = true;
       for (int j = 0; j < 4; ++j) match &= progress.bytes[progress.length + j] == static_cast<uint8_t>(crc >> (8 * j));
-      const bool sent =
-          match ? answerProgress(progress.bytes.get(), progress.length, writeClaimed) : writeClaimed("ERR:sync_crc\n");
+      const bool sent = match ? answerProgress(progress.bytes.get(), progress.length, writeClaimed, renderer)
+                              : writeClaimed("ERR:sync_crc\n");
       if (sent) {
         finishProgress();
       } else {
@@ -483,7 +483,7 @@ void cancelBeforeRawDrive() {
   reset();
 }
 
-Event poll(bool home, bool reader) {
+Event poll(bool home, bool reader, GfxRenderer& renderer) {
   expireProgressBooks(home);
   if (!logSerial && !logSerial.available()) {
     if (upload) upload->cancel();
@@ -495,7 +495,7 @@ Event poll(bool home, bool reader) {
     decoder.drain(millis());
     writeLine("ERR:not_on_home\n");
   }
-  if (progress.bytes) return pollProgress(home);
+  if (progress.bytes) return pollProgress(home, renderer);
   if (download) {
     const auto step = home && logSerial ? download->pump() : Download::Step::Failed;
     if (step == Download::Step::Pending) return Event::Activity;

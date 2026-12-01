@@ -18,6 +18,7 @@
 #include "MappedInputManager.h"
 #include "ProgressComparison.h"
 #include "ReaderUtils.h"
+#include "RemotePositionMapping.h"
 #include "SilentRestart.h"
 #include "SplitChapterPositions.h"
 #include "activities/ActivityManager.h"
@@ -291,23 +292,8 @@ void KOReaderSyncActivity::performSync() {
                                                                                                   : MapState::Original;
     const auto mapRemoteProgress = [&](const KOReaderProgress& progress,
                                        DocumentMatchMethod method) -> std::optional<CrossPointPosition> {
-      SavedProgressPosition koPos = {progress.progress, progress.percentage};
-      const bool filename = method == DocumentMatchMethod::FILENAME;
-      if (filename && mapState == MapState::Unavailable) return {};
-      const bool split = filename && mapState == MapState::Split;
-      if (split && koPos.xpath.empty() && progress.position) koPos.xpath = progress.position->xpath;
-      if (split && !koPos.xpath.empty() && !source.toSplit(koPos.xpath)) return {};
-      CrossPointPosition mapped =
-          ProgressMapper::toCrossPoint(epub, koPos, renderer, localPosition.spineIndex, localPosition.totalPages);
-      if (split && !koPos.xpath.empty() && !mapped.hasVisibleTextOffset) return {};
-      // Original-edition page and paragraph hints cannot locate text in a split section.
-      if (!split && !mapped.hasVisibleTextOffset && progress.position.has_value()) {
-        const bool sameXPath = progress.position->xpath == progress.progress;
-        if (const auto richMapped = ProgressMapper::fromRichPosition(epub, *progress.position, renderer, sameXPath)) {
-          mapped = *richMapped;
-        }
-      }
-      return mapped;
+      return mapSyncPosition(epub, renderer, progress, localPosition.spineIndex, localPosition.totalPages, source,
+                             method == DocumentMatchMethod::FILENAME ? mapState : MapState::Original);
     };
 
     auto selected = mapRemoteProgress(remoteProgress, remoteMethod);

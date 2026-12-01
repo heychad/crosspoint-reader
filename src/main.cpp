@@ -996,7 +996,7 @@ void loop() {
   }
 
   const auto serialEvent =
-      usbserial::poll(activityManager.isForegroundHomeShown(), activityManager.isForegroundReaderPage());
+      usbserial::poll(activityManager.isForegroundHomeShown(), activityManager.isForegroundReaderPage(), renderer);
   if (serialEvent == usbserial::Event::BookMoved) activityManager.goHome();
   if (serialEvent == usbserial::Event::Screenshot) {
     const uint32_t bufferSize = display.getBufferSize();

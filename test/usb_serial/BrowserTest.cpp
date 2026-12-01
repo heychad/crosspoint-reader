@@ -3,6 +3,7 @@
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
+#include <ProgressFixtures.h>
 #include <ProtectedPaths.h>
 #include <SdCardFontSystem.h>
 #include <UsbReplacement.h>
@@ -30,7 +31,7 @@ namespace {
 std::string list(std::string path) { return "CMNDA" + std::string{static_cast<char>(path.size()), '\0'} + path; }
 Event send(std::string bytes, bool home = true, bool reader = false) {
   logSerial.input += bytes;
-  return usbserial::poll(home, reader);
+  return usbserial::poll(home, reader, fixtureRenderer);
 }
 std::array<uint8_t, 32> entry(const char* sfn, bool directory, unsigned bytes) {
   std::array<uint8_t, 32> record{};

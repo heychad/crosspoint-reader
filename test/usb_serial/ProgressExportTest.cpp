@@ -20,7 +20,7 @@ namespace {
 void send(std::string bytes, bool home = true) {
   logSerial.input += bytes;
   do {
-    usbserial::poll(home, false);
+    usbserial::poll(home, false, fixtureRenderer);
   } while (!logSerial.input.empty());
 }
 std::string littleEndian(uint32_t value, int count) {
@@ -92,6 +92,65 @@ void addEntry(const std::string& directory, const std::string& name, bool folder
 JsonDocument books(unsigned cursor, bool extras = false) {
   const std::string operation = extras ? "extras_books" : "books";
   return reply("{\"op\":\"" + operation + "\",\"cursor\":" + std::to_string(cursor) + "}");
+}
+
+JsonDocument compareRequest(const JsonDocument& exported, bool recovery = false) {
+  JsonDocument cmd;
+  cmd["op"] = "compare";
+  cmd["path"] = "/Library/Book.epub";
+  for (const auto key : {"revision", "device_id", "document", "progress", "percentage"}) cmd[key] = exported[key];
+  cmd["local_percentage"] = exported["percentage"];
+  if (recovery) {
+    cmd["allow_recovery"] = true;
+    cmd["has_saved"] = exported["has_saved"];
+  }
+  return cmd;
+}
+
+JsonDocument runCompare(const JsonDocument& command) {
+  std::string json;
+  serializeJson(command, json);
+  return reply(json);
+}
+
+void testComparison(const JsonDocument& exported) {
+  auto cmd = compareRequest(exported);
+  const auto files = Storage.files;
+  assert(runCompare(cmd)["choice"] == "match");
+  cmd["percentage"] = 0.2505;
+  cmd["same_locator"] = true;
+  const auto runs = ProgressMapper::comparisons;
+  assert(runCompare(cmd)["choice"] == "match" && ProgressMapper::comparisons == runs);
+  cmd["percentage"] = 0.252;
+  assert(runCompare(cmd)["choice"] == "server");
+  cmd["percentage"] = 0.1;
+  assert(runCompare(cmd)["choice"] == "reader");
+  KOREADER_STORE.behavior = KOReaderSyncBehavior::ASK;
+  assert(runCompare(cmd)["choice"] == "ask");
+  KOREADER_STORE.behavior = KOReaderSyncBehavior::SMART;
+  cmd["local_percentage"] = nullptr;
+  assert(runCompare(cmd)["choice"] == "ask");
+  cmd["local_percentage"] = 2;
+  assert(runCompare(cmd)["error"] == "invalid_saved_progress");
+  cmd["local_percentage"] = 0.25;
+  cmd["percentage"] = "0.1";
+  assert(runCompare(cmd)["error"] == "invalid_remote_progress");
+  cmd["percentage"] = 0.1;
+  cmd["progress"] = std::string("/x\0x", 4);
+  assert(runCompare(cmd)["error"] == "invalid_remote_progress");
+  cmd["progress"] = std::string(4097, 'x');
+  assert(runCompare(cmd)["error"] == "invalid_remote_progress");
+  cmd["progress"] = exported["progress"];
+  for (auto key : {"device_id", "document", "revision"}) {
+    cmd[key] = "stale";
+    assert(runCompare(cmd)["error"] == "reader_changed");
+    cmd[key] = exported[key];
+  }
+  ++Storage.generation;
+  ProgressMapper::changeCard = true;
+  assert(runCompare(cmd)["error"] == "reader_changed");
+  ProgressMapper::changeCard = false;
+  assert(files == Storage.files);
 }
 
 void testBookDiscovery() {
@@ -205,6 +264,7 @@ void testProgressExport() {
   auto doc = reply(query + std::string(600, ' '));
   assert(doc["document"].as<std::string>() == std::to_string(checksum("epub")) &&
          doc["device_id"] == "crossink-000102030405");
+  testComparison(doc);
   const std::string normalized = before.at(position) + std::string("\xc5\x01\0\0\0\0", 6);
   assert(doc["revision"].as<uint32_t>() == checksum(normalized));
   assert(doc["percentage"] == 0.25 && doc["progress"] == "/body/p/text().25");
@@ -232,6 +292,29 @@ void testProgressExport() {
   const std::string recovery = R"({"op":"export","allow_recovery":true,"path":"/Library/Book.epub"})";
   doc = reply(recovery);
   assert(doc["has_saved"] == false && doc["local_unavailable"] == true && doc["revision"] == 0);
+  auto cmd = compareRequest(doc, true);
+  cmd["percentage"] = 0.7;
+  cmd["progress"] = "/original/body/p/text().5";
+  assert(runCompare(cmd)["choice"] == "ask");
+  cmd["has_saved"] = true;
+  assert(runCompare(cmd)["error"] == "reader_changed");
+  cmd["has_saved"] = false;
+  cmd["progress"] = "/bad";
+  assert(runCompare(cmd)["error"] == "position_mapping_failed");
+  cmd["progress"] = "";
+  assert(runCompare(cmd)["error"] == "position_mapping_failed");
+  KOREADER_STORE.method = DocumentMatchMethod::BINARY;
+  cmd = compareRequest(reply(recovery), true);
+  cmd["percentage"] = 0.5;
+  cmd["progress"] = "";
+  cmd["position"]["pctQ"] = 500000;
+  cmd["position"]["spine"] = 2;
+  cmd["position"]["page"] = 1;
+  cmd["position"]["pages"] = 3;
+  assert(runCompare(cmd)["choice"] == "ask");
+  cmd["position"]["pages"] = 1;
+  assert(runCompare(cmd)["error"] == "position_mapping_failed");
+  assert(!Storage.files.count(position));
   Storage.files[position] = std::string(20, '!');
   assert(reply(recovery)["error"] == "invalid_saved_progress");
   logSerial.output.clear();
