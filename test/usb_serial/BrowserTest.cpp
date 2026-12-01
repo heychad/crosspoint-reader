@@ -61,7 +61,16 @@ void testUploads() {
   logSerial.attached = false;
   send("");
   logSerial.attached = true;
-  assert(!Storage.files.count(other));
+  assert(!Storage.files.count(other) && !Storage.files.count(stage));
+  logSerial.output.clear();
+  send(writeHeader(other, 257));
+  assert(logSerial.output == "READY\n");
+  ++Storage.generation;
+  Storage.files[stage] = "another transfer";
+  logSerial.attached = false;
+  send("");
+  logSerial.attached = true;
+  assert(Storage.files.at(stage) == "another transfer" && !Storage.files.count(other));
   logSerial.output.clear();
   send(writeHeader(other, 1));
   Storage.syncFails = true;

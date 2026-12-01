@@ -24,8 +24,12 @@ program = r'''
 #include <memory>
 #include <string>
 #define LOG_INF(...) ((void)0)
+#define LOG_ERR(...) ((void)0)
 enum class BootResume{Splash,Silent,SplashlessWake};
 bool mainReady=false;unsigned recoveryCalls=0;
+namespace usbserial::replacement {
+bool available=true; bool recover(){assert(mainReady);return available;}
+}
 namespace bookmove {
 bool held=true,canRecover=false;bool pending(){return held;}
 int recover(){assert(mainReady);++recoveryCalls;if(canRecover)held=false;return held?1:0;}
@@ -59,6 +63,10 @@ int main(){
  assert(APP_STATE.openEpubPath=="/old.epub"&&APP_STATE.saves==0&&APP_STATE.readerActivityLoadCount==0);
  bookmove::canRecover=true;mainReady=false;boot(BootResume::SplashlessWake);
  assert(recoveryCalls==2&&!bookmove::held&&activityManager.reader==1);
+ const auto before=APP_STATE.saves;
+ usbserial::replacement::available=false;mainReady=false;boot(BootResume::SplashlessWake);
+ assert(activityManager.transfer==2&&activityManager.reader==1&&APP_STATE.saves==before);
+ usbserial::replacement::available=true;
  Ws ws;CrossPointWebServer web{&ws};bookmove::held=true;
  web.onWebSocketEvent(1,WStype_TEXT,nullptr,0);web.onWebSocketEvent(1,WStype_BIN,nullptr,0);
  assert(web.writes==0&&ws.errors==2);

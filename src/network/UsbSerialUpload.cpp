@@ -79,16 +79,22 @@ Upload::Step Upload::receive(uint8_t byte) {
 }
 
 void Upload::cancel() {
-  if (file) file.close();
-  if (ownsStage && Storage.observedSdmmcHealthy()) Storage.remove(stage);
-  ownsStage = false;
+  Storage.withStorageLock(
+      [](void* context) {
+        auto& upload = *static_cast<Upload*>(context);
+        const bool owned = upload.ownsStage && Storage.mutationMarkerUnchanged(upload.marker);
+        const bool closed = !upload.file || upload.file.close();
+        upload.ownsStage = false;
+        return !owned || (closed && Storage.observedSdmmcHealthy() && Storage.remove(stage));
+      },
+      this);
 }
 
 bool Upload::finishWriting() {
   const auto closeWriter = [](void* context) {
     auto& u = *static_cast<Upload*>(context);
     return Storage.mutationMarkerUnchanged(u.marker) && u.file.sync() && u.file.close() &&
-           Storage.beginMutationSnapshot(u.snapshot);
+           Storage.beginMutationSnapshot(u.snapshot) && Storage.captureMutationMarker(u.marker);
   };
   if (!Storage.withStorageLock(closeWriter, this)) return false;
   file = Storage.openChecked(stage);
