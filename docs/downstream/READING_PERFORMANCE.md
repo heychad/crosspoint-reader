@@ -649,3 +649,21 @@ selection text. AddressSanitizer and UndefinedBehaviorSanitizer reported
 no errors. Sampled live allocations in the host process ranged from
 234,913 to 235,489 bytes and ended at 234,913 bytes. Saving a clip to the
 card and turning immediately afterward is part of the [device check](NEXT_DEVICE_QA.md).
+
+### Mac benchmark on November 30, 2026
+
+On an Apple M1 Max, InkPaper at `8df9faa5` passed 1,067 host tests. A release build of its simulator opened two of the fork’s EPUB fixtures and advanced ten pages in each, three times from fresh simulator state. Each input produced a different 480 × 800 framebuffer. Timing starts at Next and ends after the simulator paints the page and drains deferred reader work. The hash check runs outside the timer.
+
+| InkPaper fixture | Turns | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| `test_reader_menu_progress.epub` | 30 | 2.40 ms | 8.84 ms |
+| `test_jpeg_images.epub` | 30 | 4.54 ms | 21.69 ms |
+
+For a direct comparison, both implementations extracted the same two compressed entries from archives already open in memory. The CrossPoint probe used the production ZIP reader with its host storage adapter. The Rust probe used the EPUB reader with a byte slice. Both verified the extracted bytes against each fixture’s size and CRC32. The table gives the median across five runs of 201 timed reads, after 11 warmups per run. The measured extraction code is identical in test71 and test86.
+
+| Entry | Bytes | CrossPoint test71/86 | CrossPoint test88 | InkPaper |
+| --- | ---: | ---: | ---: | ---: |
+| Text chapter (`OEBPS/chapter1.xhtml`, reader menu fixture) | 21,696 | 29.38 µs | 29.46 µs | 38.79 µs |
+| JPEG (`OEBPS/images/jpeg_format.jpg`, JPEG fixture) | 17,065 | 41.29 µs | 40.08 µs | 40.04 µs |
+
+These extraction times exclude pagination, image decoding, drawing, and SD access. The Rust simulator timings include software drawing. Neither measurement includes the physical panel. Test71 was the last hardware version recorded in the handoff. The version currently installed and its timing samples still need a live reading. Use the [EPUB timing recorder](DEVICE_DIAGNOSTICS.md#epub-render-timings) for the CrossPoint baseline. For a comparison of visible latency, record the same turns on both versions with the same external camera and count frames from the input to stable text.
