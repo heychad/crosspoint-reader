@@ -1,0 +1,5 @@
+# Preserve the upstream dictionary sources and notices byte for byte in release ZIPs.
+assets/hyphenation/patterns/*.tex -text whitespace=-blank-at-eol,-blank-at-eof
+assets/hyphenation-extra/patterns/*.tex -text whitespace=-blank-at-eol,-blank-at-eof
+assets/hyphenation-extra/licenses/*.txt -text whitespace=-blank-at-eol,-blank-at-eof
+assets/hyphenation-extra/tries/*.bin binary
