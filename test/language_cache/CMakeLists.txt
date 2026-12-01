@@ -1,0 +1,32 @@
+cmake_minimum_required(VERSION 3.16)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  project(language_cache_tests LANGUAGES CXX)
+  set(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  enable_testing()
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_library(LanguageCacheHost STATIC ${REPO_ROOT}/lib/LanguageCache/LanguageCache.cpp)
+target_compile_features(LanguageCacheHost PUBLIC cxx_std_20)
+target_compile_options(LanguageCacheHost PRIVATE -Wall -Wextra -Werror -fno-exceptions)
+target_include_directories(LanguageCacheHost PUBLIC ${REPO_ROOT}/lib/LanguageCache ${REPO_ROOT}/lib/Memory)
+add_executable(LanguageCacheTest LanguageCacheTest.cpp)
+target_link_libraries(LanguageCacheTest PRIVATE LanguageCacheHost)
+add_test(NAME LanguageCacheTest COMMAND LanguageCacheTest)
+
+set(schema_dir "${CMAKE_CURRENT_BINARY_DIR}/schema")
+file(MAKE_DIRECTORY "${schema_dir}")
+file(GLOB translations CONFIGURE_DEPENDS ${REPO_ROOT}/lib/I18n/translations/*.yaml)
+file(GLOB_RECURSE usage CONFIGURE_DEPENDS ${REPO_ROOT}/src/*.cpp ${REPO_ROOT}/src/*.h
+  ${REPO_ROOT}/src/*.c ${REPO_ROOT}/lib/*.cpp ${REPO_ROOT}/lib/*.h ${REPO_ROOT}/lib/*.c)
+list(FILTER usage EXCLUDE REGEX "I18n(Keys|Strings|PackSchema)\\.(cpp|h)$")
+add_custom_command(OUTPUT ${schema_dir}/I18nPackSchema.h ${schema_dir}/I18nKeys.h
+  ${schema_dir}/I18nStrings.h ${schema_dir}/I18nStrings.cpp
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/scripts/gen_i18n.py
+    ${REPO_ROOT}/lib/I18n/translations ${schema_dir} --strip-unused --builtin-langs EN
+    --src-dirs ${REPO_ROOT}/src ${REPO_ROOT}/lib
+  DEPENDS ${translations} ${usage} ${REPO_ROOT}/scripts/gen_i18n.py VERBATIM)
+add_executable(LanguagePackCheck LanguagePackCheck.cpp ${schema_dir}/I18nStrings.cpp)
+target_include_directories(LanguagePackCheck PRIVATE ${schema_dir})
+target_link_libraries(LanguagePackCheck PRIVATE LanguageCacheHost)
+add_test(NAME LanguagePackExport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pack_export_test.py
+  ${REPO_ROOT} $<TARGET_FILE:LanguagePackCheck>)

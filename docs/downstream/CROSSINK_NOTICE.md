@@ -20,6 +20,8 @@ and its two focused tests come from CrossInk v2.0.0, commit `2cdd6117`.
 
 The date formatter and translated date options and month names come from the same stable revision.
 
+The UI language slot parser, its recovery tests, and the translation template exporter derive from CrossInk v2.0.0 at `2cdd6117`. The fork generates the key schema from its own English menu strings.
+
 CrossInk's repository license at that revision is:
 
 MIT License

@@ -6,6 +6,7 @@ Reads YAML files from a translations directory (one file per language) and gener
 - I18nKeys.h:     Language enum, StrId enum, helper functions
 - I18nStrings.h:  String array declarations
 - I18nStrings.cpp: String array definitions with all translations
+- I18nPackSchema.h: Key identities and format contracts for SD menu translations
 
 Each YAML file must contain:
   _language_name: "Native Name"     (e.g. "Español")
@@ -261,7 +262,7 @@ def load_translations(
 # Unused-string detection
 # ---------------------------------------------------------------------------
 
-_GENERATED_FILENAMES: Set[str] = {"I18nKeys.h", "I18nStrings.h", "I18nStrings.cpp"}
+_GENERATED_FILENAMES: Set[str] = {"I18nKeys.h", "I18nStrings.h", "I18nStrings.cpp", "I18nPackSchema.h"}
 
 
 def find_used_string_keys(
@@ -447,6 +448,65 @@ def compute_character_set(translations: Dict[str, List[str]], lang_index: int) -
 # ---------------------------------------------------------------------------
 # Code generators
 # ---------------------------------------------------------------------------
+
+
+def stable_hash(text):
+    value = 14695981039346656037
+    for byte in text.encode("utf-8"):
+        value = ((value ^ byte) * 1099511628211) & 0xffffffffffffffff
+    return value
+
+
+def format_signature(text):
+    """Match the bounded printf argument contract enforced by LanguageCache."""
+    pattern = re.compile(r'%[-+ #0]*(\*|[0-9]*)(?:\.(\*|[0-9]*))?'
+                         r'(hh|ll|h|l|j|z|t|L)?([diouxXaAeEfFgGcsp])')
+    lengths = {None: 0, "h": 1, "hh": 2, "l": 3, "ll": 4, "j": 5, "z": 6, "t": 7, "L": 8}
+    types = {**dict.fromkeys("di", 1), **dict.fromkeys("ouxX", 2),
+             **dict.fromkeys("aAeEfFgG", 3), "c": 4, "s": 5, "p": 6}
+    signature = []
+    index = 0
+    while (index := text.find("%", index)) >= 0:
+        if text.startswith("%%", index):
+            index += 2
+            continue
+        match = pattern.match(text, index)
+        if not match:
+            return None
+        width, precision, length, conversion = match.groups()
+        for value, limit in [(width, 1024), (precision, 128)]:
+            if value == "*":
+                signature.append(1)
+            elif value is not None and int(value or "0") > limit:
+                return None
+        signature.append(types[conversion] + lengths[length] * 8)
+        if len(signature) > 32:
+            return None
+        index = match.end()
+    return tuple(signature)
+
+
+def is_formatted(key, english):
+    return key.endswith("_FORMAT") or bool(format_signature(english))
+
+
+def generate_pack_schema(keys, translations, path, verbose):
+    """Use the same stripped IDs and English strings as the compiled firmware."""
+    lines = ["#pragma once", '#include "I18nKeys.h"', '#include "LanguageCache.h"',
+             "namespace i18n_packs {", "inline constexpr language_cache::Key keys[] = {"]
+    for key in sorted(keys, key=stable_hash):
+        text = translations[key][0]
+        formatted = is_formatted(key, text)
+        if formatted and format_signature(text) is None:
+            raise ValueError(f"invalid English printf contract: {key}")
+        lines.append(f'  {{0x{stable_hash(key):016x}ULL, 0x{stable_hash(text):016x}ULL, '
+                     f'"{key}", static_cast<uint16_t>(StrId::{key}), {str(formatted).lower()}}},')
+    lines.extend(["};", "inline language_cache::Key at(size_t i) { return keys[i]; }",
+                  "inline const char* english(uint16_t id) {",
+                  "  return i18n_strings::STRINGS_EN_DATA + i18n_strings::OFFSETS_EN[id];", "}",
+                  "inline constexpr language_cache::Schema schema{sizeof(keys) / sizeof(keys[0]), at, english};",
+                  "}  // namespace i18n_packs", ""])
+    _write_file(path, lines, verbose)
 
 
 def generate_keys_header(
@@ -987,6 +1047,7 @@ def main(
             verbose,
             builtin,
         )
+        generate_pack_schema(string_keys, translations, str(out / "I18nPackSchema.h"), verbose)
         generate_strings_header(
             languages, str(out / "I18nStrings.h"), verbose, builtin
         )
