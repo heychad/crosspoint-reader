@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
@@ -11,6 +12,7 @@ english = (root / 'lib/I18n/translations/english.yaml').read_text()
 timing_format = re.search(r'^STR_EPUB_TIMING_VALUE_FORMAT: "([^"]+)"$', english, re.M).group(1)
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory)
+    (path / "Arduino.h").write_text('#pragma once\n#include <HalStorage.h>\ninline unsigned long millis(){ return 9; }\ninline HalStorage Storage;\n#define CROSSPOINT_VERSION "unit-test"\n')
     (path / "activities").mkdir()
     (path / "components").mkdir()
     (path / "I18n.h").write_text(
@@ -66,6 +68,8 @@ struct UITheme {struct Metrics {int topPadding=1,headerHeight=1,buttonHintsHeigh
 #include <cassert>
 #include <string>
 #include <HalMemory.h>
+#include <Arduino.h>
+#include <ArduinoJson.h>
 #include "activities/reader/EpubRenderTiming.h"
 #define private public
 #include "activities/settings/DeviceDiagnosticsActivity.h"
@@ -76,7 +80,7 @@ int main(){
  GfxRenderer renderer;MappedInputManager input;DeviceDiagnosticsActivity screen(renderer,input);
  {RenderLock lock(screen);screen.render(std::move(lock));}assert(screen.renders==0);
  timing.record(PageKind::Text,5);
- screen.onEnter();assert(HalMemory::calls==1 && screen.listCount()==11);
+ screen.onEnter();assert(HalMemory::calls==1 && screen.listCount()==12);
  {RenderLock lock(screen);screen.render(std::move(lock));}assert(screen.renders==1);
  assert(std::string(screen.rows[0].label)=="STR_DIAG_INTERNAL_FREE");
  assert(std::string(screen.rows[0].value)=="101 B");
@@ -101,17 +105,26 @@ int main(){
  assert(std::string(screen.rows[8].value)=="85 / 160 ms (16)");
  assert(std::string(screen.rows[9].value)=="300 / 300 ms (1)");
  assert(std::string(screen.rows[10].value)=="0 / 0 ms (1)");
+ screen.activateIndex(11);
+ assert(locks==0 && timing.isRecording());
+ assert(std::string(screen.rows[11].value)=="/zDev/timings-9.json");
+ auto bytes=fake::files.at(screen.rows[11].value)->bytes;
+ JsonDocument report;assert(!deserializeJson(report,bytes.data(),bytes.size()));
+ assert(report["firmware"]=="unit-test" && report["text"]["medianMs"]==85 && report["text"]["count"]==16);
+ fake::failRename=true;screen.activateIndex(11);fake::failRename=false;
+ assert(std::string(screen.rows[11].value)=="STR_DIAG_EXPORT_FAILED" && timing.isRecording());
+ assert(!fake::files.contains("/zDev/timings-10.json"));
  screen.activateIndex(7);assert(!timing.isRecording());
  timing.record(PageKind::Illustrated,600);
  screen.activateIndex(6);
  assert(std::string(screen.rows[9].value)=="300 / 300 ms (1)");
  screen.activateIndex(7);assert(timing.isRecording());
  assert(std::string(screen.rows[8].value)=="-" && std::string(screen.rows[9].value)=="-");
- UiScreen ui;screen.buildScreen(ui);assert(ui.seen==11);
+ UiScreen ui;screen.buildScreen(ui);assert(ui.seen==12);
 }
 '''
     (path / "test.cpp").write_text(harness)
-    subprocess.run(["c++", "-std=c++20", "-DFREEINK_DEVICE_X4PRO=1", "-I", str(path), "-I", str(root / "src"),
+    subprocess.run(["c++", "-std=c++20", "-DFREEINK_DEVICE_X4PRO=1", "-I", str(path), "-I", sys.argv[1], "-I", str(root / "test/sync_staging/stubs"), "-I", str(root / "src"),
                     str(source), str(path / "test.cpp"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)
 print("Diagnostics refreshes memory and records bounded EPUB timing samples on request")

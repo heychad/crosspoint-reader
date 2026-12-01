@@ -1,4 +1,5 @@
 FetchContent_GetProperties(ArduinoJson)
+add_test(NAME DeviceDiagnosticsActivity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_activity.py ${arduinojson_SOURCE_DIR}/src)
 add_executable(EpubTimingWebTest EpubTimingWebTest.cpp)
 target_include_directories(EpubTimingWebTest PRIVATE stubs ../../src ${arduinojson_SOURCE_DIR}/src)
 target_link_libraries(EpubTimingWebTest PRIVATE crosspoint_test_common GTest::gtest_main)

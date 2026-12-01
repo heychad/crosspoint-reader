@@ -141,7 +141,6 @@ add_test(NAME PublisherPageAllocation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 add_test(NAME RenderModeSectionHeader COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/chapter_html_slim_parser/test_render_mode_cache.py)
 add_test(NAME X4WorkflowPolicy COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/x4_workflows/test_workflows.py)
 add_test(NAME ReaderBarsMenuHandoff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bars_menu/test_handoff.py)
-add_test(NAME DeviceDiagnosticsActivity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/device_diagnostics/test_activity.py)
 add_test(NAME StatsReaderMenu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stats_menu/test_menu.py)
 add_test(NAME UiScaleBootFonts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_scale_boot.py)
 add_test(NAME LyraHomeUiScale COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_home_ui_scale.py)
