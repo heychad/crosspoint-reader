@@ -29,6 +29,7 @@ class HalStorage {
   bool fail = false, readFails = false, shortRead = false;
   size_t failedSeek = SIZE_MAX;
   std::vector<std::array<uint8_t, 32>> records;
+  std::map<std::string, std::vector<std::array<uint8_t, 32>>> directories;
   std::string opened;
   enum class PathStatus { Missing, Present, Failed };
   bool created = false, healthy = true, syncFails = false, closeFails = false, renameFails = false, corruptRead = false;
@@ -58,7 +59,7 @@ class HalStorage {
     if (fail) return PathStatus::Failed;
     if (std::string(path).starts_with("/Library/") || std::string(path).starts_with("/FoNtS/") ||
         std::string(path).starts_with("/zDev/") || std::string(path).starts_with("/.crosspoint/usb-") ||
-        std::string(path).starts_with("/.crosspoint/USBRPL."))
+        std::string(path).starts_with("/.crosspoint/epub_") || std::string(path).starts_with("/.crosspoint/USBRPL."))
       return files.count(path) ? PathStatus::Present : PathStatus::Missing;
     return std::string(path) == "/AUTHORS" && !created ? PathStatus::Missing : PathStatus::Present;
   }
@@ -109,7 +110,7 @@ class HalStorage {
     opened = path;
     if ((flags & O_EXCL) && files.count(path)) return {};
     if (flags & O_CREAT) files.try_emplace(path);
-    if (std::string(path).starts_with("/Library/cache/") && !files.count(path)) return {};
+    if (std::string(path).starts_with("/.crosspoint/epub_") && !files.count(path)) return {};
     if (files.count(path)) {
       if (flags & O_TRUNC) {
         files[path].clear();
@@ -126,11 +127,14 @@ class HalStorage {
   }
   bool mutationSnapshotUnchanged(MutationSnapshot s) const { return s == generation; }
   SnapshotFormat snapshotFormat(MutationSnapshot) const { return SnapshotFormat::Fat; }
-  SnapshotRead readDirectoryRecordAtPath(const char*, MutationSnapshot s, DirectoryCursor& c, uint8_t* record) {
+  SnapshotRead readDirectoryRecordAtPath(const char* path, MutationSnapshot s, DirectoryCursor& c, uint8_t* record) {
     if (fail) return SnapshotRead::Failed;
     if (s != generation) return SnapshotRead::Changed;
-    if (c.pos == records.size()) return SnapshotRead::End;
-    std::memcpy(record, records[c.pos++].data(), 32);
+    auto it = directories.find(path);
+    if (!directories.empty() && it == directories.end()) return SnapshotRead::Failed;
+    auto& entries = directories.empty() ? records : it->second;
+    if (c.pos == entries.size()) return SnapshotRead::End;
+    std::memcpy(record, entries[c.pos++].data(), 32);
     return SnapshotRead::Record;
   }
 };

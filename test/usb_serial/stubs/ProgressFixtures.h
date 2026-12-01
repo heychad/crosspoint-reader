@@ -9,6 +9,7 @@
 
 namespace FsHelpers {
 inline bool hasEpubExtension(const std::string& path) { return path.ends_with(".epub"); }
+inline bool hasXtcExtension(const std::string& path) { return path.ends_with(".xtc"); }
 }  // namespace FsHelpers
 enum class DocumentMatchMethod { FILENAME, BINARY };
 struct TestKoSettings {
@@ -26,7 +27,9 @@ inline int esp_efuse_mac_get_default(uint8_t* mac) {
 inline int utf8SafeTruncateBuffer(const char*, int length) { return length; }
 struct Epub {
   Epub(const std::string&, const char*) {}
-  static std::string cachePathForFilePath(const std::string&, const char*) { return "/Library/cache"; }
+  static std::string cachePathForFilePath(const std::string& p, const char* root) {
+    return std::string(root) + "/epub_" + std::to_string(std::hash<std::string>{}(p));
+  }
   bool load(bool build, bool skipCss) { return !build && skipCss; }
   int getSpineItemsCount() const { return 5; }
   std::string getTitle() const { return "Test book"; }

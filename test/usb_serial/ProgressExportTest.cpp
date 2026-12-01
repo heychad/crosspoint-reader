@@ -61,9 +61,120 @@ JsonDocument reply(const std::string& requestBody) {
 }
 }  // namespace
 
+namespace {
+// Give the production enumerator complete FAT long-name records, including matching short-entry checksums.
+void addEntry(const std::string& directory, const std::string& name, bool folder) {
+  auto& entries = Storage.directories[directory];
+  std::array<uint8_t, 32> shortEntry{};
+  memcpy(shortEntry.data(), "TESTNA~1   ", 11);
+  shortEntry[11] = folder ? 0x10 : 0x20;
+  shortEntry[26] = 2;
+  uint8_t sum = 0;
+  for (int i = 0; i < 11; ++i) sum = uint8_t((sum >> 1) | (sum << 7)) + shortEntry[i];
+  const size_t chunks = (name.size() + 12) / 13;
+  for (size_t n = chunks; n; --n) {
+    std::array<uint8_t, 32> lfn{};
+    lfn[0] = uint8_t(n | (n == chunks ? 0x40 : 0));
+    lfn[11] = 0x0f;
+    lfn[13] = sum;
+    size_t idx = (n - 1) * 13;
+    for (int offset : {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30}) {
+      uint16_t c = idx < name.size() ? uint8_t(name[idx]) : idx == name.size() ? 0 : 0xffff;
+      lfn[offset] = uint8_t(c);
+      lfn[offset + 1] = uint8_t(c >> 8);
+      ++idx;
+    }
+    entries.push_back(lfn);
+  }
+  entries.push_back(shortEntry);
+}
+
+JsonDocument books(unsigned cursor, bool extras = false) {
+  const std::string operation = extras ? "extras_books" : "books";
+  return reply("{\"op\":\"" + operation + "\",\"cursor\":" + std::to_string(cursor) + "}");
+}
+
+void testBookDiscovery() {
+  Storage = {};
+  addEntry("/", "Authors", true);
+  addEntry("/", ".crosspoint", true);
+  addEntry("/", "After.epub", false);
+  addEntry("/Authors", "Shelf", true);
+  addEntry("/Authors", "Unread.epub", false);
+  addEntry("/Authors", "Notes.pdf", false);
+  addEntry("/Authors", "Images.xtc", false);
+  addEntry("/.crosspoint", "Hidden.epub", false);
+  std::vector<std::string> wanted;
+  for (int i = 0; i < 7; ++i) {
+    const std::string name = "Novel " + std::to_string(i) + ".epub";
+    const std::string path = "/Authors/Shelf/" + name;
+    addEntry("/Authors/Shelf", name, false);
+    wanted.push_back(path);
+  }
+  wanted.push_back("/After.epub");
+  for (const auto& path : wanted) {
+    const auto cache = Epub::cachePathForFilePath(path, "/.crosspoint");
+    addEntry("/.crosspoint", cache.substr(cache.rfind('/') + 1), true);
+    Storage.files[cache + "/progress.bin"] = std::string("\x01\x00\x01\x00\x08\x00", 6);
+  }
+  const auto collect = [&](bool extras) {
+    std::vector<std::string> results;
+    for (unsigned i = 0; i < 32; ++i) {
+      const auto page = books(i, extras);
+      assert(page["error"].isNull() && page["next"] == i + 1 && page["books"].size() <= 4);
+      for (auto p : page["books"].as<JsonArrayConst>()) results.push_back(p.as<std::string>());
+      if (page["done"] == true) return results;
+    }
+    std::abort();
+  };
+  // A cache and a legacy page number alone do not establish usable pagination.
+  const auto unreadCache = Epub::cachePathForFilePath("/Authors/Unread.epub", "/.crosspoint");
+  addEntry("/.crosspoint", unreadCache.substr(unreadCache.rfind('/') + 1), true);
+  Storage.files[unreadCache + "/progress.bin"] = std::string("\x00\x00\x01\x00", 4);
+  const auto before = Storage.files;
+  assert(collect(false) == wanted);
+  auto extras = wanted;
+  extras.insert(extras.end() - 1, {"/Authors/Unread.epub", "/Authors/Images.xtc"});
+  assert(collect(true) == extras && Storage.files == before);
+  assert(books(1)["error"] == "invalid_cursor");
+  assert(books(0)["done"] == false);
+  assert(books(1, true)["error"] == "invalid_cursor");
+  assert(books(9)["error"] == "invalid_cursor");
+  assert(books(1)["error"].isNull());
+  ++Storage.generation;
+  assert(books(2)["error"] == "book_scan_failed");
+  assert(books(3)["error"] == "invalid_cursor");
+  assert(books(0)["done"] == false);
+  serialTime += 30000;
+  assert(books(1)["error"] == "invalid_cursor");
+  assert(books(0)["done"] == false);
+  send("", false);
+  assert(books(1)["error"] == "invalid_cursor");
+  assert(books(0)["done"] == false);
+  usbserial::cancelBeforeRawDrive();
+  assert(books(1)["error"] == "invalid_cursor");
+  Storage.files[unreadCache + "/progress.bin"] = std::string(20, '!');
+  bool sawError = false;
+  for (unsigned i = 0; i < 32; ++i) {
+    const auto page = books(i);
+    if (page["error"] == "book_scan_failed") {
+      assert(page["books"].isNull());
+      sawError = true;
+      break;
+    }
+    assert(!page["done"].as<bool>());
+  }
+  assert(sawError);
+  assert(collect(true) == extras);
+
+  Storage = {};
+}
+}  // namespace
+
 void testProgressExport() {
+  testBookDiscovery();
   const std::string book = "/Library/Book.epub";
-  const std::string position = "/Library/cache/progress.bin";
+  const auto position = Epub::cachePathForFilePath(book, "/.crosspoint") + "/progress.bin";
   const std::string query = R"({"op":"export","path":"/Library/Book.epub"})";
   Storage.files[book] = "epub";
   Storage.files[position] = std::string("\x01\x00\x02\x00\x08\x00\x19\x00\x00\x00", 10);

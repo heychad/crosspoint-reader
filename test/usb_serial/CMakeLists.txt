@@ -11,7 +11,7 @@ set(reader_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 find_package(ZLIB REQUIRED)
 add_executable(UsbSerialBrowserTest BrowserTest.cpp
   ${reader_root}/src/network/UsbSerialCommands.cpp ${reader_root}/src/network/UsbSerialBrowser.cpp
-  ${reader_root}/src/network/UsbProgressExport.cpp ProgressExportTest.cpp
+  ${reader_root}/src/network/UsbProgressBooks.cpp ${reader_root}/src/network/UsbProgressExport.cpp ProgressExportTest.cpp
   ${reader_root}/lib/KOReaderSync/KOReaderDocumentId.cpp
   ${reader_root}/src/activities/reader/EpubSavedPosition.cpp
   ${reader_root}/src/network/UsbSerialUpload.cpp ${reader_root}/src/network/UsbReplacement.cpp)

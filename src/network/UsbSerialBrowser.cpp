@@ -17,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "ProtectedPaths.h"
+#include "UsbProgressBooks.h"
 #include "UsbProgressExport.h"
 #include "UsbSerialCommands.h"
 #include "UsbSerialPath.h"
@@ -466,6 +467,7 @@ Event dispatch(Command command, bool home, bool reader) {
 }  // namespace
 
 void reset() {
+  resetProgressBooks();
   finishProgress();
   std::string{}.swap(renameSource);
   download.reset();
@@ -482,6 +484,7 @@ void cancelBeforeRawDrive() {
 }
 
 Event poll(bool home, bool reader) {
+  expireProgressBooks(home);
   if (!logSerial && !logSerial.available()) {
     if (upload) upload->cancel();
     reset();

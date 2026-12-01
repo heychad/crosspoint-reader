@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "UsbProgressBooks.h"
 #include "UsbSerialPath.h"
 #include "activities/RenderLock.h"
 #include "activities/reader/EpubSavedPosition.h"
@@ -131,7 +132,10 @@ bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::stri
     if (parsed || !request.is<JsonObject>()) return write("ERR:sync_json\n");
     const auto op = request["op"].as<JsonString>();
     const char* error = "unknown_operation";
-    if (op && std::string_view(op.c_str(), op.size()) == "export") {
+    const std::string_view operation = op ? std::string_view(op.c_str(), op.size()) : std::string_view{};
+    if (operation == "books" || operation == "extras_books") {
+      error = listProgressBooks(request.as<JsonObjectConst>(), response, operation == "extras_books");
+    } else if (operation == "export") {
       RenderLock lock;
       HalStorage::MutationSnapshot snapshot;
       if (Storage.beginMutationSnapshot(snapshot)) {
