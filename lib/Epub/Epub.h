@@ -68,6 +68,8 @@ class Epub {
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
+  // Build only when all metadata output paths are free. Caller holds the storage lock.
+  bool buildMissingMetadata();
   void loadReferencePages();
   void loadOptimizerImageIndex();
   bool seedOptimizerImageCache(const char* href, int width, int height, const char* destination) const;

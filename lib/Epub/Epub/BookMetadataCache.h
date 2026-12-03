@@ -124,6 +124,8 @@ class BookMetadataCache {
   bool buildBookBin(const std::string& epubPath, const BookMetadata& metadata);
 
   // Reading phase (read mode)
+  // Requires the storage lock across this check and cache creation.
+  static bool buildPathsAbsent(const std::string& cachePath);
   bool load();
   SpineEntry getSpineEntry(int index);
   TocEntry getTocEntry(int index);

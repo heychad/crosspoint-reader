@@ -163,6 +163,52 @@ void testApply(const JsonDocument& exported, const std::string& position) {
   ProgressMapper::mappedOffset = 25;
 }
 
+void testColdRecovery(const std::string& position) {
+  const auto original = Storage;
+  Storage.files.erase(position);
+  Epub::requireIndex = true;
+  const auto cache = position.substr(0, position.rfind('/'));
+  const auto index = cache + "/book.bin";
+  const auto stage = cache + "/spine.bin.tmp";
+  const auto files = Storage.files;
+  const std::string exportQuery = R"({"op":"export","path":"/Library/Book.epub","allow_recovery":true})";
+  const auto exported = reply(exportQuery);
+  assert(exported["has_saved"] == false && exported["local_unavailable"] == true && Storage.files == files);
+  auto cmd = compareRequest(exported, true);
+  cmd["percentage"] = 0.4;
+  cmd["progress"] = "/body/p/text().40";
+  cmd["revision"] = 12;
+  assert(runCompare(cmd)["error"] == "reader_changed" && Storage.files == files);
+  cmd["revision"] = exported["revision"];
+
+  cmd["progress"] = "";
+  assert(runCompare(cmd)["error"] == "book_load_failed" && Storage.files == files);
+  cmd["progress"] = "/body/p/text().40";
+
+  Epub::changeCardAtLoad = true;
+  assert(runCompare(cmd)["error"] == "reader_changed" && Storage.files == files);
+  Epub::changeCardAtLoad = false;
+  Storage.files[stage] = "existing";
+  assert(runCompare(cmd)["error"] == "book_load_failed");
+  assert(Storage.files.at(stage) == "existing" && !Storage.files.contains(index));
+  Storage.files.erase(stage);
+  Storage.files["/.crosspoint/USBRPL.ACT"] = "";
+  assert(runCompare(cmd)["error"] == "recovery_pending" && !Storage.files.contains(index));
+  Storage.files.erase("/.crosspoint/USBRPL.ACT");
+
+  assert(runCompare(cmd)["choice"] == "ask");
+  assert(Storage.files.contains(index) && !Storage.files.contains(position));
+  Storage.files.erase(index);
+  cmd["op"] = "apply";
+  const auto applied = runCompare(cmd);
+  assert(applied["applied"] == true && Storage.files.contains(index) && Storage.files.contains(position));
+  assert(lastEvent == usbserial::Event::ProgressApplied);
+  assert(runCompare(cmd)["error"] == "reader_changed");
+
+  Storage = original;
+  Epub::requireIndex = false;
+}
+
 void testComparison(const JsonDocument& exported) {
   auto cmd = compareRequest(exported);
   const auto files = Storage.files;
@@ -316,6 +362,7 @@ void testProgressExport() {
          doc["device_id"] == "crossink-000102030405");
   testComparison(doc);
   testApply(doc, position);
+  testColdRecovery(position);
   const std::string normalized = before.at(position) + std::string("\xc5\x01\0\0\0\0", 6);
   assert(doc["revision"].as<uint32_t>() == checksum(normalized));
   assert(doc["percentage"] == 0.25 && doc["progress"] == "/body/p/text().25");

@@ -37,7 +37,18 @@ struct Epub {
   static std::string cachePathForFilePath(const std::string& p, const char* root) {
     return std::string(root) + "/epub_" + std::to_string(std::hash<std::string>{}(p));
   }
-  bool load(bool build, bool skipCss) { return !build && skipCss; }
+  static inline bool requireIndex = false;
+  static inline bool changeCardAtLoad = false;
+  bool load(bool build, bool skipCss) {
+    if (changeCardAtLoad) ++Storage.generation;
+    return !build && skipCss && (!requireIndex || Storage.files.contains(cache + "/book.bin"));
+  }
+  bool buildMissingMetadata() {
+    if (Storage.files.contains(cache + "/spine.bin.tmp")) return false;
+    Storage.files.emplace(cache + "/book.bin", "generated");
+    ++Storage.generation;
+    return true;
+  }
   size_t getBookSize() const { return 1024; }
   int getSpineItemsCount() const { return 5; }
   std::string getTitle() const { return "Test book"; }

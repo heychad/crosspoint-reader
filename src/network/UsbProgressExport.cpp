@@ -113,9 +113,39 @@ const char* saveMappedPosition(const Epub& book, const CrossPointPosition& mappe
   return write.error;
 }
 
+const char* prepareMappingBook(Epub& book, bool canBuild, HalStorage::MutationSnapshot& snapshot) {
+  if (book.load(false, true)) return nullptr;
+  if (!canBuild) return "book_load_failed";
+
+  struct Build {
+    Epub& book;
+    HalStorage::MutationSnapshot& snapshot;
+    const char* error = "reader_changed";
+  } build{book, snapshot};
+  Storage.withStorageLock(
+      [](void* context) {
+        auto& b = *static_cast<Build*>(context);
+        if (!Storage.mutationSnapshotUnchanged(b.snapshot)) return false;
+        if (bookmove::pending() || !replacement::journalClear()) {
+          b.error = "recovery_pending";
+          return false;
+        }
+        if (!b.book.buildMissingMetadata()) {
+          b.error = "book_load_failed";
+          return false;
+        }
+        // Only this cache builder could mutate the card while the lock was held.
+        if (!Storage.beginMutationSnapshot(b.snapshot)) return false;
+        b.error = nullptr;
+        return true;
+      },
+      &build);
+  return build.error;
+}
+
 const char* mapBookRequest(JsonObjectConst request, JsonDocument& response, const std::string& path,
                            const progress_record::Fields& saved, bool recovery, bool filename, GfxRenderer& renderer,
-                           PositionOp op, const HalStorage::MutationSnapshot& snapshot, bool& applied) {
+                           PositionOp op, HalStorage::MutationSnapshot& snapshot, bool& applied) {
   const bool comparing = op == PositionOp::Compare;
   const auto local = request["local_percentage"];
   if (comparing && !local.isNull() && !percentageField(local)) return "invalid_saved_progress";
@@ -131,16 +161,18 @@ const char* mapBookRequest(JsonObjectConst request, JsonDocument& response, cons
     response["choice"] = "match";
     return nullptr;
   }
-  std::shared_ptr<Epub> book = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
-  if (!book) return "low_memory";
-  if (!book->load(false, true)) return "book_load_failed";
-  if (book->getBookSize() == 0 || book->getSpineItemsCount() <= 0) return "position_mapping_failed";
-  const bool recovering = !paged || saved.spineIndex >= book->getSpineItemsCount();
-  if (recovering && !recovery) return "invalid_saved_progress";
   KOReaderProgress remote{};
   if (xpath) remote.progress.assign(xpath.c_str(), xpath.size());
   remote.percentage = remotePct;
   remote.position = richPosition(request["position"].as<JsonObjectConst>());
+  std::shared_ptr<Epub> book = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!book) return "low_memory";
+  if (const auto* error =
+          prepareMappingBook(*book, recovery && (!remote.progress.empty() || remote.position), snapshot))
+    return error;
+  if (book->getBookSize() == 0 || book->getSpineItemsCount() <= 0) return "position_mapping_failed";
+  const bool recovering = !paged || saved.spineIndex >= book->getSpineItemsCount();
+  if (recovering && !recovery) return "invalid_saved_progress";
   SplitChapterPositions source;
   const auto coords = filename ? source.load(*book) : SplitChapterPositions::State::Original;
   const auto mapped = [&] {
@@ -169,7 +201,7 @@ const char* mapBookRequest(JsonObjectConst request, JsonDocument& response, cons
 }
 
 const char* inspectBook(JsonObjectConst request, JsonDocument& response, PositionOp op, GfxRenderer& renderer,
-                        const HalStorage::MutationSnapshot& cardSnapshot, bool& applied) {
+                        HalStorage::MutationSnapshot& cardSnapshot, bool& applied) {
   const auto raw = request["path"].as<JsonString>();
   if (!raw || raw.size() > 255) return "invalid_book";
   std::string path(raw.c_str(), raw.size());
@@ -217,7 +249,11 @@ const char* inspectBook(JsonObjectConst request, JsonDocument& response, Positio
   }
   std::shared_ptr<Epub> book = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
   if (!book) return "low_memory";
-  if (!book->load(false, true)) return "position_mapping_failed";
+  if (!book->load(false, true)) {
+    if (!recovery) return "position_mapping_failed";
+    response["local_unavailable"] = true;
+    return nullptr;
+  }
   if (saved.spineIndex >= book->getSpineItemsCount()) {
     if (!recovery) return "position_mapping_failed";
     response["local_unavailable"] = true;
@@ -282,7 +318,8 @@ bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::stri
       HalStorage::MutationSnapshot snapshot;
       if (Storage.beginMutationSnapshot(snapshot)) {
         error = inspectBook(request.as<JsonObjectConst>(), response, action, renderer, snapshot, applied);
-        if (action != PositionOp::Apply && !Storage.mutationSnapshotUnchanged(snapshot)) error = "reader_changed";
+        if (action != PositionOp::Apply && !error && !Storage.mutationSnapshotUnchanged(snapshot))
+          error = "reader_changed";
       } else {
         error = "reader_changed";
       }

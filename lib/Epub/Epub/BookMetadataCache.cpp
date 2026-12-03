@@ -80,6 +80,13 @@ BookMetadataCache::TocEntry readTocEntryFrom(F& file) {
 
 /* ============= WRITING / BUILDING FUNCTIONS ================ */
 
+bool BookMetadataCache::buildPathsAbsent(const std::string& cachePath) {
+  for (const auto* path : {bookBinFile, tmpSpineBinFile, tmpTocBinFile}) {
+    if (Storage.lookupPath((cachePath + path).c_str()) != HalStorage::PathStatus::Missing) return false;
+  }
+  return true;
+}
+
 bool BookMetadataCache::beginWrite() {
   buildMode = true;
   spineCount = 0;

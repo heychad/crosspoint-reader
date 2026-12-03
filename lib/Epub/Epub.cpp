@@ -660,6 +660,11 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
   return true;
 }
 
+bool Epub::buildMissingMetadata() {
+  if (Txt::isTxtOrMd(filepath) || !BookMetadataCache::buildPathsAbsent(cachePath)) return false;
+  return load(true, true);
+}
+
 bool Epub::loadMetadata(std::string& title, std::string& author, std::string* series, std::string* genre,
                         std::optional<float>* seriesIndex) {
   title.clear();

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace HalFileTest {
@@ -79,6 +80,13 @@ class HalFile {
 
 class HalStorage {
  public:
+  enum class PathStatus { Missing, Present, Failed };
+  PathStatus lookupPath(const char* path) const {
+    std::error_code error;
+    const auto state = std::filesystem::symlink_status(path, error);
+    if (state.type() == std::filesystem::file_type::not_found) return PathStatus::Missing;
+    return error ? PathStatus::Failed : PathStatus::Present;
+  }
   static HalStorage& getInstance() {
     static HalStorage instance;
     return instance;

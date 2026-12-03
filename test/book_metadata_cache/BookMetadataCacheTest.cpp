@@ -294,3 +294,20 @@ TEST(TocSpineMemo, DoesNotTruncateUnknownPathsAndClearsBetweenPasses) {
   memo.clear();
   EXPECT_EQ(memo.lookup(prefix, [] { return 12; }), 12);
 }
+
+TEST(BookMetadataCache, ColdBuildRequiresEveryMetadataOutputPathToBeFree) {
+  const std::string dir = cacheDir();
+  std::filesystem::create_directories(dir);
+  ASSERT_TRUE(BookMetadataCache::buildPathsAbsent(dir));
+  std::ofstream(dir + "/progress.bin") << "reading state";
+  ASSERT_TRUE(BookMetadataCache::buildPathsAbsent(dir));
+  for (const auto* name : {"book.bin", "spine.bin.tmp", "toc.bin.tmp"}) {
+    const auto output = dir + "/" + name;
+    ASSERT_TRUE(static_cast<bool>(std::ofstream(output) << "previous metadata"));
+    EXPECT_FALSE(BookMetadataCache::buildPathsAbsent(dir)) << name;
+    EXPECT_EQ(std::filesystem::file_size(output), 17u);
+    ASSERT_TRUE(std::filesystem::remove(output));
+  }
+  EXPECT_TRUE(BookMetadataCache::buildPathsAbsent(dir));
+  std::filesystem::remove_all(dir);
+}
