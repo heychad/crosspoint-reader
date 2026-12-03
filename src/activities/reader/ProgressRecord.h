@@ -7,6 +7,7 @@
 namespace progress_record {
 
 constexpr size_t RECORD_BYTES = 20;
+inline constexpr char PREVIOUS_SUFFIX[] = ".prev";
 constexpr uint8_t RECORD_MARKER = 0xC5;
 constexpr uint8_t FLAG_HAS_VISIBLE_TEXT_OFFSET = 0x01;
 

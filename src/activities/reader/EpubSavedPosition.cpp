@@ -23,16 +23,29 @@ Read readSlot(const std::string& path, progress_record::Slot& slot) {
 
 Result loadLocked(const std::string& cache, progress_record::Fields& position) {
   using Kind = progress_record::SlotKind;
-  const std::string path = cache + "/progress.bin";
+  std::string path = cache + "/progress.bin";
+  const std::string backupPath = path + ".bak";
   progress_record::Slot primary, backup;
-  const auto first = readSlot(path, primary);
+  auto first = readSlot(path, primary);
   if (first == Read::Failed) return Result::Unavailable;
-  // Native firmware saves only to the primary. A prior CrossInk backup can survive many newer native saves.
+  if (primary.kind == Kind::Invalid) {
+    const std::string previous = path + progress_record::PREVIOUS_SUFFIX;
+    progress_record::Slot prior;
+    const auto priorRead = readSlot(previous, prior);
+    if (priorRead == Read::Failed) return Result::Unavailable;
+    if (prior.kind != Kind::Invalid) {
+      primary = prior;
+      first = priorRead;
+      path = previous;
+    } else if (priorRead != Read::Missing && first == Read::Missing) {
+      first = priorRead;
+    }
+  }
+  // A native position takes precedence over an older CrossInk backup.
   if (primary.kind == Kind::Legacy) {
     position = primary.fields;
     return Result::Loaded;
   }
-  const std::string backupPath = path + ".bak";
   const auto second = readSlot(backupPath, backup);
   if (second == Read::Failed) return Result::Unavailable;
   // A later native save replaces the primary entry. An aliased CrossInk backup would lose its clusters too.

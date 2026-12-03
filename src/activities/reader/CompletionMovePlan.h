@@ -25,23 +25,27 @@ constexpr size_t LEGACY_DICTIONARY_INDEX = NATIVE_DICTIONARY_INDEX + 1;
 constexpr size_t V3_FILE_COUNT = LEGACY_DICTIONARY_INDEX + 1;
 constexpr size_t NATIVE_PROGRESS_BACKUP_INDEX = V3_FILE_COUNT;
 constexpr size_t LEGACY_PROGRESS_BACKUP_INDEX = NATIVE_PROGRESS_BACKUP_INDEX + 1;
-constexpr size_t FILE_COUNT = LEGACY_PROGRESS_BACKUP_INDEX + 1;
-constexpr uint8_t PLAN_VERSION = 4;
+constexpr size_t V4_FILE_COUNT = LEGACY_PROGRESS_BACKUP_INDEX + 1;
+constexpr size_t NATIVE_PROGRESS_PREVIOUS_INDEX = V4_FILE_COUNT;
+constexpr size_t LEGACY_PROGRESS_PREVIOUS_INDEX = NATIVE_PROGRESS_PREVIOUS_INDEX + 1;
+constexpr size_t FILE_COUNT = LEGACY_PROGRESS_PREVIOUS_INDEX + 1;
+constexpr uint8_t PLAN_VERSION = 5;
 
 constexpr size_t fileCountForVersion(uint8_t version) {
   if (version == 2) return V2_FILE_COUNT;
   if (version == 3) return V3_FILE_COUNT;
+  if (version == 4) return V4_FILE_COUNT;
   return version == PLAN_VERSION ? FILE_COUNT : 0;
 }
 
 constexpr bool legacyStateIndex(size_t index) {
   return (index >= LEGACY_BOOKMARK_END && index < V2_FILE_COUNT) || index == LEGACY_DICTIONARY_INDEX ||
-         index == LEGACY_PROGRESS_BACKUP_INDEX;
+         index == LEGACY_PROGRESS_BACKUP_INDEX || index == LEGACY_PROGRESS_PREVIOUS_INDEX;
 }
 // Progress backups currently occupy 4, 6, 10, or 20 bytes. Keep one sector
 // available for other small formats without treating arbitrary files as progress.
 constexpr uint64_t sizeLimitForIndex(size_t index) {
-  return index == NATIVE_PROGRESS_BACKUP_INDEX || index == LEGACY_PROGRESS_BACKUP_INDEX ? 512 : UINT64_MAX;
+  return index >= NATIVE_PROGRESS_BACKUP_INDEX && index < FILE_COUNT ? 512 : UINT64_MAX;
 }
 constexpr size_t IDENTITY_BYTES = 17;
 constexpr size_t IDENTITIES_BYTES = FILE_COUNT * IDENTITY_BYTES;

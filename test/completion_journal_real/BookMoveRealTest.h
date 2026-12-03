@@ -72,6 +72,7 @@ void seed(FsVolume& volume, bool exfat, Disk& disk) {
     if (bm::ENTRIES[i].kind == bm::EntryKind::Directory) {
       write(source + "/progress.bin", contents(i));
       write(source + "/progress.bin.bak", contents(i + 1));
+      write(source + "/progress.bin.prev", contents(i + 7));
       write(source + "/stats_v5.bin", contents(i + 2));
       write(source + "/reader_prefs.json", contents(i + 3));
       write(source + "/unknown/recovery.part", contents(i + 4));
@@ -97,6 +98,7 @@ void verify(const bm::Work* work) {
     if (bm::ENTRIES[i].kind == bm::EntryKind::Directory) {
       assert(read(target + "/progress.bin") == contents(i));
       assert(read(target + "/progress.bin.bak") == contents(i + 1));
+      assert(read(target + "/progress.bin.prev") == contents(i + 7));
       assert(read(target + "/stats_v5.bin") == contents(i + 2));
       assert(read(target + "/reader_prefs.json") == contents(i + 3));
       assert(read(target + "/unknown/recovery.part") == contents(i + 4));
