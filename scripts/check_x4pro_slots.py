@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Identify the CrossPoint and InkPaper builds in USB dumps of the X4 Pro's OTA slots."""
+"""Identify the CrossPoint and RustInk builds in USB dumps of the X4 Pro's OTA slots."""
 
 import argparse
 from binascii import crc32
@@ -50,10 +50,10 @@ def read_image(path: Path) -> bytes:
     return image
 
 
-def inspect(otadata: Path, app0: Path, app1: Path, crosspoint: Path, inkpaper: Path) -> list[str]:
+def inspect(otadata: Path, app0: Path, app1: Path, crosspoint: Path, rustink: Path) -> list[str]:
     selected, state = boot_selection(read_bounded(otadata, 2 * OTA_SECTOR_SIZE))
     baseline = read_image(crosspoint)
-    candidate = read_image(inkpaper)
+    candidate = read_image(rustink)
     if baseline == candidate:
         raise ValueError('The two expected firmware images must be different')
 
@@ -65,7 +65,7 @@ def inspect(otadata: Path, app0: Path, app1: Path, crosspoint: Path, inkpaper: P
         if slot.startswith(baseline):
             names.append('CrossPoint')
         elif slot.startswith(candidate):
-            names.append('InkPaper')
+            names.append('RustInk')
         else:
             names.append('unrecognized firmware')
 
@@ -74,7 +74,7 @@ def inspect(otadata: Path, app0: Path, app1: Path, crosspoint: Path, inkpaper: P
     other = 1 - selected
     if state in ('new', 'pending verification'):
         lines.append('The next boot may roll back. Verify the running firmware after a restart.')
-    elif sorted(names) == ['CrossPoint', 'InkPaper']:
+    elif sorted(names) == ['CrossPoint', 'RustInk']:
         lines.append(f'Selector swap would target app{other} ({names[other]}).')
     elif names[selected] == 'CrossPoint' and names[other] == 'unrecognized firmware':
         lines.append(f'If CrossPoint is running from app{selected}, its updater targets app{other}.')
@@ -85,7 +85,7 @@ def inspect(otadata: Path, app0: Path, app1: Path, crosspoint: Path, inkpaper: P
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for argument in ('otadata', 'app0', 'app1', 'crosspoint', 'inkpaper'):
+    for argument in ('otadata', 'app0', 'app1', 'crosspoint', 'rustink'):
         parser.add_argument(argument, type=Path)
     args = parser.parse_args()
     try:
