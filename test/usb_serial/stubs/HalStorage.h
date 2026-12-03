@@ -35,6 +35,10 @@ class HalStorage {
   bool created = false, healthy = true, syncFails = false, closeFails = false, renameFails = false, corruptRead = false;
   std::map<std::string, std::string> files;
   bool distinctMoveChains(const char* a, const char* b) { return clusters.at(a) != clusters.at(b); }
+  bool settingsSingleClusterEligible(const char* path) const {
+    const auto entry = files.find(path);
+    return entry != files.end() && !entry->second.empty() && entry->second.size() <= 512;
+  }
   bool observedSdmmcHealthy() const { return healthy; }
   bool ensureDirectoryExists(const char*) const { return !fail; }
   bool withStorageLock(bool (*operation)(void*), void* context) { return operation(context); }
@@ -85,6 +89,7 @@ class HalStorage {
     size_t fileSize64() const { return bytes->size(); }
     uint32_t firstCluster() const { return bytes->empty() ? 0 : storage->clusters.at(name); }
     bool sync() const { return !storage->syncFails; }
+    bool isUnallocatedEmpty() const { return bytes && bytes->empty(); }
     bool hasError() const { return false; }
     bool seekSet(size_t offset) { return offset != storage->failedSeek && seek(offset); }
     bool seek(size_t offset) {

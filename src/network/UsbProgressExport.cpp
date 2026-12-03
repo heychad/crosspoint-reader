@@ -23,12 +23,17 @@
 #include <cstdio>
 
 #include "UsbProgressBooks.h"
+#include "UsbReplacement.h"
 #include "UsbSerialPath.h"
 #include "activities/RenderLock.h"
+#include "activities/reader/EpubReaderUtils.h"
 #include "activities/reader/EpubSavedPosition.h"
+#include "util/BookMove.h"
 
 namespace usbserial {
 namespace {
+enum class PositionOp { Export, Compare, Apply, Settle };
+
 // Inky fingerprints the logical CrossInk record with sequence zero, independent of its slot.
 uint32_t revision(const progress_record::Fields& saved) {
   const auto offset = saved.hasVisibleTextOffset ? saved.visibleTextOffset : 0;
@@ -74,17 +79,53 @@ std::optional<KOReaderRichPosition> richPosition(JsonObjectConst fields) {
   return rich;
 }
 
-const char* compareBook(JsonObjectConst request, JsonDocument& response, const std::string& path,
-                        const progress_record::Fields& saved, bool recovery, bool filename, GfxRenderer& renderer) {
+const char* saveMappedPosition(const Epub& book, const CrossPointPosition& mapped,
+                               const HalStorage::MutationSnapshot& snapshot) {
+  // The native record uses 16-bit page and spine fields. Check the page before adding one.
+  if (mapped.pageNumber < 0 || mapped.pageNumber >= UINT16_MAX || mapped.spineIndex > UINT16_MAX ||
+      mapped.totalPages > UINT16_MAX)
+    return "position_mapping_failed";
+  struct Write {
+    const Epub& book;
+    const CrossPointPosition& position;
+    const HalStorage::MutationSnapshot& snapshot;
+    const char* error = "reader_changed";
+  } write{book, mapped, snapshot};
+  Storage.withStorageLock(
+      [](void* context) {
+        auto& w = *static_cast<Write*>(context);
+        if (!Storage.mutationSnapshotUnchanged(w.snapshot) || !Storage.observedSdmmcHealthy()) return false;
+        if (bookmove::pending() || !replacement::journalClear()) {
+          w.error = "recovery_pending";
+          return false;
+        }
+        const std::optional<uint32_t> offset =
+            w.position.hasVisibleTextOffset ? std::optional(w.position.visibleTextOffset) : std::nullopt;
+        const int pages = std::max(w.position.totalPages, w.position.pageNumber + 1);
+        if (!EpubReaderUtils::saveProgress(w.book, w.position.spineIndex, w.position.pageNumber, pages, offset)) {
+          w.error = "save_failed";
+          return false;
+        }
+        w.error = nullptr;
+        return true;
+      },
+      &write);
+  return write.error;
+}
+
+const char* mapBookRequest(JsonObjectConst request, JsonDocument& response, const std::string& path,
+                           const progress_record::Fields& saved, bool recovery, bool filename, GfxRenderer& renderer,
+                           PositionOp op, const HalStorage::MutationSnapshot& snapshot, bool& applied) {
+  const bool comparing = op == PositionOp::Compare;
   const auto local = request["local_percentage"];
-  if (!local.isNull() && !percentageField(local)) return "invalid_saved_progress";
+  if (comparing && !local.isNull() && !percentageField(local)) return "invalid_saved_progress";
   const auto xpath = request["progress"].as<JsonString>();
   if ((!request["progress"].isNull() && !xpath) ||
       (xpath && (xpath.size() > 4096 || memchr(xpath.c_str(), 0, xpath.size()))) ||
       !percentageField(request["percentage"]))
     return "invalid_remote_progress";
   const float remotePct = request["percentage"].as<float>();
-  const bool match = !local.isNull() && std::fabs(local.as<float>() - remotePct) <= 0.001f;
+  const bool match = comparing && !local.isNull() && std::fabs(local.as<float>() - remotePct) <= 0.001f;
   const bool paged = saved.hasPageCount && saved.pageNumber < saved.pageCount;
   if (paged && match && (request["same_locator"] | false)) {
     response["choice"] = "match";
@@ -102,11 +143,20 @@ const char* compareBook(JsonObjectConst request, JsonDocument& response, const s
   remote.position = richPosition(request["position"].as<JsonObjectConst>());
   SplitChapterPositions source;
   const auto coords = filename ? source.load(*book) : SplitChapterPositions::State::Original;
-  GfxRenderer::FrameBufferLoan loan(renderer);
-  const auto mapped = mapSyncPosition(book, renderer, remote, recovering ? 0 : saved.spineIndex,
-                                      recovering ? 1 : saved.pageCount, source, coords, recovering);
+  const auto mapped = [&] {
+    GfxRenderer::FrameBufferLoan loan(renderer);
+    return mapSyncPosition(book, renderer, remote, recovering ? 0 : saved.spineIndex, recovering ? 1 : saved.pageCount,
+                           source, coords, recovering);
+  }();
   if (!mapped || mapped->spineIndex < 0 || mapped->spineIndex >= book->getSpineItemsCount())
     return "position_mapping_failed";
+  if (!comparing) {
+    if (const auto* error = saveMappedPosition(*book, *mapped, snapshot)) return error;
+    applied = true;
+    response["applied"] = true;
+    response["settled"] = false;
+    return nullptr;
+  }
   const char* choice = "ask";
   if (!recovering && !local.isNull()) {
     if (match)
@@ -118,7 +168,8 @@ const char* compareBook(JsonObjectConst request, JsonDocument& response, const s
   return nullptr;
 }
 
-const char* inspectBook(JsonObjectConst request, JsonDocument& response, bool comparing, GfxRenderer& renderer) {
+const char* inspectBook(JsonObjectConst request, JsonDocument& response, PositionOp op, GfxRenderer& renderer,
+                        const HalStorage::MutationSnapshot& cardSnapshot, bool& applied) {
   const auto raw = request["path"].as<JsonString>();
   if (!raw || raw.size() > 255) return "invalid_book";
   std::string path(raw.c_str(), raw.size());
@@ -141,12 +192,18 @@ const char* inspectBook(JsonObjectConst request, JsonDocument& response, bool co
   char reader[22];
   snprintf(reader, sizeof(reader), "crossink-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   const uint32_t snapshot = hasSaved ? revision(saved) : 0;
-  if (comparing) {
+  if (op != PositionOp::Export) {
     if (!matchesText(request["document"], id) || !matchesText(request["device_id"], reader) ||
         !request["revision"].is<uint32_t>() || request["revision"].as<uint32_t>() != snapshot ||
         (recovery && (!request["has_saved"].is<bool>() || request["has_saved"].as<bool>() != hasSaved)))
       return "reader_changed";
-    return compareBook(request, response, path, saved, recovery, filename, renderer);
+    if (op == PositionOp::Settle) {
+      if (!saved.hasPageCount || saved.pageNumber >= saved.pageCount) return "invalid_saved_progress";
+      // This fork has no parked or pending Wi-Fi position queue to retire.
+      response["settled"] = false;
+      return nullptr;
+    }
+    return mapBookRequest(request, response, path, saved, recovery, filename, renderer, op, cardSnapshot, applied);
   }
   response["device_id"] = std::string(reader);
   response["document"] = id;
@@ -202,7 +259,8 @@ const char* inspectBook(JsonObjectConst request, JsonDocument& response, bool co
 }
 }  // namespace
 
-bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::string_view), GfxRenderer& renderer) {
+bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::string_view), GfxRenderer& renderer,
+                    bool& applied) {
   serialization::BoundedJsonAllocator<32 * 1024, serialization::PsramJsonHeap> allocator;
   JsonDocument response(&allocator);
   {
@@ -215,12 +273,16 @@ bool answerProgress(const uint8_t* input, size_t length, bool (*write)(std::stri
     const std::string_view operation = op ? std::string_view(op.c_str(), op.size()) : std::string_view{};
     if (operation == "books" || operation == "extras_books") {
       error = listProgressBooks(request.as<JsonObjectConst>(), response, operation == "extras_books");
-    } else if (operation == "export" || operation == "compare") {
+    } else if (operation == "export" || operation == "compare" || operation == "apply" || operation == "settle") {
+      const auto action = operation == "export"    ? PositionOp::Export
+                          : operation == "compare" ? PositionOp::Compare
+                          : operation == "apply"   ? PositionOp::Apply
+                                                   : PositionOp::Settle;
       RenderLock lock;
       HalStorage::MutationSnapshot snapshot;
       if (Storage.beginMutationSnapshot(snapshot)) {
-        error = inspectBook(request.as<JsonObjectConst>(), response, operation == "compare", renderer);
-        if (!Storage.mutationSnapshotUnchanged(snapshot)) error = "reader_changed";
+        error = inspectBook(request.as<JsonObjectConst>(), response, action, renderer, snapshot, applied);
+        if (action != PositionOp::Apply && !Storage.mutationSnapshotUnchanged(snapshot)) error = "reader_changed";
       } else {
         error = "reader_changed";
       }

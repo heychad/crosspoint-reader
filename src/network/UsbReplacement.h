@@ -14,4 +14,6 @@ bool resolveExisting(std::string& path, FileId& id);
 bool publishNew(const std::string& path, uint32_t bytes, uint32_t crc, bool& ownsStage);
 bool install(const std::string& path, const FileId& old, uint32_t bytes, uint32_t crc, bool& ownsStage);
 bool recover();
+// Field checks are read-only. Call under the storage lock before editing reading state.
+bool journalClear();
 }  // namespace usbserial::replacement

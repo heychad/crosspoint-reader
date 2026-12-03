@@ -17,10 +17,12 @@ RenderLock::RenderLock(Mode) {}
 RenderLock::~RenderLock() = default;
 
 namespace {
+usbserial::Event lastEvent;
+
 void send(std::string bytes, bool home = true) {
   logSerial.input += bytes;
   do {
-    usbserial::poll(home, false, fixtureRenderer);
+    lastEvent = usbserial::poll(home, false, fixtureRenderer);
   } while (!logSerial.input.empty());
 }
 std::string littleEndian(uint32_t value, int count) {
@@ -111,6 +113,54 @@ JsonDocument runCompare(const JsonDocument& command) {
   std::string json;
   serializeJson(command, json);
   return reply(json);
+}
+
+void testApply(const JsonDocument& exported, const std::string& position) {
+  const auto original = Storage;
+  const auto old = Storage.files.at(position);
+  const auto previous = position + ".prev";
+  const std::string exportQuery = R"({"op":"export","path":"/Library/Book.epub"})";
+  auto cmd = compareRequest(exported);
+  cmd["op"] = "apply";
+  cmd["percentage"] = 0.5;
+  cmd["progress"] = "/body/p/text().40";
+  ProgressMapper::mappedPage = 4;
+  ProgressMapper::mappedOffset = 40;
+
+  ProgressMapper::changeCard = true;
+  assert(runCompare(cmd)["error"] == "reader_changed" && Storage.files == original.files);
+  ProgressMapper::changeCard = false;
+  ProgressMapper::mappedPage = 65535;
+  assert(runCompare(cmd)["error"] == "position_mapping_failed" && Storage.files == original.files);
+  ProgressMapper::mappedPage = 4;
+
+  Storage.files["/.crosspoint/USBRPL.ACT"] = "";
+  assert(runCompare(cmd)["error"] == "recovery_pending");
+  assert(Storage.files.at(position) == old && !Storage.files.count(previous));
+  Storage.files.erase("/.crosspoint/USBRPL.ACT");
+
+  Storage.failRenameSource = position + ".tmp";
+  assert(runCompare(cmd)["error"] == "save_failed");
+  assert(!Storage.files.count(position) && Storage.files.at(previous) == old);
+  assert(reply(exportQuery)["revision"] == exported["revision"]);
+
+  Storage.failRenameSource.clear();
+  const auto applied = runCompare(cmd);
+  assert(applied["applied"] == true && applied["settled"] == false);
+  assert(lastEvent == usbserial::Event::ProgressApplied);
+  assert(Storage.files.at(previous) == old);
+  assert(Storage.files.at(position) == std::string("\x01\x00\x04\x00\x08\x00\x28\x00\x00\x00", 10));
+  assert(runCompare(cmd)["error"] == "reader_changed");
+  const auto newest = reply(exportQuery);
+  assert(newest["percentage"] == 0.5 && newest["progress"] == "/body/p/text().40");
+  auto settle = compareRequest(newest);
+  settle["op"] = "settle";
+  const auto files = Storage.files;
+  assert(runCompare(settle)["settled"] == false && Storage.files == files);
+
+  Storage = original;
+  ProgressMapper::mappedPage = 2;
+  ProgressMapper::mappedOffset = 25;
 }
 
 void testComparison(const JsonDocument& exported) {
@@ -265,6 +315,7 @@ void testProgressExport() {
   assert(doc["document"].as<std::string>() == std::to_string(checksum("epub")) &&
          doc["device_id"] == "crossink-000102030405");
   testComparison(doc);
+  testApply(doc, position);
   const std::string normalized = before.at(position) + std::string("\xc5\x01\0\0\0\0", 6);
   assert(doc["revision"].as<uint32_t>() == checksum(normalized));
   assert(doc["percentage"] == 0.25 && doc["progress"] == "/body/p/text().25");
@@ -279,7 +330,7 @@ void testProgressExport() {
   assert(doc["document"].as<std::string>() == std::to_string(checksum("Book.epub")) &&
          doc["progress"] == "/original/body/p/text().25");
   assert(doc["metadata"]["filename"] == "Book.epub" && doc["position"].isNull());
-  assert(reply(R"({"op":"apply","path":"/Library/Book.epub"})")["error"] == "unknown_operation");
+  assert(reply(R"({"op":"apply","path":"/Library/Book.epub"})")["error"] == "reader_changed");
   assert(reply(R"({"op":"export","path":"/.crosspoint/book.epub"})")["error"] == "invalid_book");
   assert(reply(R"({"op":"export","path":"/Library/../x.epub"})")["error"] == "invalid_book");
   assert(reply(R"({"op":"export","path":"/Library/Book.epub\u0000.txt"})")["error"] == "invalid_book");

@@ -31,7 +31,9 @@ inline int esp_efuse_mac_get_default(uint8_t* mac) {
 }
 inline int utf8SafeTruncateBuffer(const char*, int length) { return length; }
 struct Epub {
-  Epub(const std::string&, const char*) {}
+  Epub(const std::string& path, const char* root) : cache(cachePathForFilePath(path, root)) {}
+  std::string cache;
+  const std::string& getCachePath() const { return cache; }
   static std::string cachePathForFilePath(const std::string& p, const char* root) {
     return std::string(root) + "/epub_" + std::to_string(std::hash<std::string>{}(p));
   }
@@ -55,12 +57,14 @@ struct SavedProgressPosition {
 };
 struct ProgressMapper {
   static inline bool changeCard = false;
+  static inline int mappedPage = 2;
+  static inline uint32_t mappedOffset = 25;
   static inline int comparisons = 0;
   static CrossPointPosition toCrossPoint(const std::shared_ptr<Epub>&, const SavedProgressPosition& location,
                                          GfxRenderer&, int, int) {
     ++comparisons;
     if (changeCard) ++Storage.generation;
-    return {1, 2, 8, 25, location.xpath.starts_with("/body/")};
+    return {1, mappedPage, 8, mappedOffset, location.xpath.starts_with("/body/")};
   }
   static std::optional<CrossPointPosition> fromRichPosition(const std::shared_ptr<Epub>&,
                                                             const KOReaderRichPosition& rich, GfxRenderer&, bool) {

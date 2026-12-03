@@ -318,7 +318,8 @@ Event pollProgress(bool home, GfxRenderer& renderer) {
       const uint32_t crc = esp_rom_crc32_le(0, progress.bytes.get(), progress.length);
       bool match = true;
       for (int j = 0; j < 4; ++j) match &= progress.bytes[progress.length + j] == static_cast<uint8_t>(crc >> (8 * j));
-      const bool sent = match ? answerProgress(progress.bytes.get(), progress.length, writeClaimed, renderer)
+      bool applied = false;
+      const bool sent = match ? answerProgress(progress.bytes.get(), progress.length, writeClaimed, renderer, applied)
                               : writeClaimed("ERR:sync_crc\n");
       if (sent) {
         finishProgress();
@@ -331,6 +332,7 @@ Event pollProgress(bool home, GfxRenderer& renderer) {
         decoder.reset();
       else
         decoder.drain(millis());
+      if (applied) return Event::ProgressApplied;
       break;
     }
   }

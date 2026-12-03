@@ -222,6 +222,13 @@ bool resolveExisting(std::string& path, FileId& id) {
 
 bool recover() { return Storage.withStorageLock(recoverLocked, nullptr); }
 
+bool journalClear() {
+  for (const auto* path : {intent, previous, retiring}) {
+    if (Storage.lookupPath(path) != Presence::Missing) return false;
+  }
+  return true;
+}
+
 bool publishNew(const std::string& path, uint32_t bytes, uint32_t crc, bool& ownsStage) {
   FileId next;
   if (!publicUploadPath(path) || Storage.lookupPath(path.c_str()) != Presence::Missing || !identify(stage, next) ||
