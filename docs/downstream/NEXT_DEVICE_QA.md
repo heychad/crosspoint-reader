@@ -10,6 +10,22 @@ Allow about five minutes. Before updating, note the passage in your current book
 
 The first visit to a chapter can rebuild its layout. Check repeated page turns separately. Restore any reading settings you changed. For rollback use **READER71.BIN**, the last confirmed device build. Finish pending Move to Read operations first and keep the pre-update backup until you have checked your saved passage.
 
+## Verify both slots for an InkPaper comparison
+
+In [CrossPoint's USB tools](https://crosspointreader.com/debug), read the
+partition table, then download the raw `otadata`, `app0`, and `app1` dumps.
+Check which slot contains each exact build using the verified release images.
+
+```sh
+python3 scripts/check_x4pro_slots.py otadata.bin app0.bin app1.bin READER88.BIN InkPaper.bin
+```
+
+The command reads local files only. Confirm the running version on the reader
+as well. The boot selector can still point to an image pending verification.
+Before installing InkPaper, confirm USB recovery access and keep the everyday
+card aside. After the test, verify that the selector returns to CrossPoint
+and that its version and resume passage survive a restart.
+
 ## Test87 on the X4 Pro
 
 The change to look for is how quickly ordinary text settles after a page turn with text antialiasing enabled. Keep your usual font, margins, and refresh settings. Before updating, note your passage and turn a few pages so you have a comparison.
