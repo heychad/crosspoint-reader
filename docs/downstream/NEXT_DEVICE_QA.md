@@ -27,12 +27,17 @@ python3 scripts/check_x4pro_slots.py otadata.bin app0.bin app1.bin READER88.BIN 
   --preflight partitions.bin
 ```
 
-The preflight reads local files. It requires the test88 partition layout, complete
-slot dumps, and a stable selector pointing to the exact CrossPoint image.
+The preflight reads local files. It accepts the factory X4 Pro layout with
+0x7e0000-byte slots or the CrossPoint layout with 0x640000-byte slots. It requires
+the full dumps and a stable selector pointing to the exact test88 image.
 Confirm the running version on the reader and keep the everyday card aside.
 Keep the original USB dumps so the inactive slot can be recovered if needed.
-Use the command without `--preflight` to identify the installed images after
-testing. Verify that test88 boots again and resumes the saved passage.
+Use the command without `--preflight` to identify the installed images and
+inspect both boot records. If a RustInk restart returns to test88, save the
+selector before retrying. Compare it with the preinstall dump to see whether
+the record for the RustInk attempt is now aborted. The USB swap also marks
+its target as new. Test the ordinary restart before trying a swap. Verify that
+test88 boots again and resumes the saved passage.
 
 ## Test87 on the X4 Pro
 
