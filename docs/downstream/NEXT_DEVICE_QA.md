@@ -12,19 +12,27 @@ The first visit to a chapter can rebuild its layout. Check repeated page turns s
 
 ## Verify both slots for a RustInk comparison
 
-In [CrossPoint's USB tools](https://crosspointreader.com/debug), read the
-partition table, then download the raw `otadata`, `app0`, and `app1` dumps.
-Check which slot contains each exact build using the verified release images.
+Read the 4 KiB partition-table sector at `0x8000` in USB download mode.
+Verify that the port belongs to the X4 Pro before reading.
 
 ```sh
-python3 scripts/check_x4pro_slots.py otadata.bin app0.bin app1.bin READER88.BIN RUSTINK.BIN
+esptool --chip esp32s3 --port "$X4PRO_PORT" read-flash 0x8000 0x1000 partitions.bin
 ```
 
-The command reads local files only. Confirm the running version on the reader
-as well. The boot selector can still point to an image pending verification.
-Before installing RustInk, confirm USB recovery access and keep the everyday
-card aside. After the test, verify that the selector returns to CrossPoint
-and that its version and resume passage survive a restart.
+Download the raw `otadata`, `app0`, and `app1` partitions with [CrossPoint's USB tools](https://crosspointreader.com/debug).
+Use the verified test88 and RustInk pilot images for comparison.
+
+```sh
+python3 scripts/check_x4pro_slots.py otadata.bin app0.bin app1.bin READER88.BIN RUSTINK.BIN \
+  --preflight partitions.bin
+```
+
+The preflight reads local files. It requires the test88 partition layout, complete
+slot dumps, and a stable selector pointing to the exact CrossPoint image.
+Confirm the running version on the reader and keep the everyday card aside.
+Keep the original USB dumps so the inactive slot can be recovered if needed.
+Use the command without `--preflight` to identify the installed images after
+testing. Verify that test88 boots again and resumes the saved passage.
 
 ## Test87 on the X4 Pro
 
