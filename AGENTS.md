@@ -77,9 +77,13 @@ reviewers may not write files (including temporary diagnostics), run tests/build
 commit, publish, deploy, or flash.
 
 The human must write PR descriptions; agents may give concise factual notes and test
-results, never ready-to-paste PR prose. Creating/amending local commits requires
-explicit human approval. Push only on an explicit human instruction to push;
-edit/commit approval does not authorize it. Never open or close a PR.
+results, never ready-to-paste PR prose. Never open or close a PR.
+
+Commit checked work and push it to the personal development branch on `origin`
+without asking Chad. Never push to `develop`, `upstream`, or `crossink`. If Chad
+says not to commit or push something, that wins for that task. Force-pushes,
+releases, merges to the supported branch, and flashing a device still need his
+approval.
 
 Repository-facing prose: use plain English for non-native readers and standard
 technical terms when clearest. Code comments must be short and useful after merge; follow the
@@ -87,11 +91,10 @@ technical terms when clearest. Code comments must be short and useful after merg
 
 ## WIP checkpoints
 
-With the human's authorization, checkpoint unfinished work on a personal
-development branch after reviewing the scoped diff, scanning for secrets and
-unintended files, and running relevant checks. Label the commit WIP and record
+Checkpoint unfinished work on a personal development branch after reviewing the
+scoped diff, scanning for secrets and unintended files, and running relevant checks. Label the commit WIP and record
 experimental features, known failures, and unverified behavior. A WIP checkpoint
-does not claim release readiness. Push only when the human has authorized it.
+does not claim release readiness.
 Keep generated build outputs and unrelated work out of the commit.
 
 ## Development cadence
@@ -100,9 +103,6 @@ Group related features that share a code path into a coherent batch, followed by
 a checked WIP checkpoint. Prefer reusing upstream behavior over expanding a
 custom implementation. Carry forward test and review evidence until relevant
 code changes invalidate it.
-Do not request repeated commit/push approval when the human has already
-explicitly authorized recurring checkpoints for the current task. Keep release,
-merge-to-supported-branch and physical-device authorization separate.
 
 Compare stable and tagged release-candidate versions of CrossPoint and
 CrossInk at integration milestones. Do not follow moving development branches.
